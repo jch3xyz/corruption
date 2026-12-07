@@ -479,10 +479,10 @@ function tier1() {
       !DEFS.some((d) => d.key === 'panelHome' || d.key === 'stripOpen')
   );
   check(
-    'panelHome offers window · strip · side, defaults to the window (John, 2026-10-12), and its tip says when a change applies',
+    'panelHome offers strip · window · side, defaults to the strip (John, 2026-12-06), and its tip says when a change applies',
     PANEL_HOME.key === 'panelHome' &&
-      PANEL_HOMES.join() === 'window,strip,side' &&
-      PANEL_HOME.default === 'window' &&
+      PANEL_HOMES.join() === 'strip,window,side' &&
+      PANEL_HOME.default === 'strip' &&
       PANEL_HOME.tip.length > 20 &&
       /next time/i.test(PANEL_HOME.tip)
   );
@@ -721,8 +721,8 @@ async function tier2() {
       !!homeRow && homeRow.previousElementSibling === prefRow && text(homeRow.querySelector('label')) === 'panel lives in'
     );
     check(
-      'it offers the three homes, the window first and selected',
-      !!sel && [...sel.options].map((o) => o.value).join() === 'window,strip,side' && sel.value === 'window'
+      'it offers the three homes, the strip first and selected',
+      !!sel && [...sel.options].map((o) => o.value).join() === 'strip,window,side' && sel.value === 'strip'
     );
     check(
       'it carries a tip that says a change applies on the next open',
@@ -733,27 +733,27 @@ async function tier2() {
       win.getComputedStyle(homeRow).gridTemplateColumns === win.getComputedStyle(row('threshold')).gridTemplateColumns
     );
     check('choosing nothing writes nothing', !('panelHome' in store));
-    sel.value = 'strip';
+    sel.value = 'window';
     sel.dispatchEvent(new win.Event('change', { bubbles: true }));
     await sleep(40);
-    check('choosing a home stores it as panelHome', store.panelHome === 'strip');
+    check('choosing a home stores it as panelHome', store.panelHome === 'window');
     win.chrome.storage.local.set({ panelHome: 'side' });
     await sleep(40);
     check('a panelHome change from elsewhere is followed', sel.value === 'side');
     win.chrome.storage.local.set({ panelHome: 'nonsense' });
     await sleep(40);
-    check('an unknown stored home reads as the window', sel.value === 'window');
-    sel.value = 'window';
+    check('an unknown stored home reads as the strip', sel.value === 'strip');
+    sel.value = 'strip';
     sel.dispatchEvent(new win.Event('change', { bubbles: true }));
     await sleep(40);
-    check('and the window can be chosen back', store.panelHome === 'window');
+    check('and the strip can be chosen back', store.panelHome === 'strip');
     // One default in three places: the service worker opens it, the content
     // script decides whether to mount the strip, the panel shows it.
     const src = async (p) => (await fetch(p, { cache: 'no-store' })).text();
     const sw = await src('../../source/background/service-worker.js');
     const st = await src('../../source/content/strip.js');
     check(
-      'the service worker and the strip default to the panel’s home, the window',
+      'the service worker and the strip default to the panel’s home, the strip',
       sw.includes(`const DEFAULT_HOME = '${PANEL_HOME.default}';`) &&
         st.includes(`storage.get({ panelHome: '${PANEL_HOME.default}'`)
     );

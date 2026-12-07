@@ -1,5 +1,5 @@
-// The bottom strip (design review M9; John's pick and the default home
-// since 2026-10-11): the panel as a mixer strip along the bottom of the
+// The bottom strip (design review M9; John's pick and the default home —
+// first 2026-10-11, again since 2026-12-06): the panel as a mixer strip along the bottom of the
 // page. At rest it is a TRANSPORT LINE — one 40 px rail carrying the A/B,
 // the four medium chips and the presets at sizes a stranger can hit, so the
 // key gesture is always one click away. A click anywhere on the rail that is
@@ -301,7 +301,7 @@ export async function initStrip() {
 
   let state;
   try {
-    state = await storage.get({ panelHome: 'window', stripOpen: false }); // the window is the default home
+    state = await storage.get({ panelHome: 'strip', stripOpen: false }); // the strip is the default home
   } catch {
     return;
   }

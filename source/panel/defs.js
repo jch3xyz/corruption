@@ -638,19 +638,22 @@ export const PRESET_EXCLUDED = ['enabled', 'keyframe'];
 // to decide what the toolbar icon and Ctrl+Shift+P open; the content script
 // reads it to decide whether to put the strip on the page. A change applies
 // on the next open: a live panel is never moved out from under the player.
-// The window is the default (John, 2026-10-12, after both homes were built:
-// detached, it lays itself out to its own shape); the strip stays one
-// choice away, and the side panel remains for anyone who wants it.
+// The strip is the default (John, 2026-12-06, from performing and from the
+// gallery: "overall best placement"). It was the default first (2026-10-11),
+// then lost it to the window (2026-10-12) over a per-site MIDI prompt and a
+// frame error; MIDI is gone (round 9) and the frame error was the boot
+// guard's (round 8). The window stays one choice away — detached, it lays
+// itself out to its own shape — and the side panel remains.
 export const PANEL_HOME = {
   key: 'panelHome',
   label: 'panel lives in',
-  default: 'window',
+  default: 'strip',
   options: [
-    ['window', 'window'],
     ['strip', 'bottom strip'],
+    ['window', 'window'],
     ['side', 'side panel'],
   ],
-  tip: 'Where this panel opens: its own window, laid out to the window’s shape (the default), a strip along the bottom of every page that rests as one line and unfolds to a mixer, or docked in Chrome’s side panel. Takes effect the next time the panel opens.',
+  tip: 'Where this panel opens: a strip along the bottom of every page that rests as one line and unfolds to a mixer (the default), its own window, laid out to the window’s shape, or docked in Chrome’s side panel. Takes effect the next time the panel opens.',
   hint: 'A panel preference, not a parameter of the piece — the panel you are using stays where it is.',
 };
 export const PANEL_HOMES = PANEL_HOME.options.map(([value]) => value);

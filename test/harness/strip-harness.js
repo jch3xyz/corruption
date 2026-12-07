@@ -1,4 +1,5 @@
-// Strip harness (design review M9; the default home since 2026-10-11).
+// Strip harness (design review M9; the default home — first 2026-10-11,
+// again since 2026-12-06).
 // Mounts the in-page strip from source/content/strip.js on a mock video
 // page with hostile CSS, with no extension around it: the strip's iframe
 // loads the shipped source/panel/panel.html?layout=strip, which runs on

@@ -509,18 +509,20 @@ no in-page mark; that is John's call.
 
 The panel has its own harness: `test/harness/panel.html`.
 
-### Where the panel lives (`panelHome`; the window by default, John 2026-10-12)
+### Where the panel lives (`panelHome`; the strip by default, John 2026-12-06)
 
 Design review M9: the room found a separate window odd, and a synth-literate
 player expects a horizontal strip under the picture, like a mixer. Three
 homes were built behind one stored preference; John played them and chose
 the strip (2026-10-11). Testing the strip on YouTube he then asked for a
 detached window that answers to its own shape, and once both were built
-**he made the window the default** (2026-10-12): it opens apart from the
-page, the column when tall and the mixer when dragged wide. The strip stays
-one choice away under *panel lives in*; it stayed opt-in because of a
-problem it showed on real pages: a frame error still to be diagnosed from
-the console text. `panelHome` is
+he made the window the default (2026-10-12): it opens apart from the
+page, the column when tall and the mixer when dragged wide. After
+performing and installing the piece **he made the strip the default
+again** (2026-12-06: "overall best placement"); the two problems that had
+kept it opt-in are gone — the per-site MIDI request went with MIDI
+(round 9) and the frame error was fixed by the boot guard (round 8). The
+window stays one choice away under *panel lives in*. `panelHome` is
 a **panel preference, not a parameter**: it lives outside `DEFAULTS` beside
 `tooltips`, so no content script's param filter sees it, and the harness's
 "every stored key has a row" check excludes it. Its row is **panel lives
@@ -529,8 +531,8 @@ the panel you are using never moves out from under you.
 
 | value | home | how it opens |
 |---|---|---|
-| `window` (the default) | its own popup window, **responsive by shape**: 400 × 720 the first time (the column), the mixer once dragged wide; it reopens at the size and place it was last left | toolbar icon, Ctrl+Shift+P; a second open focuses the window already open |
-| `strip` | a strip along the bottom of every page: a **40 px rail** at rest, a **240 px mixer** unfolded | always present; a click anywhere on the rail that is not a control, the `CORRUPTION ▴` tab above its right end, the ▴/▾ button, Ctrl+Shift+P and the toolbar icon unfold and fold it |
+| `window` | its own popup window, **responsive by shape**: 400 × 720 the first time (the column), the mixer once dragged wide; it reopens at the size and place it was last left | toolbar icon, Ctrl+Shift+P; a second open focuses the window already open |
+| `strip` (the default) | a strip along the bottom of every page: a **40 px rail** at rest, a **240 px mixer** unfolded | always present; a click anywhere on the rail that is not a control, the `CORRUPTION ▴` tab above its right end, the ▴/▾ button, Ctrl+Shift+P and the toolbar icon unfold and fold it |
 | `side` | Chrome's side panel, docked in the browser window (Chrome 114+); always narrow, so always the column | toolbar icon (Chrome opens it itself), Ctrl+Shift+P |
 
 All three run the same `panel.html`, `panel.js` and `panel.css`; there is
