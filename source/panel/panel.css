@@ -625,8 +625,8 @@ select {
    feedback · transform · colour · audio (round 9: where dissolved into
    sort, the flow took a column, and Audio is one effect; round 10:
    transform, the two pads that move the trail and the mirrors beneath
-   them, then colour, the hue, the split and — round 11 — the red, green
-   and blue levels) — all in view from 1634 px
+   them, then colour, the split and — round 11 — the red, green and blue
+   levels, which replaced the hue knob that stood first) — all in view from 1634 px
    with no sideways scroll (1728 and 1920 of the tested widths), each
    column spreading from 204 to 340 px as the width allows; at 1512, 1440
    and 1280 the lane scrolls sideways; an unfolded engine adds a
@@ -789,8 +789,9 @@ select {
 /* A pad takes two lane cells (the two rows it replaced): 56 px, its square
    50 px, its fields stacked small. The transform column is two of them,
    then the mirrors row and — while there are mirrors — their angle: seven
-   of its eight cells. The colour column is the hue's knob, one pad, the
-   split, and (round 11) the red, green and blue levels: seven of its eight.
+   of its eight cells. The colour column is its caption, one pad, the
+   split, and (round 11) the red, green and blue levels: six of its eight
+   (the hue's knob above the pad went in round 11).
    A pad row is two cells tall, so its label may take two lines ("zoom ·
    twist") in a narrower label column — 70 px instead of 98 — which is what
    lets the 50 px square and the two fields fit a 204 px column without the

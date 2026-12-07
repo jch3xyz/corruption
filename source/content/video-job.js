@@ -372,9 +372,9 @@ export class VideoJob {
 
     glc.ensureSize(procW, procH);
     // On the way to the canvas only (round 10): the mirrors' fold, then
-    // the channel split, then the hue, then (round 11) the three levels.
+    // the channel split, then (round 11) the three levels.
     // The accumulator never sees them.
-    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0, params.gainR ?? 1, params.gainG ?? 1, params.gainB ?? 1);
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.splitX ?? 0, params.splitY ?? 0, params.gainR ?? 1, params.gainG ?? 1, params.gainB ?? 1);
 
     // Black-output net: the EME gate catches declared DRM, but some
     // protected or broken pipelines upload as pure black while the element

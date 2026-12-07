@@ -95,10 +95,11 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 // in the engine; round 9, John's field data 2026-12-06: Video is sort ·
 // flow · feedback · engine, and Audio is one effect — its handles with no
 // group, then the engine; round 10: transform, the two pads that move the
-// trail and the mirrors that fold the output, then colour, the hue and the
-// channel split, between feedback and the engine; round 11, John's notes
+// trail and the mirrors that fold the output, then colour, the channel
+// split, between feedback and the engine; round 11, John's notes
 // 2026-12-07: sort by, clear buffer and tail filed in the engines, and the
-// red, green and blue levels under the split), in
+// red, green and blue levels under the split — the hue knob that stood
+// above it went the same day), in
 // render order: rows
 // that sit above the groups,
 // then each group's rows. Key → the player's label.
@@ -110,7 +111,7 @@ const LAYOUT = {
       ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
       ['feedback', ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix']],
       ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom', 'mirror', 'mirrorAngle']],
-      ['colour', ['hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB']],
+      ['colour', ['splitX', 'splitY', 'gainR', 'gainG', 'gainB']],
       ['engine', ['sortKey', 'streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'keyframe', 'resetMinS', 'resetMaxS']],
     ],
   },
@@ -132,7 +133,7 @@ const LABELS = {
   feedbackVideo: 'feedback', decay: 'trail', driftX: 'drift', driftY: 'drift', motionGate: 'follow motion',
   feedbackBlend: 'blend', feedbackMix: 'blend amount',
   edgeGate: 'edges', mirror: 'mirrors', mirrorAngle: 'mirror angle',
-  hueShift: 'hue', splitX: 'split', splitY: 'split', gainR: 'red', gainG: 'green', gainB: 'blue',
+  splitX: 'split', splitY: 'split', gainR: 'red', gainG: 'green', gainB: 'blue',
   keyframe: 'clear buffer', passes: 'sort passes', maxRes: 'max res', maxVideos: 'max videos',
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
@@ -426,17 +427,18 @@ function tier1() {
           padKeys.filter((d) => d.invert).map((d) => d.key).join() === 'driftX' &&
           /red/.test(x.tip) && /right/.test(x.tip) && /red/.test(y.tip) && /up/.test(y.tip)
       );
-      // The hue: a knob like the direction and the mirror angle, first in
-      // the colour group; it stands in for a channel mixer and there is no
-      // invert row (John, 2026-12-06: "forget the invert").
-      const h = byKey.hueShift;
+      // The hue is gone (round 11, 2026-12-07, John: "I don't like the hue
+      // knob after all, we can get rid of it. I like the RGB sliders."): no
+      // default, no row, no label; the split leads the colour group; and
+      // there is no invert control (John, 2026-12-06: "forget the invert").
+      // That present() is no longer handed it is checked in tier 2, where
+      // the shipped sources can be read.
       check(
-        'the hue is declared: a wrapping knob, 0–359 by 1, 0 at rest, first in the colour group, its tip naming the exact swaps at 120 and 240 and what never moves; and there is no invert control',
-        h?.type === 'knob' && h.wrap === true && h.min === 0 && h.max === 359 && h.step === 1 && DEFAULTS.hueShift === 0 &&
-          h.group === 'colour' && h.label === 'hue' && DEFS.indexOf(x) === DEFS.indexOf(h) + 1 &&
-          /120/.test(h.tip) && /240/.test(h.tip) && /red becomes green/.test(h.tip) && /Grey, black and white never move/.test(h.tip) &&
-          /images/.test(h.tip) && !DEFS.some((d) => /invert/i.test(d.label) || /invert/i.test(d.key)) &&
-          GROUPS.some((g) => g.id === 'colour' && g.section === 'video' && g.title === 'colour') &&
+        'the hue is gone: hueShift has no default and no row, the colour group is split · red · green · blue with the split first, and there is no invert control',
+        !('hueShift' in DEFAULTS) && !byKey.hueShift && !DEFS.some((d) => d.key === 'hueShift' || d.label === 'hue') &&
+          DEFS.filter((d) => d.group === 'colour').map((d) => d.key).join() === 'splitX,splitY,gainR,gainG,gainB' &&
+          !DEFS.some((d) => /invert/i.test(d.label) || /invert/i.test(d.key)) &&
+          GROUPS.some((g) => g.id === 'colour' && g.section === 'video' && g.title === 'colour' && !/\bhue\b/i.test(g.tip)) &&
           GROUPS.map((g) => g.id).join() === 'sort,flow,feedback,transform,colour,engine,engine'
       );
     }
@@ -828,13 +830,16 @@ async function tier2() {
       $('.ab-row').children.length === 1
   );
   check(
-    'the A/B dominates: taller than any other one-line control in the panel, and bigger than every pad (the round one included) and the hue dial',
+    'the A/B dominates: taller than any other one-line control in the panel, and bigger than every pad (the round one included) and the knob’s dial',
     (() => {
       const r = ab.getBoundingClientRect();
       const pads = [...doc.querySelectorAll('.pad')].map((el) => el.getBoundingClientRect());
-      // The hue's: the first dial in the page is the mirror angle's, folded
-      // away at rest, and a hidden dial would pass at 0 × 0.
-      const k = row('hueShift').querySelector('.dial').getBoundingClientRect();
+      // The one dial left is the mirror angle's (the hue's went in round
+      // 11), folded away at rest — and a hidden dial would pass at 0 × 0 —
+      // so it is judged by the size its CSS gives it, which is what it
+      // shows at the moment it appears.
+      const kcs = win.getComputedStyle(row('mirrorAngle').querySelector('.dial'));
+      const k = { width: parseFloat(kcs.width) || 0, height: parseFloat(kcs.height) || 0 };
       return (
         [...doc.querySelectorAll('.btn, .chip-toggle, .row:not(.pad-row):not(.knob-row)')].every(
           (el) => el.getBoundingClientRect().height * 1.6 < r.height
@@ -1783,10 +1788,9 @@ async function tier2() {
     );
   }
 
-  // -- the colour column (round 10): the hue's knob and the split's pad --
+  // -- the colour column (round 10): the split's pad, then the levels --
   {
     const group = doc.querySelector('#controls .group[data-section="video"][data-group="colour"]');
-    const hueRow = row('hueShift');
     const padRow = row('splitX');
     const pad = padRow.querySelector('.pad');
     const dot = pad.querySelector('.pad-dot');
@@ -1809,17 +1813,33 @@ async function tier2() {
       };
     };
     check(
-      'the colour group renders after transform and before the engine: its caption, then the hue — a dial — then splitX and splitY as ONE pad row labelled split, then the three levels red · green · blue (round 11), and nothing else',
+      'the colour group renders after transform and before the engine: its caption, then splitX and splitY as ONE pad row labelled split, then the three levels red · green · blue (round 11), and nothing else — no hue, no dial',
       !!group && group.previousElementSibling === doc.querySelector('#controls .group[data-section="video"][data-group="transform"]') &&
         group.nextElementSibling?.classList.contains('engine') && text(group.querySelector('.group-head')) === 'colour' &&
-        [...group.querySelectorAll('.row')].length === 5 && group.querySelectorAll('.row')[0] === hueRow && group.querySelectorAll('.row')[1] === padRow &&
-        [...group.querySelectorAll('.row')].slice(2).map((r) => r.dataset.key).join() === 'gainR,gainG,gainB' &&
-        !!hueRow.querySelector('.dial') && padRow === row('splitY') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'split' &&
-        text(padRow.querySelector('label')) === 'split' && hueRow.nextElementSibling === padRow
+        [...group.querySelectorAll('.row')].length === 4 && group.querySelectorAll('.row')[0] === padRow &&
+        [...group.querySelectorAll('.row')].slice(1).map((r) => r.dataset.key).join() === 'gainR,gainG,gainB' &&
+        !group.querySelector('.dial') && !row('hueShift') && padRow === row('splitY') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'split' &&
+        text(padRow.querySelector('label')) === 'split'
     );
+    // ... and present() is no longer handed a hue: its signature runs
+    // mirrors · angle · split · levels, and both jobs pass exactly that.
+    {
+      const src = async (p) => (await fetch(p, { cache: 'no-store' })).text();
+      const pipe = await src('../../source/gl/pipeline.js');
+      const jobs = [await src('../../source/content/video-job.js'), await src('../../source/content/image-job.js')];
+      const out = await src('../../source/gl/shaders/output.js');
+      const reg = await src('../../source/content/registry.js');
+      const call = 'p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.splitX ?? 0, params.splitY ?? 0, params.gainR ?? 1, params.gainG ?? 1, params.gainB ?? 1);';
+      check(
+        'the hue is gone from the output path: present(bundle, mirrors, mirrorDeg, splitX, splitY, gainR, gainG, gainB) with no hue argument and no hueMatrix, both jobs call it with the split straight after the mirror angle, the output program has no hue uniform, and the registry does not list hueShift',
+        pipe.includes('present(bundle, mirrors = 0, mirrorDeg = 0, splitX = 0, splitY = 0, gainR = 1, gainG = 1, gainB = 1) {') &&
+          !/hueMatrix|hueDeg|uHue/.test(pipe) && jobs.every((j) => j.includes(call) && !j.includes('hueShift')) &&
+          !/uHue/.test(out) && !reg.includes('hueShift')
+      );
+    }
     check(
-      'at rest the colour is untouched: hue 0, the split’s dot on the cross at the pad’s centre, fields 0.000 and 0.000, nothing stored',
-      !('hueShift' in store) && !('splitX' in store) && !('splitY' in store) && field('hueShift').value === '0' && dotIs(0, 0) &&
+      'at rest the colour is untouched: the split’s dot on the cross at the pad’s centre, fields 0.000 and 0.000, nothing stored',
+      !('splitX' in store) && !('splitY' in store) && dotIs(0, 0) &&
         win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '50%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '50%' &&
         field('splitX').value === '0.000' && field('splitY').value === '0.000'
     );
@@ -1855,31 +1875,27 @@ async function tier2() {
     check('a typed split clamps to its range (−9 → −0.050); x stays', store.splitY === -0.05 && store.splitX === -0.024 && field('splitY').value === '-0.050');
     field('splitY').blur();
     await sleep(600); // let the clamp flash finish
-    type('hueShift', '480');
-    field('hueShift').blur();
-    await sleep(90);
-    const wrapped = store.hueShift === 120 && field('hueShift').value === '120';
     const fb = row('feedbackVideo').querySelector('input');
     fb.checked = false;
     fb.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
     check(
-      'a typed hue wraps (480 → 120) and stores as hueShift; with feedback off the colour column stays whole — it is not a feedback effect — its knob and pad live',
-      wrapped && shown(group) && shown(group.querySelector('.group-head')) && shown(hueRow) && shown(padRow) && !padRow.hidden &&
-        !('gate' in hueRow.dataset) && !('gate' in padRow.dataset) && !field('hueShift').disabled && !field('splitX').disabled
+      'with feedback off the colour column stays whole — it is not a feedback effect — its pad and levels live',
+      shown(group) && shown(group.querySelector('.group-head')) && shown(padRow) && !padRow.hidden &&
+        !('gate' in padRow.dataset) && !field('splitX').disabled &&
+        ['gainR', 'gainG', 'gainB'].every((k) => shown(row(k)) && !('gate' in row(k).dataset) && !field(k).disabled)
     );
     fb.checked = true;
     fb.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
     fire(padRow.querySelector('label'), 'dblclick');
-    fire(hueRow, 'dblclick');
     await sleep(90);
     check(
-      'double-click puts the split (both axes) and the hue back to 0, the dot home on the cross',
-      store.splitX === 0 && store.splitY === 0 && store.hueShift === 0 && dotIs(0, 0) && field('hueShift').value === '0'
+      'double-click puts the split (both axes) back to 0, the dot home on the cross',
+      store.splitX === 0 && store.splitY === 0 && dotIs(0, 0)
     );
 
-    // The levels (round 11; John: "Beside hue"): three plain sliders under
+    // The levels (round 11): three plain sliders under
     // the split, 0–2 by 0.01, 1 at rest — each the red, green or blue that
     // reaches the screen.
     const LEVELS = [['gainR', 'red'], ['gainG', 'green'], ['gainB', 'blue']];
@@ -3157,15 +3173,15 @@ async function tier2() {
     groupShown('video', 'transform') && shown(row('mirror')) && shown(row('mirrorAngle')) && gateSays('driftX', 'video') && gateSays('feedbackTwist', 'video')
   );
   check(
-    'video off (images on): the colour column stays whole for the stills — the hue, the split and the three levels shown, live and ungated',
-    groupShown('video', 'colour') && shown(row('hueShift')) && shown(row('splitX')) && ungated('hueShift') && ungated('splitX') && ungated('splitY') &&
+    'video off (images on): the colour column stays whole for the stills — the split and the three levels shown, live and ungated',
+    groupShown('video', 'colour') && shown(row('splitX')) && ungated('splitX') && ungated('splitY') &&
       ['gainR', 'gainG', 'gainB'].every((k) => shown(row(k)) && ungated(k))
   );
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video and images both off: every Video group hides and the section says which chips bring it back',
-    [...SORT, ...SORT_ENGINE, 'mirror', 'mirrorAngle', 'hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB'].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
+    [...SORT, ...SORT_ENGINE, 'mirror', 'mirrorAngle', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB'].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
       ['sort', 'flow', 'feedback', 'transform', 'colour', 'engine'].every((g) => !groupShown('video', g)) &&
       shown(offNote('video')) && text(offNote('video')) === 'off — switch video or images on above' &&
       shown($('#section-video h2'))
@@ -3183,7 +3199,7 @@ async function tier2() {
   check(
     'the medium gates hand every row back, the colour column with them',
     store.video === true && store.images === true && shown(row('threshold')) && !row('threshold').hidden &&
-      groupShown('video', 'colour') && ungated('hueShift') && ungated('splitX')
+      groupShown('video', 'colour') && ungated('splitX') && ungated('gainR')
   );
   // Put the mirrors back to rest (angle first, while its row is in reach).
   fire(row('mirrorAngle'), 'dblclick');
@@ -3439,26 +3455,24 @@ async function tier3() {
       );
       w.chrome.storage.local.set({ mirror: 0 });
       await sleep(80);
-      // The colour column (round 10): its caption, the hue — a 24 px dial in
-      // its 28 px row — and one pad, the split, two lane rows with a 50 px
-      // square, then (round 11) the red, green and blue levels, a row each:
-      // seven of the eight cells, right of transform, left of Audio.
+      // The colour column (round 10): its caption and one pad, the split,
+      // two lane rows with a 50 px square, then (round 11) the red, green and
+      // blue levels, a row each: six of the eight cells, right of transform,
+      // left of Audio. (The hue's dial stood between caption and pad until
+      // round 11.)
       const ccap = groupHead('video', 'colour');
-      const hr = q('.row[data-key="hueShift"]');
       const sr = q('.row[data-key="splitX"]');
-      const hdial = hr.querySelector('.dial');
       const ssq = rect(sr.querySelector('.pad'));
       const inC = (el) => Math.abs(rect(el).left + 4 - rect(ccap).left) <= 6;
       const lv = ['gainR', 'gainG', 'gainB'].map((k) => q(`.row[data-key="${k}"]`));
       check(
-        `at ${width} px the colour column is its caption, the hue (a ${vis(hdial) ? Math.round(rect(hdial).width) : 0} px knob) and the split pad (${Math.round(rect(sr).height)} px, square ${Math.round(ssq.width)} px), in one column between transform and Audio, every part of the pad inside its row`,
-        vis(ccap) && ccap.textContent === 'colour' && vis(hr) && vis(sr) && inC(hr) && inC(sr) &&
-          rect(ccap).bottom <= rect(hr).top + 1 && rect(sr).top >= rect(hr).bottom - 1 && rect(sr).bottom <= cr.bottom + 1 &&
-          Math.abs(rect(hdial).width - 24) < 1 && rect(hdial).top >= rect(hr).top - 0.5 && rect(hdial).bottom <= rect(hr).bottom + 0.5 &&
+        `at ${width} px the colour column is its caption, then straight under it the split pad (${Math.round(rect(sr).height)} px, square ${Math.round(ssq.width)} px, ${Math.round(rect(sr).top - rect(ccap).bottom)} px below the caption), in one column between transform and Audio, every part of the pad inside its row`,
+        vis(ccap) && ccap.textContent === 'colour' && vis(sr) && inC(sr) &&
+          rect(sr).top >= rect(ccap).bottom - 1 && rect(sr).top - rect(ccap).bottom < 28 && rect(sr).bottom <= cr.bottom + 1 &&
           Math.abs(rect(sr).height - 56) < 1 && Math.abs(ssq.width - 50) < 1 && Math.abs(ssq.height - 50) < 1 &&
           [...sr.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(sr).left - 0.5 && rect(x).right <= rect(sr).right + 0.5) &&
           rect(ccap).left > rect(tcap).right && rect(q('#section-audio')).left > rect(ccap).right &&
-          sr.dataset.pad === 'split' && [...q('#controls .group[data-section="video"][data-group="colour"]').querySelectorAll('.row')].filter(vis).length === 5
+          sr.dataset.pad === 'split' && [...q('#controls .group[data-section="video"][data-group="colour"]').querySelectorAll('.row')].filter(vis).length === 4
       );
       check(
         `at ${width} px the three levels sit under the split pad in the colour column, red · green · blue top to bottom, inside the lane, each label whole and each slider inside its row (${lv.map((el) => Math.round(rect(el).bottom)).join(', ')} ≤ ${Math.round(cr.bottom)})`,

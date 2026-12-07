@@ -145,11 +145,11 @@ const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angl
 const MIRROR_KEYS = ['mirror', 'mirrorAngle'];
 const MIRRORS_ONLY = ['mirrorAngle'];
 
-// The colour column (round 10): hue · split · (round 11) red, green, blue,
-// the levels. At output like the mirrors —
+// The colour column (round 10): split · (round 11) red, green, blue, the
+// levels (the hue knob that stood first went in round 11). At output like the mirrors —
 // not feedback keys, and stills take them — so they answer to the mediums
 // and to nothing else: no gate of their own.
-const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
+const COLOUR_KEYS = ['splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 
 // The flow shape knobs only mean anything while curl (`flowAmount`) is
 // above zero (data-gate="flow": the gate keeps the group's name). Scale and
@@ -380,7 +380,7 @@ function fireTrigger(key) {
 
 // --- Knobs (round 8 part 2): one value played as a rotary ---
 // An angle is something to point, not an amount to push, so its knob cell
-// is a dial (the mirror angle, the hue; the direction was the first, and
+// is a dial (the mirror angle — the hue had one until round 11; the direction was the first, and
 // since round 11 is the bearing of the polar aim pad instead): a ring with a tick at 0 (the top) and a pointer
 // at the value, clockwise. Like the pad, the state lives in a hidden range
 // input (inputs[key]), so setUI, currentValues, presets, resetParam,

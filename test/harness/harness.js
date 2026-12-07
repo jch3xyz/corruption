@@ -9,7 +9,7 @@
 import { Registry } from '../../source/content/registry.js';
 import { DEFAULTS } from '../../source/content/params.js';
 import { acquireGL } from '../../source/gl/context.js';
-import { createBundle, destroyBundle, hueMatrix, edgeGateUniform } from '../../source/gl/pipeline.js';
+import { createBundle, destroyBundle, edgeGateUniform } from '../../source/gl/pipeline.js';
 
 const status = document.getElementById('status');
 let passCount = 0;
@@ -807,17 +807,17 @@ function tier0() {
     return c;
   };
   // What present() puts on the canvas for a clean copy of `source`, upright.
-  // `n` undefined = present(b) with no options at all. hue, sx, sy: the
-  // colour column's hue (degrees) and split (fractions of the frame); gr,
-  // gg, gb: its red, green and blue levels (round 11).
-  const shown = (w, h, source, n, deg, withAccum = false, hue = 0, sx = 0, sy = 0, gr = 1, gg = 1, gb = 1) => {
+  // `n` undefined = present(b) with no options at all. sx, sy: the colour
+  // column's split (fractions of the frame); gr, gg, gb: its red, green and
+  // blue levels (round 11).
+  const shown = (w, h, source, n, deg, withAccum = false, sx = 0, sy = 0, gr = 1, gg = 1, gb = 1) => {
     const b = createBundle(gl, w, h, w, h);
     try {
       glc.pipeline.uploadFrame(b, source);
       glc.pipeline.runReset(b);
       glc.ensureSize(w, h);
       if (n === undefined) glc.pipeline.present(b);
-      else glc.pipeline.present(b, n, deg, hue, sx, sy, gr, gg, gb);
+      else glc.pipeline.present(b, n, deg, sx, sy, gr, gg, gb);
       const raw = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
       const px = new Uint8Array(w * h * 4);
@@ -1123,89 +1123,33 @@ function tier0() {
     inventReport.every((r) => r.checked > 800 && r.wrong === 0)
   );
 
-  // --- The colour column: hue and channel split (round 10) -----------------
-  // Both in present()'s output program, after the fold: each channel reads
-  // the picture at fold(uv) ± the split's offset, then the hue's matrix
-  // turns the assembled colour. Read from the presented pixels, upright, as
-  // the mirror checks above (the readback was pinned there as the canvas).
-  const col = (w, h, source, { n = 0, deg = 0, hue = 0, sx = 0, sy = 0, gr = 1, gg = 1, gb = 1 } = {}, withAccum = false) =>
-    shown(w, h, source, n, deg, withAccum, hue, sx, sy, gr, gg, gb);
+  // --- The colour column: the channel split (round 10) ---------------------
+  // In present()'s output program, after the fold: each channel reads the
+  // picture at fold(uv) ± the split's offset. Read from the presented
+  // pixels, upright, as the mirror checks above (the readback was pinned
+  // there as the canvas).
+  const col = (w, h, source, { n = 0, deg = 0, sx = 0, sy = 0, gr = 1, gg = 1, gb = 1 } = {}, withAccum = false) =>
+    shown(w, h, source, n, deg, withAccum, sx, sy, gr, gg, gb);
   const f1 = (v) => v.toFixed(1);
 
-  // (1) Rest: hue 0 and split 0, 0 with no mirrors is the passthrough, bit
-  // for bit, whatever nonsense arrives; and nothing here writes the
-  // accumulator.
-  const colourOn = col(S, S, noisy, { hue: 77, sx: 0.03, sy: -0.02 }, true);
+  // (1) Rest: split 0, 0 with no mirrors is the passthrough, bit for bit,
+  // whatever nonsense arrives; and nothing here writes the accumulator.
+  const colourOn = col(S, S, noisy, { sx: 0.03, sy: -0.02 }, true);
   check(
-    'pipeline: colour — hue 0 and split 0, 0 (no mirrors) is bit-identical to present() without the options (so are hue 360 and −360, NaN, a string, and a split of −0 or nonsense), and with the hue turned and the channels split the accumulator is untouched, alpha included',
+    'pipeline: colour — split 0, 0 (no mirrors) is bit-identical to present() without the options (so is a split of −0 or nonsense), and with the channels split the accumulator is untouched, alpha included',
     bytesEqual(col(S, S, noisy, {}), noisyPlain) &&
-      [{ hue: 360 }, { hue: -360 }, { hue: NaN }, { hue: 'x' }, { sx: -0, sy: -0 }, { sx: NaN, sy: 'y' }, { hue: 720, sx: 'a' }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
+      [{ sx: -0, sy: -0 }, { sx: NaN, sy: 'y' }, { sx: 'a' }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
       !bytesEqual(colourOn.px, noisyPlain) &&
       colourOn.acc.length === rest.acc.length && colourOn.acc.every((v, i) => Object.is(v, rest.acc[i]))
   );
 
-  // (2) The hue at 120 and 240 is a channel swap, exactly; the direction is
-  // measured on flat red. Greys never move, at any angle.
-  const perm = (px0, order) => {
-    const out = new Uint8Array(px0.length);
-    for (let i = 0; i < px0.length; i += 4) {
-      out[i] = px0[i + order[0]];
-      out[i + 1] = px0[i + order[1]];
-      out[i + 2] = px0[i + order[2]];
-      out[i + 3] = px0[i + 3];
-    }
-    return out;
-  };
   const worstGap = (a, b2) => {
     let worst = 0;
     for (let i = 0; i < a.length; i += 4) worst = Math.max(worst, Math.abs(a[i] - b2[i]), Math.abs(a[i + 1] - b2[i + 1]), Math.abs(a[i + 2] - b2[i + 2]));
     return worst;
   };
-  const flatRed = srcOf(S, S, () => [255, 0, 0]);
-  const red120 = at(col(S, S, flatRed, { hue: 120 }), S, 10, 10);
-  const red240 = at(col(S, S, flatRed, { hue: 240 }), S, 10, 10);
-  const h120 = col(S, S, pic, { hue: 120 });
-  const h240 = col(S, S, pic, { hue: 240 });
-  const greys = srcOf(S, S, (i, j) => { const g = Math.round(((i + j * S) / (S * S - 1)) * 255); return [g, g, g]; });
-  const greyPlain = shown(S, S, greys);
-  const greyWorst = Math.max(...[60, 120, 200, 240, 333].map((hue) => worstGap(col(S, S, greys, { hue }), greyPlain)));
-  check(
-    `pipeline: colour — the hue at 120° and 240° is an exact channel swap: at 120 red reads (${red120.join(', ')}) — red becomes green, so green becomes blue and blue red — and the whole picture is that permutation to ${worstGap(h120, perm(plain, [2, 0, 1]))}/255; at 240 red reads (${red240.join(', ')}), the other way round, to ${worstGap(h240, perm(plain, [1, 2, 0]))}/255; a ramp of greys, black to white, is unchanged at 60°, 120°, 200°, 240° and 333° (worst ${greyWorst}/255)`,
-    red120.join() === '0,255,0' && red240.join() === '0,0,255' &&
-      bytesEqual(h120, perm(plain, [2, 0, 1])) && bytesEqual(h240, perm(plain, [1, 2, 0])) && greyWorst === 0
-  );
 
-  // (3) Between the swaps: the hue is the rotation about the grey axis the
-  // CPU builds (hueMatrix), it keeps R+G+B wherever nothing clamps, and it
-  // changes the colour.
-  const hueRef = (px0, deg) => {
-    const m = hueMatrix(deg, new Float32Array(9)); // column-major
-    let worst = 0;
-    let worstSum = 0;
-    let unclamped = 0;
-    let moved = 0;
-    for (let i = 0; i < px0.plain.length; i += 4) {
-      const [r, g, b2] = [px0.plain[i], px0.plain[i + 1], px0.plain[i + 2]];
-      const want = [0, 1, 2].map((row) => m[row] * r + m[3 + row] * g + m[6 + row] * b2);
-      const got = [px0.out[i], px0.out[i + 1], px0.out[i + 2]];
-      const clamped = want.map((v) => Math.min(255, Math.max(0, v)));
-      worst = Math.max(worst, ...got.map((v, k) => Math.abs(v - clamped[k])));
-      if (want.every((v) => v >= 0.5 && v <= 254.5)) {
-        unclamped++;
-        worstSum = Math.max(worstSum, Math.abs(got[0] + got[1] + got[2] - (r + g + b2)));
-      }
-      moved = Math.max(moved, ...got.map((v, k) => Math.abs(v - [r, g, b2][k])));
-    }
-    return { worst, worstSum, unclamped, moved };
-  };
-  const h60 = hueRef({ plain, out: col(S, S, pic, { hue: 60 }) }, 60);
-  const h200 = hueRef({ plain, out: col(S, S, pic, { hue: 200 }) }, 200);
-  check(
-    `pipeline: colour — between the swaps the hue is the rotation about the grey axis: at 60° every pixel is the CPU's matrix of the plain one within ${h60.worst.toFixed(2)}/255 (clamped where it leaves the cube), R+G+B is kept on the ${h60.unclamped} pixels that do not clamp (worst ${h60.worstSum} in 765, three roundings), and the colour has moved by up to ${h60.moved}/255; at 200° within ${h200.worst.toFixed(2)}/255, sum ${h200.worstSum}`,
-    h60.worst <= 1 && h200.worst <= 1 && h60.unclamped > 500 && h60.worstSum <= 2 && h200.worstSum <= 2 && h60.moved > 40
-  );
-
-  // (4) The split's senses, against where a mark was painted: a white mark
+  // (2) The split's senses, against where a mark was painted: a white mark
   // at the centre of a 100 × 100 frame; 0.04 of the frame is 4 px.
   const Q = 100;
   const dot100 = srcOf(Q, Q, (i, j) => (Math.abs(i + 0.5 - Q / 2) < 3 && Math.abs(j + 0.5 - Q / 2) < 3 ? [255, 255, 255] : [0, 0, 0]));
@@ -1253,7 +1197,7 @@ function tier0() {
     return worst;
   };
 
-  // (6) Past the edge a displaced read bounces back in: never black, never
+  // (4) Past the edge a displaced read bounces back in: never black, never
   // the clamped edge texel. Red reads 3.2 px to the left at +0.05, so the
   // left edge's red comes from inside the frame, mirrored.
   const edgeSplit = col(S, S, pic, { sx: 0.05, sy: -0.03 });
@@ -1269,7 +1213,7 @@ function tier0() {
       Math.abs(bounced - clampedEdge) > 3
   );
 
-  // (5) The split lies INSIDE the fold: with mirrors, each channel reads
+  // (3) The split lies INSIDE the fold: with mirrors, each channel reads
   // the picture at fold(uv) ± offset, so what is presented is the fold of
   // the split picture and the figure is as symmetric as it was. Offsets of
   // whole texels (2/64, 1/64; 3/96, 1/48) keep the split itself exact, so
@@ -1299,12 +1243,13 @@ function tier0() {
       worstGap(three, shown(S, S, pic, 3, 20)) > 10 && worstAgainstSplit(splitPlain, plain, S, S, SX, SY) <= 1
   );
 
-  // (7) Each option keeps the others' guarantees. With the hue on, the
-  // mirrors' kept wedge is still the pixel's own uv: it equals the
-  // hue-turned plain picture bit for bit (and at 120 the plain picture's
-  // exact permutation); the split then hue is the hue of the split picture.
-  const hueOnly = col(S, S, pic, { hue: 77 });
-  const hueFold = col(S, S, pic, { n: 3, deg: 20, hue: 77 });
+  // (5) Each option keeps the others' guarantees. With the levels on, the
+  // mirrors' kept wedge is still the pixel's own uv: it equals the levelled
+  // plain picture bit for bit; with one mirror and red at 0 the right half is
+  // the plain picture with its red taken out, exactly.
+  const LV = { gr: 0.4, gg: 1.7, gb: 0 };
+  const levelsOnly = col(S, S, pic, LV);
+  const levelsFold = col(S, S, pic, { n: 3, deg: 20, ...LV });
   let keptN = 0;
   let keptWrong = 0;
   for (let y = 0; y < S; y++) {
@@ -1315,46 +1260,45 @@ function tier0() {
       const a = ((Math.atan2(x + 0.5 - C2, -(y + 0.5 - C2)) - (20 * Math.PI) / 180) % TAU + TAU) % TAU;
       if (a < 0.02 || a > Math.PI / 3 - 0.02) continue;
       keptN++;
-      if (gap(at(hueFold, S, x, y), at(hueOnly, S, x, y)) !== 0) keptWrong++;
+      if (gap(at(levelsFold, S, x, y), at(levelsOnly, S, x, y)) !== 0) keptWrong++;
     }
   }
-  const fold120 = col(S, S, pic, { n: 1, deg: 0, hue: 120 });
-  const plain120 = perm(plain, [2, 0, 1]);
-  let half120 = true;
-  for (let y = 0; y < S; y++) for (let x = C2; x < S; x++) if (gap(at(fold120, S, x, y), at(plain120, S, x, y)) !== 0) half120 = false;
-  const splitHue = col(S, S, pic, { sx: SX, sy: SY, hue: 120 });
+  const zeroK = (px0, k) => { const out = px0.slice(); for (let i = k; i < out.length; i += 4) out[i] = 0; return out; };
+  const foldR0 = col(S, S, pic, { n: 1, deg: 0, gr: 0 });
+  const plainR0 = zeroK(plain, 0);
+  let halfR0 = true;
+  for (let y = 0; y < S; y++) for (let x = C2; x < S; x++) if (gap(at(foldR0, S, x, y), at(plainR0, S, x, y)) !== 0) halfR0 = false;
   check(
-    `pipeline: colour — each option keeps the others' guarantees: with the hue at 77° under 3 mirrors at 20°, the kept wedge (${keptN} pixels clear of its edges) is the hue-turned plain picture bit for bit (${keptWrong} differ); one mirror at 0° with the hue at 120° keeps the right half as the plain picture's exact channel swap (${half120}); and split then hue is the hue of the split picture — at 120°, its exact swap (${worstGap(splitHue, perm(splitPlain, [2, 0, 1]))}/255)`,
-    keptN > 500 && keptWrong === 0 && half120 && bytesEqual(splitHue, perm(splitPlain, [2, 0, 1]))
+    `pipeline: colour — each option keeps the others' guarantees: with red 0.4, green 1.7 and blue 0 under 3 mirrors at 20°, the kept wedge (${keptN} pixels clear of its edges) is the levelled plain picture bit for bit (${keptWrong} differ); one mirror at 0° with red at 0 keeps the right half as the plain picture with its red taken out, exactly (${halfR0})`,
+    keptN > 500 && keptWrong === 0 && halfR0
   );
 
-  // (8) Determinism.
-  const all = { n: 5, deg: 17, hue: 205, sx: 0.031, sy: -0.017 };
+  // (6) Determinism.
+  const all = { n: 5, deg: 17, sx: 0.031, sy: -0.017 };
   check(
-    'pipeline: colour — deterministic (the hue alone; the split alone; mirrors, split and hue together, on square and wide frames — each twice)',
-    bytesEqual(col(S, S, pic, { hue: 205 }), col(S, S, pic, { hue: 205 })) &&
-      bytesEqual(col(S, S, pic, { sx: 0.031, sy: -0.017 }), col(S, S, pic, { sx: 0.031, sy: -0.017 })) &&
+    'pipeline: colour — deterministic (the split alone; mirrors and split together, on square and wide frames — each twice)',
+    bytesEqual(col(S, S, pic, { sx: 0.031, sy: -0.017 }), col(S, S, pic, { sx: 0.031, sy: -0.017 })) &&
       bytesEqual(col(S, S, pic, all), col(S, S, pic, all)) && bytesEqual(col(WW, HH, wide, all), col(WW, HH, wide, all))
   );
 
-  // --- The levels: red, green, blue (round 11; John: "Beside hue") --------
-  // A per-channel multiply in the output program, LAST, after the hue: each
+  // --- The levels: red, green, blue (round 11) ------------------------------
+  // A per-channel multiply in the output program, LAST, after the split: each
   // fader is the channel that reaches the screen. Bytes, not tolerances —
   // a level of 1 multiplies by exactly 1.0 and 0 gives exactly 0.
   const chan = (px0, k) => { const out = []; for (let i = k; i < px0.length; i += 4) out.push(px0[i]); return out; };
   const sameChan = (a, b2, k) => { for (let i = k; i < a.length; i += 4) if (a[i] !== b2[i]) return false; return true; };
 
-  // (9) Rest: 1/1/1 is the passthrough, bit for bit (and so is anything
+  // (7) Rest: 1/1/1 is the passthrough, bit for bit (and so is anything
   // that is not a number); beside another option, 1/1/1 adds nothing.
   check(
-    'pipeline: levels — red, green and blue at 1 (no other option) are bit-identical to present() without the options (so are NaN, a string and an empty string), and at 1/1/1 beside the hue at 77° and a split the picture is that option alone, bit for bit',
+    'pipeline: levels — red, green and blue at 1 (no other option) are bit-identical to present() without the options (so are NaN, a string and an empty string), and at 1/1/1 beside the mirrors or a split the picture is that option alone, bit for bit',
     bytesEqual(col(S, S, noisy, { gr: 1, gg: 1, gb: 1 }), noisyPlain) &&
       [{ gr: NaN }, { gg: 'x' }, { gb: '' }, { gr: null, gg: undefined }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
-      bytesEqual(col(S, S, pic, { hue: 77, gr: 1, gg: 1, gb: 1 }), hueOnly) &&
+      bytesEqual(col(S, S, pic, { n: 3, deg: 20, gr: 1, gg: 1, gb: 1 }), shown(S, S, pic, 3, 20)) &&
       bytesEqual(col(S, S, pic, { sx: SX, sy: SY, gr: 1, gg: 1, gb: 1 }), splitPlain)
   );
 
-  // (10) Red at 0 takes red out exactly and leaves green and blue byte for
+  // (8) Red at 0 takes red out exactly and leaves green and blue byte for
   // byte; green at 2 doubles green, clamping at white, and leaves the others.
   const r0 = col(S, S, pic, { gr: 0 });
   const g2 = col(S, S, pic, { gg: 2 });
@@ -1373,27 +1317,30 @@ function tier0() {
       g2Worst === 0 && g2Clamped > 100 && g2Clamped < plainG.length && sameChan(g2, plain, 0) && sameChan(g2, plain, 2)
   );
 
-  // (11) The order: the levels come AFTER the hue. At 120° red becomes
-  // green and blue becomes red, exactly, so what is red on screen is the
-  // source's blue. Red at 0 must take THAT away — the screen's red channel
-  // is 0 and the screen's green is still the source's red — and the result
-  // is not what the levels-before-hue order would give (the source's red
-  // removed, so the screen's green would be 0).
-  const h120r0 = col(S, S, pic, { hue: 120, gr: 0 });
-  const zeroK = (px0, k) => { const out = px0.slice(); for (let i = k; i < out.length; i += 4) out[i] = 0; return out; };
-  const after = zeroK(perm(plain, [2, 0, 1]), 0);
-  const before = perm(zeroK(plain, 0), [2, 0, 1]);
+  // (9) The order: the levels come AFTER the split. A white mark on black,
+  // split by 0.04 (4 px): the red image lands to the right of the mark,
+  // where the plain picture has no red at all. Red at 0 must take THAT red
+  // away too — no red anywhere on screen, the displaced image included —
+  // and leave the split's green and blue byte for byte, i.e. the levels act
+  // on the split picture, the channels you see. (A channel's level and a
+  // channel's displacement commute in exact arithmetic, so this pins that
+  // nothing red escapes the fader, not a difference of order in the bytes.)
+  const dotSplit = col(Q, Q, dot100, { sx: 0.04 });
+  const dotSplitR0 = col(Q, Q, dot100, { sx: 0.04, gr: 0 });
+  const dotPlain = shown(Q, Q, dot100);
+  let displaced = 0;
+  for (let i = 0; i < dotSplit.length; i += 4) if (dotSplit[i] > 128 && dotPlain[i] === 0) displaced++;
   check(
-    `pipeline: levels — after the hue: with the hue at 120° and red at 0 the screen is the hue's exact swap with ITS red removed, byte for byte (${bytesEqual(h120r0, after)}): red 0 everywhere, green the source's red (up to ${Math.max(...chan(h120r0, 1))}), blue the source's green — not the levels-first picture, whose green would be 0 (${worstGap(h120r0, before)}/255 apart)`,
-    bytesEqual(h120r0, after) && !bytesEqual(h120r0, before) && Math.max(...chan(h120r0, 1)) > 100
+    `pipeline: levels — after the split: with the channels split (red pushed 4 px right) red at 0 leaves no red anywhere on screen (largest red ${Math.max(...chan(dotSplitR0, 0))}), including the ${displaced} pixels where the split carried red off the mark, and the screen is the split picture with its red removed, byte for byte (${bytesEqual(dotSplitR0, zeroK(dotSplit, 0))})`,
+    displaced > 10 && chan(dotSplitR0, 0).every((v) => v === 0) && bytesEqual(dotSplitR0, zeroK(dotSplit, 0))
   );
 
-  // (12) Output only: the accumulator is untouched, alpha included; and
+  // (10) Output only: the accumulator is untouched, alpha included; and
   // deterministic with everything on.
   const levelsOn = col(S, S, noisy, { gr: 0, gg: 2, gb: 0.5 }, true);
-  const allL = { n: 5, deg: 17, hue: 205, sx: 0.031, sy: -0.017, gr: 0.4, gg: 1.7, gb: 0 };
+  const allL = { n: 5, deg: 17, sx: 0.031, sy: -0.017, gr: 0.4, gg: 1.7, gb: 0 };
   check(
-    'pipeline: levels — output only: with red 0, green 2 and blue 0.5 the picture changes and the accumulator is untouched, alpha included; deterministic with mirrors, split, hue and levels together',
+    'pipeline: levels — output only: with red 0, green 2 and blue 0.5 the picture changes and the accumulator is untouched, alpha included; deterministic with mirrors, split and levels together',
     !bytesEqual(levelsOn.px, noisyPlain) &&
       levelsOn.acc.length === rest.acc.length && levelsOn.acc.every((v, i) => Object.is(v, rest.acc[i])) &&
       bytesEqual(col(S, S, pic, allL), col(S, S, pic, allL))
