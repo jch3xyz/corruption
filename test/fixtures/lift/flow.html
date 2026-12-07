@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Lift fixture: a plain document-flow page, taller than the viewport.
+     ?pct=1   html and body carry height:100% (the old boilerplate) and the
+              content overflows them — the root still scrolls.
+     ?fixed=1 adds a fixed top header and a fixed footer bar.
+     ?short=1 keeps the content shorter than the viewport (root does not scroll). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>lift fixture: flow</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; background: #fff; color: #111; }
+  html.pct, html.pct body { height: 100%; }
+  p { margin: 0; padding: 6px 16px; height: 28px; box-sizing: border-box; }
+  #hdr, #ftr { display: none; position: fixed; left: 0; right: 0; background: #224; color: #fff; }
+  #hdr { top: 0; height: 48px; }
+  #ftr { bottom: 0; height: 36px; }
+  html.fixed #hdr, html.fixed #ftr { display: block; }
+  html.fixed body { padding-top: 48px; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  for (const k of ['pct', 'fixed', 'short']) if (q.get(k) === '1') document.documentElement.classList.add(k);
+</script>
+</head>
+<body>
+<div id="hdr">fixed header</div>
+<p id="top">first line</p>
+<script>
+  const n = document.documentElement.classList.contains('short') ? 6 : 60;
+  for (let i = 1; i < n; i++) document.write(`<p${i === 30 ? ' id="mid"' : ''}>line ${i}</p>`);
+</script>
+<p id="end">last line</p>
+<div id="ftr">fixed footer</div>
+</body>
+</html>

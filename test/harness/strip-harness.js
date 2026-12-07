@@ -8,8 +8,10 @@
 // (STRIP_HEIGHT), isolation from page CSS, fold/unfold by the panel's
 // button, by a click on the rail's empty space, by the tab, keyboard and
 // message, focus, fullscreen, tab visibility —
-// and the failure path: a panel that never boots takes the strip down and
-// leaves the page exactly as it was.
+// the failure path: a panel that never boots takes the strip down and
+// leaves the page exactly as it was — and the lift (round 9, tier 6): what
+// the strip does to the page it sits on, on the layouts in
+// test/fixtures/lift/ (the reasoning is the matrix in lift.html).
 //
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/strip.html
 
@@ -71,6 +73,249 @@ function setFullscreen(el) {
 function setVisibility(state) {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
   document.dispatchEvent(new Event('visibilitychange'));
+}
+
+// --- tier 6: the lift (round 9) ---------------------------------------------
+// John asked for the page to be lifted instead of covered. What an in-page
+// strip can do about that was measured in lift.html; these checks pin what
+// shipped: a document that scrolls gets its END padded clear of the strip
+// and scroll-into-view lands above it; everything else — shells, fixed
+// footers, a root pinned at height:100% — stays covered and UNTOUCHED; and
+// every way out puts the page's root back byte for byte. Each fixture
+// (test/fixtures/lift/) loads in a same-origin frame and takes the real
+// mountStrip on its own document.
+const LIFT_VIEW = 600;
+
+async function liftStage(url) {
+  let frame = document.getElementById('lift-stage');
+  if (!frame) {
+    frame = document.createElement('iframe');
+    frame.id = 'lift-stage';
+    // Inline !important: this page's hostile CSS hides every iframe.
+    frame.setAttribute(
+      'style',
+      `display:block !important;border:0 !important;position:fixed;left:-2000px;top:0;width:900px;height:${LIFT_VIEW}px;`
+    );
+    document.documentElement.appendChild(frame);
+  }
+  await new Promise((res) => {
+    frame.addEventListener('load', res, { once: true });
+    frame.src = `../fixtures/lift/${url}${url.includes('?') ? '&' : '?'}t=${Math.random()}`;
+  });
+  await sleep(60);
+  return frame.contentWindow;
+}
+
+const rootState = (w) =>
+  JSON.stringify([
+    w.document.documentElement.getAttribute('style'),
+    w.document.body.getAttribute('style'),
+    w.document.documentElement.scrollHeight,
+    getComputedStyle(w.document.documentElement).paddingBottom,
+  ]);
+
+async function tierLift() {
+  tier('tier 6 — the lift: a scrolling document ends above the strip; nothing else is touched');
+  // A panel that never boots, with a timeout that never comes: the housing
+  // is what is under test here.
+  const mount = (w, opts = {}) => mountStrip({ src: 'about:blank', doc: w.document, readyTimeoutMs: 600000, ...opts });
+  const bottomOf = (w, id) => w.document.getElementById(id).getBoundingClientRect().bottom;
+  const toEnd = async (w) => {
+    w.scrollTo(0, 1e7);
+    await sleep(60);
+  };
+
+  {
+    const w = await liftStage('flow.html');
+    const root = w.document.documentElement;
+    const before = rootState(w);
+    await toEnd(w);
+    const coveredEnd = bottomOf(w, 'end');
+    w.scrollTo(0, 0);
+    const strip = mount(w);
+    await sleep(60);
+    check(
+      `a flow document under the rail is lifted by ${RAIL_HEIGHT} px: two declarations on <html>, the document exactly that much taller`,
+      strip.lifted === RAIL_HEIGHT &&
+        root.style.getPropertyValue('padding-bottom') === `${RAIL_HEIGHT}px` &&
+        root.style.getPropertyValue('scroll-padding-bottom') === `${RAIL_HEIGHT}px` &&
+        root.style.length === 2 &&
+        root.scrollHeight === JSON.parse(before)[2] + RAIL_HEIGHT
+    );
+    await toEnd(w);
+    check(
+      `its last line ends above the rail (bottom ${Math.round(bottomOf(w, 'end'))} ≤ ${LIFT_VIEW - RAIL_HEIGHT}; covered, it stopped at ${Math.round(coveredEnd)})`,
+      bottomOf(w, 'end') <= LIFT_VIEW - RAIL_HEIGHT + 0.5 && coveredEnd > LIFT_VIEW - RAIL_HEIGHT
+    );
+    w.scrollTo(0, 0);
+    w.document.getElementById('mid').scrollIntoView({ block: 'end' });
+    await sleep(60);
+    check('scrollIntoView lands above the rail, not under it', bottomOf(w, 'mid') <= LIFT_VIEW - RAIL_HEIGHT + 0.5);
+    strip.setOpen(true, false);
+    await toEnd(w);
+    check(
+      `unfolded, the lift follows the mixer (${STRIP_HEIGHT} px) and the last line clears it`,
+      strip.lifted === STRIP_HEIGHT && bottomOf(w, 'end') <= LIFT_VIEW - STRIP_HEIGHT + 0.5
+    );
+    strip.setOpen(false, false);
+    await sleep(60);
+    check('folded, it comes back to the rail', strip.lifted === RAIL_HEIGHT && root.style.getPropertyValue('padding-bottom') === `${RAIL_HEIGHT}px`);
+    w.scrollTo(0, 0);
+    Object.defineProperty(w.document, 'fullscreenElement', { configurable: true, get: () => w.document.body });
+    w.document.dispatchEvent(new w.Event('fullscreenchange'));
+    check('fullscreen takes the lift back with the strip (the root is as it was)', strip.lifted === 0 && rootState(w) === before);
+    delete w.document.fullscreenElement;
+    w.document.dispatchEvent(new w.Event('fullscreenchange'));
+    check('and leaving fullscreen lifts again', strip.lifted === RAIL_HEIGHT);
+    strip.destroy();
+    check('destroy puts the root back exactly (no style attribute, same height)', rootState(w) === before && !root.hasAttribute('style'));
+    const plain = mount(w, { lift: false });
+    check('mounted with lift off, the strip touches nothing', plain.lifted === 0 && rootState(w) === before);
+    plain.destroy();
+  }
+
+  {
+    const w = await liftStage('flow.html?fixed=1');
+    const strip = mount(w);
+    await sleep(60);
+    w.scrollTo(0, 200);
+    await sleep(60);
+    const hdr = w.document.getElementById('hdr').getBoundingClientRect();
+    const ftr = w.document.getElementById('ftr').getBoundingClientRect();
+    check(
+      'with fixed bars the document is lifted, window.scrollY still drives it, the fixed header stays at the top — and the fixed footer stays under the strip (not lifted: nothing of the page’s is moved)',
+      strip.lifted === RAIL_HEIGHT && w.scrollY === 200 && Math.abs(hdr.top) < 0.5 && Math.abs(ftr.bottom - LIFT_VIEW) < 0.5
+    );
+    strip.destroy();
+  }
+
+  for (const [name, url] of [
+    ['an app shell in 100dvh with the root locked', 'shell.html'],
+    ['an app shell whose root merely does not scroll', 'shell.html?open=1'],
+    ['an app shell on the height:100% chain', 'shell.html?pct=1'],
+    ['a page shorter than the viewport', 'flow.html?short=1'],
+  ]) {
+    const w = await liftStage(url);
+    const before = rootState(w);
+    const strip = mount(w);
+    await sleep(60);
+    strip.setOpen(true, false);
+    await sleep(60);
+    w.scrollTo(0, 50);
+    check(
+      `${name} is covered, not lifted: the root untouched, still no scroll`,
+      strip.lifted === 0 && rootState(w) === before && w.scrollY === 0
+    );
+    strip.destroy();
+  }
+
+  {
+    const w = await liftStage('flow.html?pct=1');
+    const before = rootState(w);
+    const strip = mount(w);
+    await sleep(60);
+    check(
+      'a root pinned at height:100% with overflowing content cannot be lifted by padding: the try is taken back at once and the root is as it was',
+      strip.lifted === 0 && rootState(w) === before
+    );
+    strip.destroy();
+  }
+
+  {
+    const w = await liftStage('flow.html?short=1');
+    const before = rootState(w);
+    const strip = mount(w);
+    await sleep(60);
+    const grow = w.document.createElement('div');
+    grow.style.height = '900px';
+    w.document.body.appendChild(grow);
+    const lifted = await until(() => strip.lifted === RAIL_HEIGHT, 3000);
+    grow.remove();
+    const back = await until(() => strip.lifted === 0, 3000);
+    check(
+      'the lift follows the page: content that grows past the viewport gains it, content that shrinks back gives it up (root as it was)',
+      lifted && back && rootState(w) === before
+    );
+    strip.destroy();
+  }
+
+  {
+    const w = await liftStage('sticky.html');
+    const strip = mount(w);
+    await sleep(60);
+    for (let i = 0; i < 8; i++) {
+      w.scrollTo(0, 1e7);
+      await sleep(50);
+    }
+    check(
+      'sticky bars and a window scroll listener work as before under the lift (the infinite scroll loaded its three pages; scrollY is what the listener read)',
+      strip.lifted === RAIL_HEIGHT &&
+        Math.abs(w.document.getElementById('sticky').getBoundingClientRect().top) < 0.5 &&
+        w.__loads === 3 &&
+        w.__lastY === w.scrollY
+    );
+    strip.destroy();
+  }
+
+  {
+    // The page owns inline styles on its root, in its own spelling.
+    const w = await liftStage('inline.html');
+    const root = w.document.documentElement;
+    const raw = root.getAttribute('style');
+    const before = rootState(w);
+    let strip = mount(w);
+    await sleep(60);
+    check(
+      'a page that pads its own root keeps its padding under ours (12 + 40)',
+      strip.lifted === RAIL_HEIGHT && w.getComputedStyle(root).paddingBottom === `${12 + RAIL_HEIGHT}px`
+    );
+    strip.destroy();
+    check(
+      `and gets its attribute back byte for byte, in its own spelling (${JSON.stringify(raw)})`,
+      root.getAttribute('style') === raw && rootState(w) === before
+    );
+    strip = mount(w);
+    await sleep(60);
+    w.__rewrite();
+    const pageWrote = root.getAttribute('style');
+    strip.destroy();
+    check(
+      'a page that rewrites its root’s style while lifted keeps exactly what it wrote: nothing stale is put back over it',
+      root.getAttribute('style') === pageWrote && !/padding-bottom/.test(pageWrote)
+    );
+    strip = mount(w);
+    await sleep(60);
+    w.__setPad('80px');
+    strip.destroy();
+    check(
+      'a page that sets its own padding over ours keeps it after the strip goes',
+      root.style.getPropertyValue('padding-bottom') === '80px' && root.style.getPropertyPriority('padding-bottom') === ''
+    );
+    root.style.setProperty('scroll-padding-bottom', '10px');
+    strip = mount(w);
+    await sleep(60);
+    check(
+      'a page with scroll padding of its own keeps it: only the padding is ours there',
+      strip.lifted === RAIL_HEIGHT && root.style.getPropertyValue('scroll-padding-bottom') === '10px' && root.style.getPropertyPriority('scroll-padding-bottom') === ''
+    );
+    strip.destroy();
+  }
+
+  {
+    const w = await liftStage('flow.html');
+    const before = rootState(w);
+    let why = null;
+    const broken = mount(w, { src: './no-such-panel.html', readyTimeoutMs: 300, onFail: (x) => (why = x) });
+    await sleep(60);
+    const wasLifted = broken.lifted === RAIL_HEIGHT;
+    await until(() => why !== null, 3000);
+    check(
+      'the failure path takes the lift down with the strip: a panel that never boots leaves the root exactly as it was',
+      wasLifted && /did not boot/.test(why ?? '') && w.document.querySelectorAll('deflection-strip').length === 0 && rootState(w) === before
+    );
+  }
+
+  document.getElementById('lift-stage')?.remove();
 }
 
 async function run() {
@@ -293,6 +538,8 @@ async function run() {
   check('then takes itself down and says why', document.querySelectorAll('deflection-strip').length === 0 && /did not boot/.test(failedWhy ?? ''));
   check('leaving the page untouched', pageSnapshot() === before);
   check('the page’s focus survived all of it', document.activeElement === input);
+
+  await tierLift();
 
   // Leave a live strip for poking at (and for the screenshots).
   input.blur();

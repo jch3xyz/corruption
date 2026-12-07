@@ -1,0 +1,30 @@
+<!doctype html>
+<!-- Lift fixture: a flow page whose own script writes inline styles on
+     <html> and <body>, at load and again later (__rewrite). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>lift fixture: page-owned inline root styles</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }
+  p { margin: 0; padding: 6px 16px; height: 28px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<p id="top">first line</p>
+<script>for (let i = 1; i < 60; i++) document.write(`<p${i === 30 ? ' id="mid"' : ''}>line ${i}</p>`);</script>
+<p id="end">last line</p>
+<script>
+  // At load: the page pads its own root (a consent banner does this) and
+  // sets a custom property — written as a raw attribute, in a spelling the
+  // CSSOM would not produce, so a restore that only round-trips through
+  // el.style shows up as a changed attribute.
+  document.documentElement.setAttribute('style', 'padding-bottom:12px;--page:  1');
+  document.body.setAttribute('style', 'margin-top:0');
+  // Later: the page rewrites the whole attribute, as a theme switch does.
+  window.__rewrite = () => { document.documentElement.style.cssText = '--page: 2; scroll-behavior: auto;'; };
+  // Or just clears / sets its own padding.
+  window.__setPad = (v) => { document.documentElement.style.paddingBottom = v; };
+</script>
+</body>
+</html>

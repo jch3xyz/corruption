@@ -12,6 +12,12 @@
 // suite (panel-frame.html?layout=strip, say) set HARNESS_NO_SUITE=1 and the
 // runner waits HARNESS_WAIT_MS (default 1500) and shoots.
 //
+// `lift` is not a suite: it prints the lift matrix (round 9 — what each
+// in-page technique does to each layout under the strip) and asserts
+// nothing. It is slow (about a minute): run it on its own, not behind the
+// suites, or it can pass the 90 s timeout. Open /test/harness/lift.html to
+// read it.
+//
 // A headless page counts as visible, so the pure-DOM suites (panel, strip,
 // text, audio tiers 1–2) run deterministically here. The visual suite runs
 // here too (`node test/headless.mjs index`, ~25 s): SwiftShader gives

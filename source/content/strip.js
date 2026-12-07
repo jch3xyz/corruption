@@ -31,12 +31,18 @@
 //   - a failure path: if the panel never says it booted, or anything here
 //     throws, the host is removed and the page is exactly as it was.
 //
-// Known cost, accepted: the rail covers the bottom 40 px of the page (and
-// the tab a small corner above it), the open mixer 240 px, fixed footers
-// included. It does not push the page up — doing that means restyling the
-// page (John, 2026-10-12: keep covering). No hover-to-open, on purpose:
-// the rail sits where a player's scrubber often is and the pointer crosses
-// it constantly.
+//   - the lift (round 9): where the document itself scrolls, the page's END
+//     is padded clear of the strip and scrolling-into-view lands above it
+//     (createLift, below — measured in test/harness/lift.html).
+//
+// Known cost, accepted: the rail covers the bottom 40 px of the viewport
+// (and the tab a small corner above it), the open mixer 240 px. A page that
+// scrolls as a document can always scroll its content clear; fixed footers,
+// bottom-sticky bars and app shells that fill the viewport stay covered —
+// no in-page technique moves them without breaking pages (John asked for a
+// real try, 2026-12-06; the matrix is the answer, and before it the call was
+// "keep covering", 2026-10-12). No hover-to-open, on purpose: the rail sits
+// where a player's scrubber often is and the pointer crosses it constantly.
 //
 // mountStrip() is pure DOM (the strip harness drives it with no extension
 // around it); initStrip() is the chrome.* glue the content script calls.
@@ -99,6 +105,124 @@ const SHADOW_CSS = `
   iframe { display: block; width: 100%; height: 100%; border: 0; background: #131316; }
 `;
 
+// --- The lift (round 9, John 2026-12-06: "would be nice if the entire page
+// was lifted by the panel instead of the panel covering the page") ----------
+//
+// What an in-page strip can and cannot do was measured, not argued: the
+// matrix is test/harness/lift.html. Three things define the bottom of a
+// page — where `position: fixed` hangs, what 100vh measures, and where the
+// scrollport ends — and all three come from the viewport, which no content
+// script can resize. Every trick that fakes a shorter viewport breaks the
+// page somewhere: a transform or containment on <html> makes fixed headers
+// scroll away; moving the scroll into <body> zeroes window.scrollY and
+// silences every window scroll listener; shrinking <html> shifts layouts
+// built on the height:100% chain. So the lift is the one part that is
+// harmless everywhere it applies:
+//
+//   - only where the document itself scrolls (the root is the scroller and
+//     already overflows), the root gets bottom padding the height of the
+//     strip, so the END of the page can be scrolled clear of it, and
+//     scroll-padding-bottom, so anchors, focus and scrollIntoView land
+//     above it. On such a page that is all a shorter viewport would change;
+//   - it is verified by its effect — the document must grow by exactly the
+//     strip's height — and taken back at once if it did not (a root pinned
+//     at height:100% with overflowing content takes the padding without
+//     growing);
+//   - app shells, fixed footers and bottom-sticky bars are NOT lifted: the
+//     strip covers them, exactly as before. Nothing of theirs is touched.
+//
+// Two inline declarations on <html>, nothing else, written through the
+// CSSOM. Taken out the same way, each only while it is still ours — a
+// declaration the page has written since is the page's — and where nobody
+// has written the attribute since, the page's own text is put back byte
+// for byte.
+export function createLift(doc) {
+  const root = doc.documentElement;
+  const win = doc.defaultView;
+  let ours = null; // { attrBefore, attrAfter, props: [prop, prev, prio, mine] }
+  let applied = 0; // the height the page is lifted by now
+  let refused = ''; // the layout a lift was last taken back on
+
+  const clear = () => {
+    if (!ours) return;
+    const { attrBefore, attrAfter, props } = ours;
+    ours = null;
+    applied = 0;
+    try {
+      const untouched = root.getAttribute('style') === attrAfter;
+      for (const [prop, prev, prio, mine] of props) {
+        // The page has written this one since: it is the page's now.
+        if (root.style.getPropertyValue(prop) !== mine || root.style.getPropertyPriority(prop) !== 'important') continue;
+        if (prev) root.style.setProperty(prop, prev, prio);
+        else root.style.removeProperty(prop);
+      }
+      const now = root.getAttribute('style');
+      if (attrBefore === null) {
+        if (now === '') root.removeAttribute('style');
+      } else if (untouched && now !== attrBefore) {
+        // Same declarations, the page's own spelling: put its text back.
+        // Only here is the attribute written as text (the CSSOM writes
+        // above are what a strict style-src always allows).
+        root.setAttribute('style', attrBefore);
+      }
+    } catch {
+      // a document being torn down: nothing left to put back
+    }
+  };
+
+  // Lift by `height` px where the page allows it; returns whether it is
+  // lifted. Safe to call on every resize: it only writes on a change.
+  const sync = (height) => {
+    try {
+      const h = Math.max(0, Math.round(Number(height)) || 0);
+      const scrolls = doc.scrollingElement === root && root.scrollHeight - applied > root.clientHeight + 1;
+      if (!h || !scrolls) {
+        clear();
+        return false;
+      }
+      if (ours && applied === h) return true;
+      clear();
+      const before = root.scrollHeight;
+      const sig = `${before}x${root.clientHeight}x${h}`;
+      if (sig === refused) return false;
+      const cs = win.getComputedStyle(root);
+      const pad = parseFloat(cs.paddingBottom) || 0;
+      const scrollPad = cs.scrollPaddingBottom;
+      const attrBefore = root.getAttribute('style');
+      const props = [];
+      const put = (prop, value) => {
+        const prev = root.style.getPropertyValue(prop);
+        const prio = root.style.getPropertyPriority(prop);
+        root.style.setProperty(prop, value, 'important');
+        props.push([prop, prev, prio, root.style.getPropertyValue(prop)]);
+      };
+      put('padding-bottom', `${pad + h}px`);
+      // The page's own scroll padding, if it has one, stays the page's.
+      if (scrollPad === 'auto' || parseFloat(scrollPad) === 0) put('scroll-padding-bottom', `${h}px`);
+      ours = { attrBefore, attrAfter: root.getAttribute('style'), props };
+      applied = h;
+      if (Math.abs(root.scrollHeight - before - h) > 1) {
+        clear();
+        refused = sig;
+        return false;
+      }
+      refused = '';
+      return true;
+    } catch {
+      clear();
+      return false;
+    }
+  };
+
+  return {
+    sync,
+    clear,
+    get height() {
+      return applied;
+    },
+  };
+}
+
 // The ONE live strip per document.
 let live = null;
 
@@ -109,6 +233,7 @@ export function mountStrip({
   src,
   open = false,
   doc = document,
+  lift = true,
   readyTimeoutMs = READY_TIMEOUT_MS,
   onOpenChange = () => {},
   onFail = () => {},
@@ -140,6 +265,7 @@ export function mountStrip({
     let dead = false;
 
     const win = doc.defaultView;
+    const lifter = lift ? createLift(doc) : null;
 
     const fail = (why) => {
       if (dead) return;
@@ -182,14 +308,26 @@ export function mountStrip({
       tab.title = isOpen ? 'Fold the controls back to one line (Ctrl+Shift+P)' : 'Unfold the controls (Ctrl+Shift+P)';
       tab.setAttribute('aria-expanded', String(isOpen));
       syncFrame();
+      syncLift();
     };
 
     const fullscreenEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
+    // The lift follows the strip's height (rail or mixer), is taken back
+    // while the strip is hidden for fullscreen, and is re-judged whenever
+    // the window or the document changes size — a page that grows past the
+    // viewport gains it, one that shrinks under it gives it back.
+    const syncLift = () => {
+      if (!lifter) return;
+      if (dead || fullscreenEl()) lifter.clear();
+      else lifter.sync(isOpen ? STRIP_HEIGHT : RAIL_HEIGHT);
+    };
     const syncFullscreen = () => {
       // Hidden, not destroyed: leaving fullscreen brings the strip back as
       // it was, with no reboot of the panel inside it.
       host.style.setProperty('display', fullscreenEl() ? 'none' : 'block', 'important');
+      syncLift();
     };
+    let sizeWatch = null;
 
     const onMessage = (e) => {
       if (!frame || e.source !== frame.contentWindow) return;
@@ -230,6 +368,10 @@ export function mountStrip({
       get ready() {
         return ready;
       },
+      // How far the page is lifted right now, in px (0 = covered).
+      get lifted() {
+        return lifter ? lifter.height : 0;
+      },
       setOpen(next, notify = true) {
         if (dead) return;
         next = !!next;
@@ -257,6 +399,9 @@ export function mountStrip({
         doc.removeEventListener('fullscreenchange', syncFullscreen);
         doc.removeEventListener('webkitfullscreenchange', syncFullscreen);
         doc.removeEventListener('visibilitychange', syncFrame);
+        win.removeEventListener('resize', syncLift);
+        sizeWatch?.disconnect();
+        lifter?.clear();
         host.remove();
         if (live === ctl) live = null;
       },
@@ -267,6 +412,14 @@ export function mountStrip({
     doc.addEventListener('fullscreenchange', syncFullscreen);
     doc.addEventListener('webkitfullscreenchange', syncFullscreen);
     doc.addEventListener('visibilitychange', syncFrame);
+    if (lifter) {
+      win.addEventListener('resize', syncLift);
+      if (win.ResizeObserver) {
+        sizeWatch = new win.ResizeObserver(() => syncLift());
+        sizeWatch.observe(doc.documentElement);
+        if (doc.body) sizeWatch.observe(doc.body);
+      }
+    }
 
     // documentElement, not body: survives frameworks that replace <body>.
     doc.documentElement.appendChild(host);

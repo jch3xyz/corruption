@@ -583,8 +583,9 @@ talks to the strip (`toggle`, `ready`).
     title is plain). The transport line is what John chose over a
     fold-to-tab (the key gesture would have been two clicks away) and over
     always-open (it would always cover the player's controls). The rail
-    covers the bottom 40 px of the page, fixed footers included; there is
-    deliberately **no hover-to-unfold**, because the rail sits where a
+    covers the bottom 40 px of the viewport, fixed footers included (a
+    document that scrolls is lifted clear at its end — *the lift*, below);
+    there is deliberately **no hover-to-unfold**, because the rail sits where a
     player's scrubber often is and the pointer crosses it constantly.
     Trade-offs: the bigger rail covers 12 px more of the page (minimalism)
     for targets a stranger can hit (user control, error prevention);
@@ -689,7 +690,12 @@ there, never taking focus, a click folding and a second unfolding —, a
 click on the panel's background unfolding and a chip pill not, unfold by
 the panel's button, fold by keyboard and message, focus kept, fullscreen,
 browser-tab visibility at both heights, the failure path leaving the page
-untouched).
+untouched; and the lift — a flow document's last line above the rail and
+above the mixer, scroll-into-view above it, shells / fixed footers / short
+pages / a `height: 100%` root untouched, the lift following content that
+grows and shrinks, off in fullscreen, and the root's `style` attribute back
+byte for byte on every way out, including a page that rewrites it
+meanwhile).
 
 **Not verified without a real Chrome** (the extension cannot load in
 headless Playwright, and nothing headless runs the service worker): the
@@ -705,11 +711,53 @@ the extension's iframe (untested; the 8 s failure path should then open the
 window — github.com is the checklist case); how the rail and the mixer sit
 over real players' controls and fixed footers at John's width.
 
+**The lift (round 9; John, 2026-12-06: "would be nice if the entire page
+was lifted by the panel instead of the panel covering the page").** A
+measured answer, not a full one. The bottom of a page is defined by three
+things — where `position: fixed` hangs, what `100vh` measures, where the
+scrollport ends — and all three come from the viewport, which a content
+script cannot resize. `test/harness/lift.html` runs every in-page candidate
+against nine synthetic layouts (`test/fixtures/lift/`) at both strip
+heights and prints the matrix: a transform or containment on `<html>` lifts
+fixed footers and makes fixed headers scroll away; moving the scroll into
+`<body>` lifts shells and zeroes `window.scrollY` (every window scroll
+listener goes quiet); shrinking `<html>` lifts only shells built on the
+`height: 100%` chain and cannot be shown harmless for the ones that also
+size children from the viewport; unguarded root padding makes app shells
+scrollable that were not. What is harmless everywhere it applies is what
+shipped (`createLift` in `strip.js`, always on, no setting):
+
+- **Where the document itself scrolls** (the root is the scroller and
+  already overflows), `<html>` gets `padding-bottom` the height of the strip
+  (40 px at rest, 240 unfolded, on top of any padding the page has) so the
+  **end of the page scrolls clear of it**, and `scroll-padding-bottom`, so
+  anchors, focus and `scrollIntoView` land above it (a page's own scroll
+  padding is left alone). On such a page that is all a shorter viewport
+  would change, apart from bottom-fixed and bottom-sticky bars.
+- **Verified by its effect**: the document must grow by exactly the strip's
+  height, or the two declarations are taken back at once — a root pinned at
+  `height: 100%` whose content overflows it takes the padding without
+  growing, and stays covered.
+- **Not lifted, and not touched**: app shells that fill the viewport
+  (`100vh`/`100dvh` or the `100%` chain), fixed footers, bottom-sticky
+  bars, pages shorter than the viewport. The strip covers them as before.
+- It follows the page (a `ResizeObserver` on the root and body, and window
+  resize): content that grows past the viewport gains it, content that
+  shrinks back gives it up. It is taken back in fullscreen, on destroy and
+  on the failure path.
+- **Restore**: the two declarations go out through the CSSOM, each only
+  while it is still ours (a value the page has written since is the
+  page's); where nobody has written the attribute since, the page's own
+  `style` text is put back byte for byte.
+
+Lifting *every* layout needs a real viewport change, which means resizing
+the browser window (a panel window docked under it) — assessed, not built;
+see design-review.md, round 9.
+
 **Known costs of the strip.** The rail covers the bottom 40 px of every
-page and the mixer 240 px, fixed footers and players' own controls
-included. It does not push the page up: that is possible (bottom padding on
-the page root, undone on removal) but fails on apps with their own scroll
-container, and John declined it (2026-10-12) — the strip covers. Fullscreen
+viewport and the mixer 240 px, fixed footers, app shells and players' own
+controls included; only a scrolling document's end is lifted clear (above).
+Fullscreen
 hides it, so a mouse user has no controls in fullscreen; that matters for
 the performer, whose home is the window on a second screen (a
 keyboard-summoned overlay is the direction if it matters more).
