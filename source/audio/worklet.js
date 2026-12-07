@@ -6,9 +6,6 @@
 //   body — 48 modal resonators (stretched partials over three just
 //          fundamentals); the browsing only decides when and how hard the
 //          body is driven. Identity lives in the apparatus, not the source.
-//          With `follow` up, the chord retunes toward the source's own
-//          pitch (design review M8) — the source still passes through; only
-//          where the apparatus rings moves. follow 0 is the fixed chord.
 //
 // Discipline (from the multiple-perspectives run):
 // - non-finite guards on everything entering recursive state;
@@ -16,16 +13,7 @@
 // - process() must never throw: a dead processor is permanently silent
 //   media, which violates "never break the page".
 
-import {
-  rms,
-  modeTable,
-  OnsetDetector,
-  CombLine,
-  BODY_FUNDAMENTALS,
-  PitchFollower,
-  foldSticky,
-  followRatio,
-} from './dsp.js';
+import { rms, modeTable } from './dsp.js';
 
 const PRESENCE_OPEN_DB = -55;
 const PRESENCE_CLOSE_DB = -65;
@@ -34,38 +22,30 @@ const MUTE_FLOOR = 1e-4; // −80 dBFS
 const BODY_STATE_CAP = 0.35; // per-mode amplitude bound (hard backstop)
 const BODY_OUT_GAIN = 0.4;
 const BODY_CONT_BOOST = 4; // continuous-path peak gain = amp × this
-const COMB_OUT_GAIN = 0.5; // three lines, each level-normalised by (1 − g)
-// The source-following body (design review M8). Retuning is per block, and
-// only once the glided ratio has moved this far since the last retune — the
-// step is far below what the ear resolves on a ringing partial.
-const TUNE_EPS = 0.002; // 0.2 %
-const FOLLOW_GLIDE_S = 0.2; // one-pole on log(ratio): the chord never jumps
-const TUNE_MIN = 0.5; // backstop only: the sticky fold keeps the ratio in
-const TUNE_MAX = 4; //   [2^(−1/12), 2^(13/12)); the comb rings are sized for 0.5
 
+// The resting state, kept equal to params.js DEFAULTS through graph.js's
+// workletParams() (the audio harness renders both and compares them bit for
+// bit). The values are John's gallery settings (2026-12-06): the body at
+// full, no dry, a loud wash with a trace of wobble.
 const DEFAULT_PARAMS = {
-  body: 'modal', // which apparatus the signal passes through: modal | comb
-  direct: 1, // the direct signal INSIDE the DSP. 0 = the pre-2026-08-13
-  //           behaviour, where the output never contained the input at all
-  bodyMix: 1, // resonant part against the direct path — the identity dial
-  combDamp: 0.45, // comb only: loop lowpass, metallic ↔ woody
+  direct: 0, // the source's own level INSIDE the DSP, summed with the body.
+  //           0 = only the body is heard, rung by the source; up = the
+  //           source itself comes through (a played knob since round 9)
+  bodyMix: 2, // how loud the resonant part sits (0–2)
   sustain: 12,
   drive: 1.0,
-  exciter: 'continuous',
   fb: true,
   fbDecay: 0.999,
-  fbReturn: 0.25, // wash level as a FRACTION OF THE LOOP GAIN, so 1 is
-  //                 exactly the pre-2026-08-13 behaviour. Split out because
-  //                 one number used to set both the tail length and the wash
-  //                 level: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20×
-  //                 over the direct sound and buries whatever is playing.
+  fbReturn: 0.75, // wash level as a FRACTION OF THE LOOP GAIN. Split from
+  //                 the tail on 2026-08-13 because one number used to set
+  //                 both the tail length and the wash level: at loop gain
+  //                 0.95 the wash settles ~1/(1−g) ≈ 20× over what feeds it.
+  //                 1 is exactly that old behaviour.
   fbClear: false, // smear runs continuous by default: gain < 1 IS its decay
   fbClearS: 1, // when clearing: fade the wash over ~this long; 0 = hard cut
-  wobble: 0, // delay wobble depth, 0..0.4; 0 = a static echo stack
+  wobble: 0.01, // delay wobble depth, 0..0.4; 0 = a static echo stack
   clearMinS: 1, // when clearing: the smear's own keyframe window —
   clearMaxS: 60, // decoupled from the visual reset rhythm (2026-08-12)
-  follow: 0, // how far the chord retunes toward the source's pitch, 0..1;
-  //            0 = the fixed chord, bit for bit, and the follower never runs
 };
 
 // --- Engine: fixed resonant body ------------------------------------------
@@ -79,11 +59,6 @@ class BodyEngine {
     const n = this.modes.length;
     this.a1 = new Float64Array(n);
     this.a2 = new Float64Array(n);
-    this.pole = new Float64Array(n); // r per mode, kept for retuning
-    this.baseF = new Float64Array(n); // each mode's frequency at ratio 1
-    this.ratio = 1; // the tuning asked for
-    this.tunedRatio = 1; // the tuning the coefficients hold
-    this.gGate = new Float64Array(n); // impulse-normalized: strikes ring
     this.gCont = new Float64Array(n); // peak-normalized (resonz): drones bounded
     this.y1 = []; // per channel per mode
     this.y2 = [];
@@ -94,9 +69,6 @@ class BodyEngine {
       this.y2.push(new Float64Array(n));
     }
     this.coeffsDirty = true;
-    this.onset = new OnsetDetector(sr);
-    this.env = 0; // gated-exciter envelope
-    this.envStage = 0; // samples left in hold
   }
 
   setSustain(s) {
@@ -105,47 +77,22 @@ class BodyEngine {
     this.coeffsDirty = true;
   }
 
-  // The source-following body: multiply all three fundamentals by `ratio`.
-  // Only the pole angles move (a1); the radii, so the ring, and the gains
-  // stay, and the y1/y2 state is kept, so a ringing partial glides to its new
-  // pitch instead of clicking. Recomputed only past TUNE_EPS, or to land
-  // exactly on 1 — the resting chord is then the same doubles as ever.
-  setTuning(ratio) {
-    const r = ratio > 0 && Number.isFinite(ratio) ? ratio : 1;
-    this.ratio = r;
-    if (r === this.tunedRatio || this.coeffsDirty) return; // refresh will apply it
-    if (r === 1 || Math.abs(r / this.tunedRatio - 1) > TUNE_EPS) this.retune();
-  }
-
-  retune() {
-    const nyq = 0.45 * this.sr;
-    for (let i = 0; i < this.a1.length; i++) {
-      const f = Math.min(nyq, this.baseF[i] * this.ratio);
-      const w = (2 * Math.PI * f) / this.sr;
-      this.a1[i] = 2 * this.pole[i] * Math.cos(w);
-    }
-    this.tunedRatio = this.ratio;
-  }
-
-  // Two normalizations, one per exciter. Gated strikes want impulse
-  // normalization (the ring is the point). Continuous drive wants the
-  // constant-peak-gain resonz form — a plain two-pole's low-frequency
-  // skirt lets one sustained tone pin all 48 modes at their caps and the
-  // sum rails the clip (harness-caught). The (1 − z⁻²) zeros kill that
-  // skirt, so continuous input excites only its sympathetic partials.
+  // The continuous drive wants the constant-peak-gain resonz form — a plain
+  // two-pole's low-frequency skirt lets one sustained tone pin all 48 modes
+  // at their caps and the sum rails the clip (harness-caught). The (1 − z⁻²)
+  // zeros kill that skirt, so continuous input excites only its sympathetic
+  // partials.
   refreshCoeffs() {
-    const table = modeTable(this.sr, this.sustain); // ratio 1: the base chord
+    const table = modeTable(this.sr, this.sustain);
     for (let i = 0; i < table.length; i++) {
       const m = table[i];
       const r = Math.pow(10, -3 / (m.t60 * this.sr));
-      this.pole[i] = r;
-      this.baseF[i] = m.f;
+      const w = (2 * Math.PI * m.f) / this.sr;
+      this.a1[i] = 2 * r * Math.cos(w);
       this.a2[i] = r * r;
-      this.gGate[i] = m.amp;
       this.gCont[i] = ((m.amp * (1 - r * r)) / 2) * BODY_CONT_BOOST;
     }
     this.coeffsDirty = false;
-    this.retune(); // a1 at the current tuning (ratio 1: exactly as before)
   }
 
   reset() {
@@ -153,53 +100,38 @@ class BodyEngine {
     for (const y of this.y2) y.fill(0);
     this.x1.fill(0);
     this.x2.fill(0);
-    this.env = 0;
-    this.envStage = 0;
   }
 
-  process(inBufs, outBufs, channels, n, p, monoIn) {
+  process(inBufs, outBufs, channels, n, p) {
     if (this.coeffsDirty) this.refreshCoeffs();
-    const gated = p.exciter === 'gated';
-    if (gated && this.onset.process(monoIn) > 0) {
-      this.envStage = Math.round(0.06 * this.sr); // 60 ms hold
-    }
     const nModes = this.a1.length;
-    const attack = 1 - Math.exp(-1 / (0.005 * this.sr));
-    const release = 1 - Math.exp(-1 / (0.05 * this.sr));
     const drive = p.drive;
     // The bank is a FILTER, not a synth: the direct signal is summed with the
     // resonators, so the source passes through the apparatus instead of only
     // driving it. `direct` is deliberately not scaled by `drive` — drive is
-    // strike force into the modes, not a level for the transmission.
-    const direct = p.direct ?? 1;
-    const bodyMix = p.bodyMix ?? 1;
+    // strike force into the modes, not a level for the transmission. Where
+    // `direct` RESTS is John's call: 0 since 2026-12-06 (only the bank is
+    // heard — still a filter of the stream, since the drive is continuous).
+    const direct = p.direct ?? DEFAULT_PARAMS.direct;
+    const bodyMix = p.bodyMix ?? DEFAULT_PARAMS.bodyMix;
     for (let s = 0; s < n; s++) {
-      // Gated: a raised-cosine-ish AR envelope opened by onsets, so the
-      // body is *struck*, never continuously driven. Continuous (the
-      // piece's chosen state): the stream drives it always, bounded by
-      // resonz normalization + caps.
-      if (gated) {
-        const target = this.envStage > 0 ? 1 : 0;
-        if (this.envStage > 0) this.envStage--;
-        this.env += (target - this.env) * (target > this.env ? attack : release);
-      }
-      const exc = gated ? this.env * drive : drive;
+      // The stream drives the body always, bounded by resonz normalization
+      // + caps.
       for (let c = 0; c < channels; c++) {
         const xin = inBufs[c][s];
-        const x = xin * exc;
+        const x = xin * drive;
         const xz = x - this.x2[c]; // resonz numerator (1 − z⁻²)
         this.x2[c] = this.x1[c];
         this.x1[c] = x;
         const y1 = this.y1[c];
         const y2 = this.y2[c];
-        const g = gated ? this.gGate : this.gCont;
-        const inj = gated ? x : xz;
+        const g = this.gCont;
         let sum = 0;
         for (let i = 0; i < nModes; i++) {
           // The cap is per-sample: a resonantly driven mode grows several
           // × per 128-sample block, so a block-rate cap would let the
           // output rail the clip between checks (harness-caught).
-          let y = this.a1[i] * y1[i] - this.a2[i] * y2[i] + g[i] * inj;
+          let y = this.a1[i] * y1[i] - this.a2[i] * y2[i] + g[i] * xz;
           if (y > BODY_STATE_CAP) y = BODY_STATE_CAP;
           else if (y < -BODY_STATE_CAP) y = -BODY_STATE_CAP;
           y2[i] = y1[i];
@@ -223,91 +155,6 @@ class BodyEngine {
           y1[i] = 0;
           y2[i] = 0;
         }
-      }
-    }
-  }
-}
-
-// --- Engine: the same tuning as recirculating lines -------------------------
-//
-// The comb peer (John's proposal, 2026-08-13). Same fundamentals, same
-// `sustain` meaning, same direct/bodyMix mixing as the modal bank, so the A/B
-// is level-matched and only the character differs: exactly-harmonic partials
-// read as tube/pipe/spring where the stretched modal bank reads as struck
-// metal. That difference is inherent, not a bug — see the note in dsp.js.
-// About a tenth of the modal bank's per-sample cost.
-
-class CombEngine {
-  constructor(sr, channels, p) {
-    this.sr = sr;
-    this.channels = channels;
-    this.sustain = p.sustain;
-    this.damp = p.combDamp ?? 0.45;
-    this.lines = [];
-    for (let c = 0; c < channels; c++) {
-      this.lines.push(
-        // Rings sized for TUNE_MIN so retuning down never reads past them.
-        BODY_FUNDAMENTALS.map((f) => new CombLine(sr, f, this.sustain, this.damp, f * TUNE_MIN))
-      );
-    }
-    this.ratio = 1;
-    this.tunedRatio = 1;
-  }
-
-  // Same contract as the modal bank's: past TUNE_EPS, or landing on 1. The
-  // delays stay fractional (the line already interpolates), the loop gains
-  // follow the new pass length so the T60 holds, and the lines keep their
-  // contents, so what is ringing is re-pitched rather than dropped.
-  setTuning(ratio) {
-    const r = ratio > 0 && Number.isFinite(ratio) ? ratio : 1;
-    this.ratio = r;
-    if (r === this.tunedRatio) return;
-    if (r !== 1 && Math.abs(r / this.tunedRatio - 1) <= TUNE_EPS) return;
-    for (const ch of this.lines) {
-      for (let i = 0; i < ch.length; i++) ch[i].setFreq(BODY_FUNDAMENTALS[i] * r);
-    }
-    this.tunedRatio = r;
-  }
-
-  setSustain(s) {
-    if (s === this.sustain) return;
-    this.sustain = s;
-    for (const ch of this.lines) for (const l of ch) l.setSustain(s);
-  }
-
-  setDamp(d) {
-    if (d === this.damp) return;
-    this.damp = d;
-    for (const ch of this.lines) for (const l of ch) l.setDamp(d);
-  }
-
-  reset() {
-    // Called by the silence gate: stale ringing must never return with the
-    // next sound, and the lines hold seconds of it.
-    for (const ch of this.lines) for (const l of ch) l.reset();
-  }
-
-  process(inBufs, outBufs, channels, n, p) {
-    this.setSustain(p.sustain);
-    this.setDamp(p.combDamp ?? 0.45);
-    const direct = p.direct ?? 1;
-    const bodyMix = p.bodyMix ?? 1;
-    const drive = p.drive ?? 1;
-    for (let c = 0; c < channels; c++) {
-      const lines = this.lines[c];
-      const src = inBufs[c];
-      const dst = outBufs[c];
-      for (let s = 0; s < n; s++) {
-        const xin = src[s];
-        const x = xin * drive;
-        let sum = 0;
-        for (let i = 0; i < lines.length; i++) {
-          // (1 − g) normalisation: a line settles at ≈ x·g/(1−g), so this
-          // brings the resonant part back to the order of the input and keeps
-          // `bodyMix` meaning the same thing in both engines.
-          sum += lines[i].step(x) * (1 - lines[i].g);
-        }
-        dst[s] = direct * xin + bodyMix * sum * COMB_OUT_GAIN;
       }
     }
   }
@@ -357,10 +204,10 @@ class FeedbackLayer {
     // that is why the piece sounded the same on every video: at gain 0.95 the
     // recirculating wash settles ~1/(1−g) ≈ 20× above whatever just arrived.
     // fbReturn 1 reproduces the old behaviour exactly.
-    const gain = Math.min(0.95, 0.5 + (((p.fbDecay ?? 0.96) - 0.8) / 0.199) * 0.45);
-    const ret = gain * Math.min(1, Math.max(0, p.fbReturn ?? 0.25));
+    const gain = Math.min(0.95, 0.5 + (((p.fbDecay ?? DEFAULT_PARAMS.fbDecay) - 0.8) / 0.199) * 0.45);
+    const ret = gain * Math.min(1, Math.max(0, p.fbReturn ?? DEFAULT_PARAMS.fbReturn));
     const base = 0.35 * this.sr;
-    const modDepth = Math.min(0.4, Math.abs(p.wobble ?? 0));
+    const modDepth = Math.min(0.4, Math.abs(p.wobble ?? DEFAULT_PARAMS.wobble));
     const phaseInc = (2 * Math.PI * 0.1) / this.sr;
 
     // The keyframe — optional for audio, and OFF by default (John's call:
@@ -442,9 +289,6 @@ class DeflectionAudio extends AudioWorkletProcessor {
     this.muted = false;
     this.statsAtFrame = 0;
     this.lastLoudFrame = 0;
-    this.follower = null; // built the first time follow > 0
-    this.tuneRatio = 1; // the glided ratio the engine is tuned to
-    this.foldOctave = null; // the sticky fold's octave (see foldSticky)
 
     this.port.onmessage = (e) => {
       const m = e.data;
@@ -455,55 +299,6 @@ class DeflectionAudio extends AudioWorkletProcessor {
   applyParams(params) {
     Object.assign(this.p, params);
     this.body?.setSustain(this.p.sustain);
-  }
-
-  // The source-following body (design review M8). The follower listens to
-  // the mono feed; its pitch, folded into the chord's lowest octave, sets
-  // where the chord should sit, `follow` how far toward it (geometric, so 0
-  // is exactly the fixed chord), and a one-pole on log(ratio) glides there.
-  // Unsure → glide home to 1. With follow 0 and the chord home, nothing here
-  // runs at all: no FFT, no retune — the resting state costs nothing.
-  followSource(n) {
-    const raw = Number(this.p.follow);
-    const follow = raw > 0 ? Math.min(1, raw) : 0;
-    let target = 1;
-    if (follow > 0) {
-      if (!this.follower) this.follower = new PitchFollower(sampleRate);
-      this.follower.push(this.monoIn.length === n ? this.monoIn : this.monoIn.subarray(0, n));
-      const hz = this.follower.hz;
-      if (hz > 0) {
-        const fold = foldSticky(hz, this.foldOctave);
-        this.foldOctave = fold.octave;
-        target = followRatio(fold.ratio, follow);
-      } else {
-        this.foldOctave = null;
-      }
-    } else {
-      this.follower = null; // a fresh follower next time: no stale held pitch
-      this.foldOctave = null;
-      if (this.tuneRatio === 1) return;
-    }
-    const a = 1 - Math.exp(-n / (FOLLOW_GLIDE_S * sampleRate));
-    const l = Math.log(this.tuneRatio);
-    let r = Math.exp(l + a * (Math.log(target) - l));
-    if (Math.abs(r - target) < 1e-5) r = target; // land exactly: 1 is the rest
-    if (!Number.isFinite(r)) r = 1;
-    r = Math.min(TUNE_MAX, Math.max(TUNE_MIN, r));
-    this.tuneRatio = r;
-    this.body.setTuning(r);
-  }
-
-  // Swapping engines rebuilds state, so it clicks — acceptable for a bake-off
-  // switch, which is what this is. Everything else about the two paths is
-  // shared, including the mix knobs, so the comparison stays honest.
-  ensureEngine() {
-    const kind = this.p.body === 'comb' ? 'comb' : 'modal';
-    if (this.engineKind === kind && this.body) return;
-    this.engineKind = kind;
-    this.body =
-      kind === 'comb'
-        ? new CombEngine(sampleRate, this.channels, this.p)
-        : new BodyEngine(sampleRate, this.channels, this.p);
   }
 
   ensure(channels, n) {
@@ -519,9 +314,7 @@ class DeflectionAudio extends AudioWorkletProcessor {
     this.monoIn = new Float32Array(n);
     this.dcX = new Float32Array(channels);
     this.dcY = new Float32Array(channels);
-    this.body = null;
-    this.engineKind = null;
-    this.ensureEngine();
+    this.body = new BodyEngine(sampleRate, channels, this.p);
     this.fbLayer = new FeedbackLayer(sampleRate, channels);
   }
 
@@ -534,7 +327,6 @@ class DeflectionAudio extends AudioWorkletProcessor {
       const n = input[0].length;
       const channels = Math.min(input.length, output.length);
       this.ensure(channels, n);
-      this.ensureEngine(); // the engine can be switched live from the panel
 
       // Sanitize + DC-block into scratch; derive the mono feed.
       for (let c = 0; c < channels; c++) {
@@ -580,8 +372,7 @@ class DeflectionAudio extends AudioWorkletProcessor {
         return true;
       }
 
-      this.followSource(n);
-      this.body.process(this.inBufs, this.out, channels, n, this.p, this.monoIn);
+      this.body.process(this.inBufs, this.out, channels, n, this.p);
 
       // The smear layer runs on the body's output, pre-clip.
       if (this.p.fb) this.fbLayer.process(this.out, channels, n, this.p);
@@ -610,7 +401,6 @@ class DeflectionAudio extends AudioWorkletProcessor {
           this.muted = true;
           this.body?.reset();
           this.fbLayer?.reset(); // stale echoes must not return with presence
-          this.follower?.reset(); // nor a held pitch from before the silence
           for (let c = 0; c < output.length; c++) output[c].fill(0);
         }
       }

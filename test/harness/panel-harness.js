@@ -16,8 +16,7 @@
 // 2026-10-12, later (M4/M8 + round-1 findings 6–10): Video and Audio regroup
 // into effect / effect / engine with the engine folded away (`engineOpen`),
 // labels in the player's vocabulary (keys unchanged), an audio status line,
-// gate captions on inert rows, ⊙ hidden until a MIDI device appears, the
-// slider out of the row double-click, clamp flashes, and the tooltip moved
+// gate captions on inert rows, the slider out of the row double-click, clamp flashes, and the tooltip moved
 // to a fixed strip under the scroller.
 //
 // Round 3 (three heuristic reviewers): the A/B latches on any press under
@@ -30,10 +29,18 @@
 //
 // Handles round (John, 2026-10-12): threshold shows as amount, drift is one
 // pad, and each effect column holds only its handles, named for the result
-// (ribbons, trail, follow motion, level); the flow shape, the clear rhythm
-// and the body type are filed in the engines. Gates are keyed, so a demoted
+// (ribbons, trail, follow motion, level); the flow shape and the clear
+// rhythm are filed in the engines. Gates are keyed, so a demoted
 // row is hidden twice — by the fold and by its gate — and the checks read
 // `hidden`/`data-gate` rather than visibility for those.
+//
+// Round 9 (John's field data, 2026-12-06): Video is sort · flow · feedback ·
+// engine — the where group dissolved into sort, flow scale and flow speed
+// came up beside the direction, ribbons went to the engine, clear buffer
+// ends the feedback column — and Audio is one effect: mix · dry · tail ·
+// level · wobble under the section header with no group, the smear's switch
+// and the body's knobs in the engine. Four mixer columns, in view from
+// 1280 px. The audio defaults are his gallery settings.
 //
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/panel.html
 
@@ -63,7 +70,7 @@ import {
 // where the panel opens (M9); `stripOpen` is written by the in-page strip;
 // `panelBounds` (the window's remembered size and place, round 4b) by the
 // service worker, which no suite here can run — it is only listed.
-const PANEL_ONLY = ['tooltips', 'midiMap', 'presets', 'presetBase', 'engineOpen', 'panelHome', 'stripOpen', 'panelBounds'];
+const PANEL_ONLY = ['tooltips', 'presets', 'presetBase', 'engineOpen', 'panelHome', 'stripOpen', 'panelBounds'];
 // Sectionless keys: the global block's own controls — the A/B and the four
 // chips, which since 2026-10-11 are the only face of all four mediums.
 const GLOBAL_KEYS = ['enabled', 'video', 'images', 'textScramble', 'audioEnabled'];
@@ -72,27 +79,32 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 
 // The regrouped sections (design review M4/M8; the handles round, John
 // 2026-10-12: each effect column holds only its handles, the rest is filed
-// in the engine), in render order: rows that sit above the groups, then each
-// group's rows. Key → the player's label.
+// in the engine; round 9, John's field data 2026-12-06: Video is sort ·
+// flow · feedback · engine, and Audio is one effect — five handles with no
+// group, then the engine; round 10: transform, the two pads that move the
+// trail and the mirrors that fold the output, then colour, the hue and the
+// channel split, between feedback and the engine), in render order: rows
+// that sit above the groups,
+// then each group's rows. Key → the player's label.
 const LAYOUT = {
   video: {
     loose: [],
     groups: [
-      ['sort', ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak']],
-      ['feedback', ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix']],
-      ['gate', ['motionGate', 'edgeGate', 'span', 'barrierSoft']],
-      ['engine', ['keyframe', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'flowScale', 'flowSpeed', 'resetMinS', 'resetMaxS']],
+      ['sort', ['threshold', 'sortKey', 'temperature', 'edgeGate', 'motionGate']],
+      ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
+      ['feedback', ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix', 'keyframe']],
+      ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom', 'mirror', 'mirrorAngle']],
+      ['colour', ['hueShift', 'splitX', 'splitY']],
+      ['engine', ['streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'resetMinS', 'resetMaxS']],
     ],
   },
   audio: {
-    loose: [],
+    loose: ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'],
     groups: [
-      ['body', ['audioMix', 'audioBodyMix', 'audioFollow', 'audioSustain', 'audioDrive']],
-      ['smear', ['audioFeedback', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble']],
       [
         'engine',
         [
-          'audioBody', 'audioDirect', 'audioMaxTaps', 'audioExciter', 'audioCombDamp',
+          'audioFeedback', 'audioBodyMix', 'audioSustain', 'audioDrive', 'audioMaxTaps',
           'audioFbClear', 'audioFbClearS', 'audioFbClearMinS', 'audioFbClearMaxS',
         ],
       ],
@@ -103,14 +115,14 @@ const LABELS = {
   threshold: 'amount', sortKey: 'sort by', angle: 'direction', flowAmount: 'flow', temperature: 'jitter', streak: 'ribbons',
   feedbackVideo: 'feedback', decay: 'trail', driftX: 'drift', driftY: 'drift', motionGate: 'follow motion',
   feedbackBlend: 'blend', feedbackMix: 'blend amount',
-  edgeGate: 'edges', span: 'span', barrierSoft: 'soft barrier',
+  edgeGate: 'edges', mirror: 'mirrors', mirrorAngle: 'mirror angle',
+  hueShift: 'hue', splitX: 'split', splitY: 'split',
   keyframe: 'clear buffer', passes: 'sort passes', maxRes: 'max res', maxVideos: 'max videos',
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
-  audioMix: 'mix', audioBodyMix: 'body amount', audioFollow: 'follow', audioSustain: 'ring time', audioDrive: 'drive',
+  audioMix: 'mix', audioBodyMix: 'body amount', audioSustain: 'ring time', audioDrive: 'drive',
   audioFeedback: 'smear', audioFbDecay: 'tail', audioFbReturn: 'level', audioFbWobble: 'wobble',
-  audioBody: 'body type', audioDirect: 'dry', audioMaxTaps: 'max sources', audioExciter: 'exciter',
-  audioCombDamp: 'comb damp', audioFbClear: 'smear clear', audioFbClearS: 'clear fade s',
+  audioDirect: 'dry', audioMaxTaps: 'max sources', audioFbClear: 'smear clear', audioFbClearS: 'clear fade s',
   audioFbClearMinS: 'clear min s', audioFbClearMaxS: 'clear max s',
 };
 // Changelog has no place in hover copy (finding 6).
@@ -212,9 +224,16 @@ function tier1() {
     'the tips the review named lead with what you see or hear',
     byKey.threshold.tip.startsWith('How much of the picture is sorted. 0 = untouched; 1 = everything but true black, which always holds as a barrier. The most expressive knob.') &&
       byKey.temperature.tip.startsWith('Random swaps on top of the sort. 0 = clean ribbons; up = grain and shimmer.') &&
-      byKey.audioBodyMix.tip.startsWith('How much of the resonant body you hear against the source. 0 = source only, 2 = all body.') &&
-      byKey.audioDirect.tip.startsWith('The untouched source mixed back in. Up = intelligible again, which defeats the piece; kept for comparison.') &&
+      byKey.audioBodyMix.tip.startsWith('How loud the resonant body rings. 0 = none of it, only what dry lets through; 2 = the body at full, where the piece rests.') &&
+      byKey.audioDirect.tip.startsWith('The source itself, let through the process. 0 = only the body is heard, rung by the source; up = the words and the tune come through.') &&
       byKey.audioMix.tip.startsWith('Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus.')
+  );
+  // Round 9: dry is a played control, so its tip no longer calls it a
+  // comparison aid or says it defeats the piece, and mix no longer sends the
+  // reader to the engine to find it.
+  check(
+    'dry reads as a played control (no "kept for comparison", no "defeats the piece"), and mix points to it as the next knob, not under engine',
+    !/comparison|defeats/.test(byKey.audioDirect.tip) && !/under engine/.test(byKey.audioMix.tip) && /dry, the next knob down/.test(byKey.audioMix.tip)
   );
   // The handles round renamed five rows for the result; each tip's first
   // sentence says that result before anything about the machine.
@@ -248,13 +267,14 @@ function tier1() {
       /dark barrier still holds/.test(byKey.sortKey.tip) && /Shapes images too/.test(byKey.sortKey.tip)
   );
   // Direction (round 8 part 2): the panel's first knob — an angle in whole
-  // degrees that wraps (0–359), 0 at rest, after sort by and before flow.
+  // degrees that wraps (0–359), 0 at rest. Since round 9 it heads the flow
+  // group, right above flow.
   check(
-    'direction: a wrapping knob, 0–359 in whole degrees, 0 at rest, between sort by and flow, tip naming the four quarters',
+    'direction: a wrapping knob, 0–359 in whole degrees, 0 at rest, first in the flow group with flow right after it, tip naming the four quarters',
     byKey.angle?.type === 'knob' && byKey.angle.wrap === true && byKey.angle.label === 'direction' &&
       byKey.angle.min === 0 && byKey.angle.max === 359 && byKey.angle.step === 1 && DEFAULTS.angle === 0 &&
-      byKey.angle.group === 'sort' && numeric.includes(byKey.angle) &&
-      DEFS.indexOf(byKey.angle) === DEFS.indexOf(byKey.sortKey) + 1 &&
+      byKey.angle.group === 'flow' && numeric.includes(byKey.angle) &&
+      DEFS.find((d) => d.section === 'video' && d.group === 'flow') === byKey.angle &&
       DEFS.indexOf(byKey.flowAmount) === DEFS.indexOf(byKey.angle) + 1 &&
       byKey.angle.tip.startsWith('Which way the sort climbs: 0 = up, 90 = right, 180 = down, 270 = left.') &&
       /45° steps/.test(byKey.angle.tip) && /Shapes images too/.test(byKey.angle.tip)
@@ -268,23 +288,28 @@ function tier1() {
         [d.min - 1, d.min, (d.min + d.max) / 3, d.max, d.max + 1].every((n) => settle(d, n) === quantize(d, n))
       )
   );
-  // The source-following body (design review M8): one 0–1 knob in the body
-  // column after body amount, resting at 0 so the fixed chord is unchanged.
-  check(
-    'the follow knob: 0–1 in steps of 0.01, 0 at rest, after body amount in the body group, tip leading with what you hear',
-    byKey.audioFollow?.min === 0 && byKey.audioFollow.max === 1 && byKey.audioFollow.step === 0.01 &&
-      DEFAULTS.audioFollow === 0 && byKey.audioFollow.group === 'body' &&
-      DEFS.indexOf(byKey.audioFollow) === DEFS.indexOf(byKey.audioBodyMix) + 1 &&
-      byKey.audioFollow.tip.startsWith('How much the body retunes toward the source’s own pitch. 0 = the fixed chord')
-  );
   // What left the effect columns for the engines, in order: the engines
   // hold setup plus everything demoted, and nothing else.
   check(
-    'the engines hold exactly their setup plus the demoted keys, in order (the clear button first; flow shape and clear rhythm; body type first)',
+    'the engines hold exactly their setup plus the demoted keys, in order (ribbons first, flow mode and the clear rhythm; the smear switch first, then the body, sources and the smear clears)',
     DEFS.filter((d) => d.section === 'video' && d.group === 'engine').map((d) => d.key).join() ===
-      'keyframe,passes,maxRes,maxVideos,flowMode,flowScale,flowSpeed,resetMinS,resetMaxS' &&
+      'streak,passes,maxRes,maxVideos,flowMode,resetMinS,resetMaxS' &&
       DEFS.filter((d) => d.section === 'audio' && d.group === 'engine').map((d) => d.key).join() ===
-        'audioBody,audioDirect,audioMaxTaps,audioExciter,audioCombDamp,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
+        'audioFeedback,audioBodyMix,audioSustain,audioDrive,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
+  );
+  // Round 9: the flow's size and pace are handles (John: "impactful enough
+  // to be in the main controls"), right under the flow row that gates them.
+  check(
+    'flow scale and flow speed are handles in the flow group, directly under flow',
+    byKey.flowScale.group === 'flow' && byKey.flowSpeed.group === 'flow' &&
+      DEFS.indexOf(byKey.flowScale) === DEFS.indexOf(byKey.flowAmount) + 1 &&
+      DEFS.indexOf(byKey.flowSpeed) === DEFS.indexOf(byKey.flowScale) + 1
+  );
+  // Round 9: John's gallery settings are the resting state of the sound.
+  check(
+    'the audio defaults are John’s gallery settings: body amount 2, dry 0, level 0.75, wobble 0.01, with ring time 12, drive 1 and the smear on at tail 0.999',
+    DEFAULTS.audioBodyMix === 2 && DEFAULTS.audioDirect === 0 && DEFAULTS.audioFbReturn === 0.75 && DEFAULTS.audioFbWobble === 0.01 &&
+      DEFAULTS.audioSustain === 12 && DEFAULTS.audioDrive === 1 && DEFAULTS.audioFeedback === true && DEFAULTS.audioFbDecay === 0.999
   );
   // -- pads: two numeric keys played as one 2-D surface --
   {
@@ -292,37 +317,91 @@ function tier1() {
     const pad = PADS.drift;
     check(
       'the drift pad is declared: driftX and driftY both carry pad "drift", PADS.drift names them x and y, labelled drift',
-      padKeys.map((d) => `${d.key}:${d.pad}`).join() === 'driftX:drift,driftY:drift' &&
+      padKeys.map((d) => `${d.key}:${d.pad}`).join() === 'driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split' &&
         pad?.x === 'driftX' && pad.y === 'driftY' && pad.label === 'drift' &&
-        byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift'
+        byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift' && !pad.caps && !pad.fields
     );
+    {
+      // Round 10: zoom and twist, the loop transform, as a second pad —
+      // x = twist (right = clockwise), y = zoom (up = the trail grows
+      // outward). Its fields are named, zoom above twist, because "x" and
+      // "y" would not say which is which.
+      const spin = PADS.spin;
+      const z = byKey.feedbackZoom;
+      const t = byKey.feedbackTwist;
+      check(
+        'the zoom · twist pad is declared: feedbackTwist is its x and feedbackZoom its y, labelled zoom · twist, its fields captioned z above t; zoom ±0.05 by 0.001 and twist ±5° by 0.1, both 0 at rest, in transform',
+        spin?.x === 'feedbackTwist' && spin.y === 'feedbackZoom' && spin.label === 'zoom · twist' &&
+          spin.caps?.x === 't' && spin.caps?.y === 'z' && spin.fields?.join() === 'y,x' &&
+          z?.min === -0.05 && z.max === 0.05 && z.step === 0.001 && t?.min === -5 && t.max === 5 && t.step === 0.1 &&
+          DEFAULTS.feedbackZoom === 0 && DEFAULTS.feedbackTwist === 0 &&
+          z.group === 'transform' && t.group === 'transform' && byKey.driftX.group === 'transform' && byKey.driftY.group === 'transform' &&
+          z.tip.startsWith('The trail grows or shrinks about the centre') && t.tip.startsWith('The trail turns about the centre') &&
+          /clockwise/.test(t.tip) && !z.invert && !t.invert
+      );
+    }
+    {
+      // Round 10: the channel split, a third pad, in the colour group. Its
+      // stored sense IS its seen sense (+x = red to the right, +y = red up;
+      // tier 0 of the visual suite pins it), so neither axis is inverted —
+      // only the drift's x is.
+      const sp = PADS.split;
+      const x = byKey.splitX;
+      const y = byKey.splitY;
+      check(
+        'the split pad is declared: splitX is its x and splitY its y, labelled split, plain x and y fields; both ±0.05 by 0.001, 0 at rest, in colour, neither played mirrored — driftX is the only inverted pad axis',
+        sp?.x === 'splitX' && sp.y === 'splitY' && sp.label === 'split' && !sp.caps && !sp.fields &&
+          x?.min === -0.05 && x.max === 0.05 && x.step === 0.001 && y?.min === -0.05 && y.max === 0.05 && y.step === 0.001 &&
+          DEFAULTS.splitX === 0 && DEFAULTS.splitY === 0 && x.group === 'colour' && y.group === 'colour' &&
+          x.label === 'split' && y.label === 'split' && !x.invert && !y.invert &&
+          padKeys.filter((d) => d.invert).map((d) => d.key).join() === 'driftX' &&
+          /red/.test(x.tip) && /right/.test(x.tip) && /red/.test(y.tip) && /up/.test(y.tip)
+      );
+      // The hue: a knob like the direction and the mirror angle, first in
+      // the colour group; it stands in for a channel mixer and there is no
+      // invert row (John, 2026-12-06: "forget the invert").
+      const h = byKey.hueShift;
+      check(
+        'the hue is declared: a wrapping knob, 0–359 by 1, 0 at rest, first in the colour group, its tip naming the exact swaps at 120 and 240 and what never moves; and there is no invert control',
+        h?.type === 'knob' && h.wrap === true && h.min === 0 && h.max === 359 && h.step === 1 && DEFAULTS.hueShift === 0 &&
+          h.group === 'colour' && h.label === 'hue' && DEFS.indexOf(x) === DEFS.indexOf(h) + 1 &&
+          /120/.test(h.tip) && /240/.test(h.tip) && /red becomes green/.test(h.tip) && /Grey, black and white never move/.test(h.tip) &&
+          /images/.test(h.tip) && !DEFS.some((d) => /invert/i.test(d.label) || /invert/i.test(d.key)) &&
+          GROUPS.some((g) => g.id === 'colour' && g.section === 'video' && g.title === 'colour') &&
+          GROUPS.map((g) => g.id).join() === 'sort,flow,feedback,transform,colour,engine,engine'
+      );
+    }
     check(
-      'a pad’s two keys are numeric, share one range and step, and sit next to each other in DEFS',
+      'a pad’s two keys are numeric, each a range symmetric about 0 (so the cross is the pad’s centre), and sit next to each other in DEFS, x then y; the drift’s two share one range and step',
       Object.values(PADS).every((p) => {
         const [a, b] = [byKey[p.x], byKey[p.y]];
         const i = DEFS.indexOf(a);
         return (
-          numeric.includes(a) && numeric.includes(b) && a.min === b.min && a.max === b.max && a.step === b.step &&
+          numeric.includes(a) && numeric.includes(b) && a.min === -a.max && b.min === -b.max &&
           DEFS[i + 1] === b && a.pad === b.pad && PADS[a.pad] === p
         );
-      })
+      }) && byKey.driftX.min === byKey.driftY.min && byKey.driftX.max === byKey.driftY.max && byKey.driftX.step === byKey.driftY.step
     );
     check(
       'every pad leads with what you see, carries no changelog, and its keys keep their own tips (they feed the two fields)',
       Object.values(PADS).every(
         (p) => p.tip.length > 20 && !CHANGELOG.test(p.tip) && byKey[p.x].tip !== p.tip && byKey[p.y].tip !== p.tip
-      ) && PADS.drift.tip.startsWith('Which way the trail slides') && /up on the picture/i.test(PADS.drift.tip)
+      ) && PADS.drift.tip.startsWith('Which way the trail slides') && /up on the picture/i.test(PADS.drift.tip) &&
+        PADS.spin.tip.startsWith('The trail grows and turns about the centre') && /clockwise/.test(PADS.spin.tip) &&
+        PADS.split.tip.startsWith('Pulls the colours apart') && /red goes the way you push/.test(PADS.split.tip) && /green stays/.test(PADS.split.tip)
     );
   }
-  // The clear-buffer trigger (round 8): a counter at 0, a trigger row first
-  // in the Video engine, never in a preset; the feedback switch points to it.
+  // The clear-buffer trigger (round 8): a counter at 0, a trigger row, never
+  // in a preset. Since round 9 it is the feedback group's last row (where
+  // John first asked for it), and the feedback switch points down to it.
   check(
-    'clear buffer: keyframe is a trigger (a counter resting at 0) first in the Video engine, labelled clear buffer, tip leading with what you see',
+    'clear buffer: keyframe is a trigger (a counter resting at 0), the last row of the feedback group, labelled clear buffer, tip leading with what you see',
     DEFAULTS.keyframe === 0 && byKey.keyframe?.type === 'trigger' && byKey.keyframe.label === 'clear buffer' &&
-      byKey.keyframe.section === 'video' && byKey.keyframe.group === 'engine' &&
-      DEFS.find((d) => d.section === 'video' && d.group === 'engine') === byKey.keyframe &&
+      byKey.keyframe.section === 'video' && byKey.keyframe.group === 'feedback' &&
+      DEFS.filter((d) => d.section === 'video' && d.group === 'feedback').at(-1) === byKey.keyframe &&
       byKey.keyframe.tip.startsWith('Wipe the trail to a clean frame right now, on every video.') &&
-      /MIDI button/.test(byKey.keyframe.tip) && /clear buffer, under engine, wipes the trail now/.test(byKey.feedbackVideo.tip) &&
+      byKey.keyframe.tip.endsWith('The random keyframe clock still runs.') && /at once with clear buffer, below/.test(byKey.feedbackVideo.tip) &&
+      !/clear buffer, under engine/.test(byKey.feedbackVideo.tip) &&
       fmtValue(byKey.keyframe, 3) === '' && !numeric.includes(byKey.keyframe)
   );
   check('presets never capture or load the clear-buffer counter', PRESET_EXCLUDED.includes('keyframe'));
@@ -396,7 +475,16 @@ function tier1() {
   // -- the view mapping (amount = 1 − threshold): a def flag, not a special case --
   {
     const inverted = numeric.filter((d) => d.invert);
-    check('threshold is the inverted row, shown as amount', inverted.map((d) => d.key).join() === 'threshold' && byKey.threshold.label === 'amount');
+    // Round 10: driftX is played mirrored too — a positive stored driftX
+    // carries the trail LEFT (tier 0 in the visual suite pins it), so the
+    // pad's x shows −driftX and right on the pad is right on the picture.
+    check(
+      'exactly two rows are inverted: threshold, shown as amount, and driftX, whose view is −stored (positive stored = the trail moves left); no other def, the zoom · twist pad included',
+      inverted.map((d) => d.key).sort().join() === 'driftX,threshold' && byKey.threshold.label === 'amount' &&
+        byKey.driftX.min === -byKey.driftX.max &&
+        toView(byKey.driftX, -0.0025) === 0.0025 && toView(byKey.driftX, 0.01) === -0.01 && fromView(byKey.driftX, 0.004) === -0.004 &&
+        !byKey.driftY.invert
+    );
     check(
       'toView/fromView round-trip every numeric def across its grid (and are the identity unless inverted)',
       numeric.every((d) => {
@@ -458,10 +546,10 @@ function tier1() {
       !DEFS.some((d) => d.key === 'panelHome' || d.key === 'stripOpen')
   );
   check(
-    'panelHome offers window · strip · side, defaults to the window (John, 2026-10-12), and its tip says when a change applies',
+    'panelHome offers strip · window · side, defaults to the strip (John, 2026-12-06), and its tip says when a change applies',
     PANEL_HOME.key === 'panelHome' &&
-      PANEL_HOMES.join() === 'window,strip,side' &&
-      PANEL_HOME.default === 'window' &&
+      PANEL_HOMES.join() === 'strip,window,side' &&
+      PANEL_HOME.default === 'strip' &&
       PANEL_HOME.tip.length > 20 &&
       /next time/i.test(PANEL_HOME.tip)
   );
@@ -577,7 +665,7 @@ async function tier2() {
 
   // The global block above the first divider (2026-10-12): title line, the
   // A/B, the four medium chips — then the preset row and its note — and
-  // nothing else; the tooltips switch moved down beside MIDI.
+  // nothing else; the tooltips switch moved down to the prefs.
   const globals = [...$('#globals').children];
   check(
     'the global block is the A/B then the four medium chips',
@@ -594,11 +682,11 @@ async function tier2() {
   );
   const ab = $('#ab');
   check(
-    'the A/B is one full-width button bound to enabled, with its MIDI learn beside it',
+    'the A/B is one full-width button bound to enabled, alone in its row',
     ab?.tagName === 'BUTTON' &&
       ab.dataset.key === 'enabled' &&
       ab.getBoundingClientRect().width > 0.8 * $('#globals').getBoundingClientRect().width &&
-      !!$('.ab-row .learn')
+      $('.ab-row').children.length === 1
   );
   check(
     'the A/B dominates: taller than any other one-line control in the panel, and bigger than the drift pad and the direction dial',
@@ -681,10 +769,10 @@ async function tier2() {
   );
   const prefRow = $('#prefs .row.pref');
   check(
-    'the tooltips switch sits at the bottom, after the MIDI block',
+    'the tooltips switch sits at the bottom, after the controls',
     !!prefRow &&
       !!$('#tooltips') &&
-      (doc.querySelector('.midi').compareDocumentPosition(prefRow) & win.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      ($('#controls').compareDocumentPosition(prefRow) & win.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
   );
   check(
     'the tooltips switch lines up with the parameter rows',
@@ -700,8 +788,8 @@ async function tier2() {
       !!homeRow && homeRow.previousElementSibling === prefRow && text(homeRow.querySelector('label')) === 'panel lives in'
     );
     check(
-      'it offers the three homes, the window first and selected',
-      !!sel && [...sel.options].map((o) => o.value).join() === 'window,strip,side' && sel.value === 'window'
+      'it offers the three homes, the strip first and selected',
+      !!sel && [...sel.options].map((o) => o.value).join() === 'strip,window,side' && sel.value === 'strip'
     );
     check(
       'it carries a tip that says a change applies on the next open',
@@ -712,27 +800,27 @@ async function tier2() {
       win.getComputedStyle(homeRow).gridTemplateColumns === win.getComputedStyle(row('threshold')).gridTemplateColumns
     );
     check('choosing nothing writes nothing', !('panelHome' in store));
-    sel.value = 'strip';
+    sel.value = 'window';
     sel.dispatchEvent(new win.Event('change', { bubbles: true }));
     await sleep(40);
-    check('choosing a home stores it as panelHome', store.panelHome === 'strip');
+    check('choosing a home stores it as panelHome', store.panelHome === 'window');
     win.chrome.storage.local.set({ panelHome: 'side' });
     await sleep(40);
     check('a panelHome change from elsewhere is followed', sel.value === 'side');
     win.chrome.storage.local.set({ panelHome: 'nonsense' });
     await sleep(40);
-    check('an unknown stored home reads as the window', sel.value === 'window');
-    sel.value = 'window';
+    check('an unknown stored home reads as the strip', sel.value === 'strip');
+    sel.value = 'strip';
     sel.dispatchEvent(new win.Event('change', { bubbles: true }));
     await sleep(40);
-    check('and the window can be chosen back', store.panelHome === 'window');
+    check('and the strip can be chosen back', store.panelHome === 'strip');
     // One default in three places: the service worker opens it, the content
     // script decides whether to mount the strip, the panel shows it.
     const src = async (p) => (await fetch(p, { cache: 'no-store' })).text();
     const sw = await src('../../source/background/service-worker.js');
     const st = await src('../../source/content/strip.js');
     check(
-      'the service worker and the strip default to the panel’s home, the window',
+      'the service worker and the strip default to the panel’s home, the strip',
       sw.includes(`const DEFAULT_HOME = '${PANEL_HOME.default}';`) &&
         st.includes(`storage.get({ panelHome: '${PANEL_HOME.default}'`)
     );
@@ -780,18 +868,18 @@ async function tier2() {
     );
   }
   check(
-    'each group shows a small caption: sort · feedback · where · engine, body · smear · engine',
+    'each group shows a small caption: sort · flow · feedback · transform · colour · engine in Video; Audio’s only group is its engine',
     [...doc.querySelectorAll('#controls .group-head')].map((h) => text(h).replace(/\s*[▸▾]$/, '')).join() ===
-      'sort,feedback,where,engine,body,smear,engine'
+      'sort,flow,feedback,transform,colour,engine,engine'
   );
   {
     const engineRows = (sec) =>
       [...doc.querySelectorAll(`#controls .group.engine[data-section="${sec}"] .group-rows > .row`)].flatMap(keysOf);
     check(
       'the rendered engines hold exactly the setup and the demoted keys, in order, beneath their caption',
-      engineRows('video').join() === 'keyframe,passes,maxRes,maxVideos,flowMode,flowScale,flowSpeed,resetMinS,resetMaxS' &&
+      engineRows('video').join() === 'streak,passes,maxRes,maxVideos,flowMode,resetMinS,resetMaxS' &&
         engineRows('audio').join() ===
-          'audioBody,audioDirect,audioMaxTaps,audioExciter,audioCombDamp,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
+          'audioFeedback,audioBodyMix,audioSustain,audioDrive,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
         ['video', 'audio'].every(
           (sec) => doc.querySelector(`#controls .group.engine[data-section="${sec}"] .group-rows`).firstElementChild.classList.contains('group-cap')
         )
@@ -802,9 +890,12 @@ async function tier2() {
     Object.entries(LABELS).every(([k, l]) => text(row(k).querySelector('label')) === l)
   );
   check(
-    'no section carries a master row: the chips are the masters, the body group follows the Audio header directly',
+    'no section carries a master row: the chips are the masters, and Audio’s five handles follow its header directly — mix first, no caption between, the engine after wobble',
     !row('audioEnabled') && !row('textScramble') && !$('#section-text') &&
-      $('#section-audio').nextElementSibling?.dataset.group === 'body'
+      $('#section-audio').nextElementSibling === row('audioMix') &&
+      LAYOUT.audio.loose.every((k, i, a) => i === 0 || row(k).previousElementSibling === row(a[i - 1])) &&
+      LAYOUT.audio.loose.every((k) => row(k).parentElement === $('#controls') && row(k).getClientRects().length > 0) &&
+      row('audioFbWobble').nextElementSibling?.dataset.group === 'engine'
   );
   check(
     'threshold is a plain slider: no captions at its ends, and its knob cell is the range input itself',
@@ -817,8 +908,8 @@ async function tier2() {
     audio: LAYOUT.audio.groups.find(([g]) => g === 'engine')[1],
   };
   const shown = (el) => !!el && el.getClientRects().length > 0;
-  // A gated engine row (comb damp under a modal body, the clear timings
-  // with clear off) stays hidden however the engine folds.
+  // A gated engine row (the clear timings with clear off) stays hidden
+  // however the engine folds.
   const live = (keys) => keys.filter((k) => !row(k).hidden);
   check(
     'both engine groups start folded, labelled "engine ▸"',
@@ -865,10 +956,10 @@ async function tier2() {
   {
     const kr = row('keyframe');
     const kb = kr?.querySelector('button.knob');
-    const firstEngineRow = doc.querySelector('#controls .group.engine[data-section="video"] .group-rows > .row');
+    const lastFeedbackRow = [...doc.querySelectorAll('#controls .group[data-section="video"][data-group="feedback"] .group-rows > .row')].at(-1);
     check(
-      'the clear-buffer row heads the Video engine and its knob cell is a "clear" button: no slider, no number field, an empty value cell',
-      firstEngineRow === kr && text(kr.querySelector('label')) === 'clear buffer' &&
+      'the clear-buffer row ends the feedback group, in view with the engines folded, and its knob cell is a "clear" button: no slider, no number field, an empty value cell',
+      lastFeedbackRow === kr && !kr.closest('.group.engine') && text(kr.querySelector('label')) === 'clear buffer' &&
         kb?.tagName === 'BUTTON' && kb.classList.contains('btn') && text(kb) === 'clear' && shown(kb) &&
         !kr.querySelector('input') && text(kr.querySelector('.value')) === '' && kr.dataset.param === 'keyframe' &&
         /leave it alone/.test(kr.dataset.hint)
@@ -912,39 +1003,13 @@ async function tier2() {
       !shown($('#audio-status'))
   );
 
-  // -- MIDI learn hidden until a device is present --
-  const learns = [...doc.querySelectorAll('.learn')];
+  // -- three cells a row: label · control · value --
   check(
-    'with no MIDI device every ⊙ is hidden — the rows’, the A/B’s and the four chips’ — and the (hidden) status reads "no device"',
-    !doc.body.classList.contains('midi-device') &&
-      learns.length === DEFS.filter((d) => d.section).length + 1 + CHIP_KEYS.length &&
-      CHIP_KEYS.every((k) => !!chip(k).querySelector('.learn')) &&
-      learns.every((el) => !shown(el)) &&
-      /no device|unavailable|denied/i.test($('#midi-status').textContent)
+    'every row is three cells, label · control · value, and the chips are name · switch: no fourth cell anywhere',
+    [...doc.querySelectorAll('#controls .row, #prefs .row')].every((r) => r.children.length === 3) &&
+      CHIP_KEYS.every((k) => chip(k).children.length === 2) &&
+      win.getComputedStyle(row('threshold')).gridTemplateColumns.split(' ').length === 3
   );
-  check(
-    'with no MIDI device the whole MIDI block is out of sight (keyboard and mouse are the primary mode)',
-    !shown($('.midi')) && !shown($('#midi-status')) && !shown($('.midi .midi-hint'))
-  );
-  doc.body.classList.add('midi-device');
-  await sleep(30);
-  check('a connected device brings the MIDI block and its learn instruction into view', shown($('.midi')) && shown($('.midi .midi-hint')) && shown($('#midi-status')));
-  check(
-    'a connected device (the midi-device class) brings every visible row’s ⊙ back',
-    learns.filter((el) => shown(el.closest('.row, .ab-row, .chip'))).every((el) => shown(el)) &&
-      shown($('.ab-row .learn')) && CHIP_KEYS.every((k) => shown(chip(k).querySelector('.learn')))
-  );
-  check(
-    'outside the strip there is no MIDI… button: the window and side panel ask at boot',
-    !!$('#midi-connect') && $('#midi-connect').hidden && !shown($('#midi-connect'))
-  );
-  check(
-    'and the tooltips switch still lines up with the rows in that layout',
-    win.getComputedStyle($('#prefs .row.pref')).gridTemplateColumns ===
-      win.getComputedStyle(row('threshold')).gridTemplateColumns
-  );
-  doc.body.classList.remove('midi-device');
-  await sleep(30);
 
   // -- the A/B --
   ab.click(); // keyboard-style activation (detail 0): Space/Enter
@@ -1179,8 +1244,8 @@ async function tier2() {
   type('driftX', '-99');
   await sleep(90);
   check(
-    'typing below the range clamps to min (negative ranges included)',
-    Number(slider('driftX').value) === -0.01 && store.driftX === -0.01
+    'typing below the range clamps to min (negative ranges included): driftX’s field and holder take the view, so −99 clamps to view −0.01, stored +0.01',
+    Number(slider('driftX').value) === -0.01 && store.driftX === 0.01
   );
 
   type('flowScale', '2.4');
@@ -1222,7 +1287,7 @@ async function tier2() {
   check('the restored row acknowledges the double-click', row('decay').classList.contains('flash'));
 
   // A focused field must still show news that arrived from elsewhere —
-  // MIDI, a restore, the other panel window — not the number under the caret.
+  // a restore, the other panel window — not the number under the caret.
   type('streak', '77');
   await sleep(90);
   win.chrome.storage.local.set({ streak: 128 });
@@ -1278,6 +1343,11 @@ async function tier2() {
     const dX = byKey.driftX;
     const dY = byKey.driftY;
     const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    // The pad plays the VIEW: x is −driftX (driftX is inverted, round 10 —
+    // a positive stored driftX carries the trail left), y is driftY as
+    // stored. dotIs takes view values; the checks below write −stored
+    // literally rather than through toView, so a lost flag cannot agree
+    // with itself.
     // Where the dot's centre sits, as fractions of the pad's inner box: x
     // from the left, y from the BOTTOM (up is up).
     const dotAt = () => {
@@ -1288,10 +1358,10 @@ async function tier2() {
         fy: 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight,
       };
     };
-    const dotIs = (x, y) => {
+    const dotIs = (viewX, viewY) => {
       const { fx, fy } = dotAt();
       const tol = 1.5 / pad.clientWidth; // within a pixel and a half
-      return Math.abs(fx - frac(dX, x)) <= tol && Math.abs(fy - frac(dY, y)) <= tol;
+      return Math.abs(fx - frac(dX, viewX)) <= tol && Math.abs(fy - frac(dY, viewY)) <= tol;
     };
     // A point on the pad's inner box, by fraction (fy from the bottom).
     const at = (fx, fy) => {
@@ -1305,20 +1375,21 @@ async function tier2() {
       '#controls .row[data-key="driftX"], #controls .row[data-key="driftY"], #controls .row[data-keys~="driftX"], #controls .row[data-keys~="driftY"]'
     );
     check(
-      'driftX and driftY render as ONE row, labelled drift, in the feedback group between trail and blend',
+      'driftX and driftY render as ONE row, labelled drift, first in the transform group with the zoom · twist pad after it; trail is followed by blend in feedback',
       pairRows.length === 1 && padRow === row('driftY') && padRow.classList.contains('pad-row') &&
         text(padRow.querySelector('label')) === 'drift' &&
-        padRow.closest('.group')?.dataset.group === 'feedback' &&
-        padRow.previousElementSibling === row('decay') && padRow.nextElementSibling === row('feedbackBlend')
+        padRow.closest('.group')?.dataset.group === 'transform' &&
+        padRow.previousElementSibling === null && padRow.nextElementSibling === row('feedbackTwist') &&
+        row('decay').nextElementSibling === row('feedbackBlend')
     );
     const holders = [...pad.querySelectorAll('input[type=range]')];
     check(
-      'the knob cell is a focusable 2-D surface with a dot; the keys’ state lives in hidden ranges; two fields stand x above y, two ⊙ beside them',
+      'the knob cell is a focusable 2-D surface with a dot; the keys’ state lives in hidden ranges; two fields stand x above y, the row’s last cell',
       pad.getAttribute('role') === 'group' && pad.tabIndex === 0 && !!dot && shown(pad) &&
         holders.map((h) => h.dataset.for).join() === 'driftX,driftY' && holders.every((h) => !shown(h)) &&
-        [...padRow.querySelectorAll('.pad-field')].map((f) => f.dataset.axis).join() === 'x,y' &&
+        [...padRow.querySelectorAll('.pad-field')].map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:x,y:y' &&
         field('driftX').getBoundingClientRect().bottom <= field('driftY').getBoundingClientRect().top + 0.5 &&
-        [...padRow.querySelectorAll('.learn')].map((b) => b.dataset.param).join() === 'driftX,driftY'
+        padRow.children.length === 3 && padRow.lastElementChild.classList.contains('pad-fields')
     );
     {
       const pr = pad.getBoundingClientRect();
@@ -1339,8 +1410,9 @@ async function tier2() {
     fire(padRow.querySelector('label'), 'dblclick'); // from the clamp test above: back to the defaults
     await sleep(90);
     check(
-      'at the defaults the dot sits where they put it: x a fraction (−0.0025 − min)/(max − min) across, y measured up from the bottom',
-      store.driftX === DEFAULTS.driftX && store.driftY === DEFAULTS.driftY && dotIs(DEFAULTS.driftX, DEFAULTS.driftY)
+      'at the defaults the dot sits where the trail goes: stored driftX −0.0025 is view +0.0025, so x a fraction (+0.0025 − min)/(max − min) across, right of centre; y measured up from the bottom',
+      store.driftX === DEFAULTS.driftX && DEFAULTS.driftX === -0.0025 && store.driftY === DEFAULTS.driftY &&
+        dotIs(0.0025, DEFAULTS.driftY) && dotAt().fx > 0.5
     );
     check(
       'the cross marks (0, 0): the middle of a symmetric pad',
@@ -1353,8 +1425,8 @@ async function tier2() {
     pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
     await sleep(90);
     check(
-      'a press at the pad’s top-right corner stores driftX 0.01 and driftY 0.01, and the dot and both fields follow',
-      store.driftX === 0.01 && store.driftY === 0.01 && dotIs(0.01, 0.01) &&
+      'a press at the pad’s top-right corner is view (+0.01, +0.01): it stores driftX −0.01 (the trail goes right) and driftY +0.01, and the dot and both fields (the view) follow',
+      store.driftX === -0.01 && store.driftY === 0.01 && dotIs(0.01, 0.01) &&
         field('driftX').value === '0.0100' && field('driftY').value === '0.0100'
     );
     pointer(pad, 'pointerdown', at(0.5, 0.5));
@@ -1362,45 +1434,48 @@ async function tier2() {
     const atCross = store.driftX === 0 && store.driftY === 0;
     pointer(pad, 'pointermove', at(0.25, 0.25));
     await sleep(60);
-    const dragged = store.driftX === -0.005 && store.driftY === -0.005 && dotIs(-0.005, -0.005);
+    const dragged = store.driftX === 0.005 && store.driftY === -0.005 && dotIs(-0.005, -0.005);
     pointer(pad, 'pointerup', at(0.25, 0.25));
     pointer(pad, 'pointermove', at(0.9, 0.9));
     await sleep(60);
     check(
-      'a drag follows the pointer (down at the cross = 0, 0; to the lower-left quarter = −0.005, −0.005), and stops at release',
-      atCross && dragged && store.driftX === -0.005 && store.driftY === -0.005
+      'a drag follows the pointer (down at the cross = 0, 0; to the lower-left quarter = view −0.005, −0.005, stored driftX +0.005, driftY −0.005), and stops at release',
+      atCross && dragged && store.driftX === 0.005 && store.driftY === -0.005
     );
 
     pad.focus();
     press(pad, 'ArrowRight');
     await sleep(60);
-    const right = store.driftX === -0.0045 && store.driftY === -0.005;
+    const right = store.driftX === 0.0045 && store.driftY === -0.005;
     press(pad, 'ArrowUp', { shiftKey: true });
     await sleep(60);
     check(
-      'arrows on the focused pad nudge their own axis one step (→ moves x only; shift+↑ moves y ten steps)',
-      right && store.driftX === -0.0045 && store.driftY === 0 && dotIs(-0.0045, 0)
+      'arrows on the focused pad nudge their own axis one step in the view (→ moves x only: view −0.005 → −0.0045, stored +0.0045; shift+↑ moves y ten steps)',
+      right && store.driftX === 0.0045 && store.driftY === 0 && dotIs(-0.0045, 0)
     );
     pad.blur();
 
     type('driftY', '-0.008');
     await sleep(60);
-    check('typing in the y field moves the dot (x stays)', store.driftY === -0.008 && store.driftX === -0.0045 && dotIs(-0.0045, -0.008));
+    check(
+      'typing in the y field moves the dot (x stays: view −0.0045, stored +0.0045)',
+      store.driftY === -0.008 && store.driftX === 0.0045 && dotIs(-0.0045, -0.008)
+    );
     field('driftY').blur();
 
     win.chrome.storage.local.set({ driftX: 0.004 });
     await sleep(60);
     check(
-      'a drift change from elsewhere (MIDI, the other window) moves the dot and the x field',
-      dotIs(0.004, -0.008) && field('driftX').value === '0.0040'
+      'a drift change from elsewhere (the other window) moves the dot and the x field: stored driftX +0.004 shows as view −0.004',
+      dotIs(-0.004, -0.008) && field('driftX').value === '-0.0040'
     );
 
     await sleep(600); // let any flash finish
     fire(padRow.querySelector('label'), 'dblclick');
     await sleep(90);
     check(
-      'double-clicking the name restores BOTH keys to the marked preset, and the dot goes home',
-      store.driftX === DEFAULTS.driftX && store.driftY === DEFAULTS.driftY && dotIs(DEFAULTS.driftX, DEFAULTS.driftY) &&
+      'double-clicking the name restores BOTH keys to the marked preset (stored), and the dot goes home (view x = −stored)',
+      store.driftX === DEFAULTS.driftX && store.driftY === DEFAULTS.driftY && dotIs(-DEFAULTS.driftX, DEFAULTS.driftY) &&
         padRow.classList.contains('flash')
     );
     type('driftY', '0.005');
@@ -1430,12 +1505,226 @@ async function tier2() {
     await sleep(60);
     check('feedback on brings the pad back, live', shown(padRow) && !slider('driftX').disabled && !field('driftY').disabled);
 
-    // Leave a non-default pair for the presets below to capture.
+    // Leave a non-default pair for the presets below to capture: shift+←
+    // takes view x +0.0025 → −0.0025 (stored driftX +0.0025, the default's
+    // mirror, so a preset that saved the view would read −0.0025), ↑ takes
+    // driftY 0.002 → 0.0025.
     pad.focus();
     press(pad, 'ArrowLeft', { shiftKey: true });
     press(pad, 'ArrowUp');
     pad.blur();
     await sleep(60);
+  }
+
+  // -- the zoom · twist pad (round 10): feedbackTwist and feedbackZoom, the
+  // loop transform, on a second pad after the drift in the transform group --
+  {
+    const padRow = row('feedbackTwist');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const tw = byKey.feedbackTwist;
+    const zm = byKey.feedbackZoom;
+    const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    const dotIs = (x, y) => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      const fx = (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth;
+      const fy = 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight;
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - frac(tw, x)) <= tol && Math.abs(fy - frac(zm, y)) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    const group = doc.querySelector('#controls .group[data-section="video"][data-group="transform"]');
+    const caps = [...padRow.querySelectorAll('.pad-field')];
+    check(
+      'feedbackTwist and feedbackZoom render as ONE row, labelled zoom · twist, after the drift pad in the transform group, with mirrors next',
+      padRow === row('feedbackZoom') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'spin' &&
+        text(padRow.querySelector('label')) === 'zoom · twist' && padRow.closest('.group') === group &&
+        padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === row('mirror') &&
+        doc.querySelectorAll('#controls .row.pad-row').length === 3
+    );
+    check(
+      'its two fields say which is which — z (zoom) above t (twist), in the label’s order — each named for its key, and the label is not cut short',
+      caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'y:z,x:t' &&
+        caps.map((f) => win.getComputedStyle(f, '::before').content).join() === '"z","t"' &&
+        field('feedbackZoom').getBoundingClientRect().bottom <= field('feedbackTwist').getBoundingClientRect().top + 0.5 &&
+        field('feedbackZoom').getAttribute('aria-label') === 'zoom' && field('feedbackTwist').getAttribute('aria-label') === 'twist' &&
+        padRow.querySelector('label').scrollWidth <= padRow.querySelector('label').clientWidth + 1 &&
+        field('feedbackZoom').dataset.param === 'feedbackZoom' && field('feedbackTwist').dataset.param === 'feedbackTwist'
+    );
+    check(
+      'at rest it does neither: both keys 0, the dot on the cross at the pad’s centre, the fields 0.000 and 0.0',
+      !('feedbackZoom' in store) && !('feedbackTwist' in store) && dotIs(0, 0) &&
+        win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '50%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '50%' &&
+        field('feedbackZoom').value === '0.000' && field('feedbackTwist').value === '0.0'
+    );
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(90);
+    check(
+      'a press at its top-right corner is the full spiral: up = zoom +0.05 (the trail comes outward), right = twist +5° (clockwise); the dot and both fields follow, and the drift is not touched',
+      store.feedbackZoom === 0.05 && store.feedbackTwist === 5 && dotIs(5, 0.05) &&
+        field('feedbackZoom').value === '0.050' && field('feedbackTwist').value === '5.0' &&
+        !('driftX' in store && store.driftX === 5)
+    );
+    pointer(pad, 'pointerdown', at(0.5, 0.5));
+    await sleep(60);
+    const atCross = store.feedbackZoom === 0 && store.feedbackTwist === 0;
+    pointer(pad, 'pointermove', at(0.25, 0.25));
+    await sleep(60);
+    const dragged = store.feedbackTwist === -2.5 && store.feedbackZoom === -0.025 && dotIs(-2.5, -0.025);
+    pointer(pad, 'pointerup', at(0.25, 0.25));
+    check(
+      'a drag plays both at once, each on its own range (down at the cross = 0, 0; to the lower-left quarter = twist −2.5, zoom −0.025)',
+      atCross && dragged
+    );
+    pad.focus();
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    const right = store.feedbackTwist === -2.4 && store.feedbackZoom === -0.025;
+    press(pad, 'ArrowUp', { shiftKey: true });
+    await sleep(60);
+    check(
+      'arrows nudge one step on their own axis (→ twist +0.1; shift+↑ zoom +0.010)',
+      right && store.feedbackTwist === -2.4 && store.feedbackZoom === -0.015 && dotIs(-2.4, -0.015)
+    );
+    pad.blur();
+    type('feedbackZoom', '0.2');
+    await sleep(60);
+    press(field('feedbackZoom'), 'Enter');
+    await sleep(60);
+    check('a typed zoom clamps to its own range (0.2 → 0.050); twist stays', store.feedbackZoom === 0.05 && store.feedbackTwist === -2.4 && field('feedbackZoom').value === '0.050');
+    field('feedbackZoom').blur();
+    await sleep(600); // let the clamp flash finish
+    fire(padRow.querySelector('label'), 'dblclick');
+    await sleep(90);
+    check(
+      'double-clicking the name puts BOTH back to 0, and the dot goes home to the cross',
+      store.feedbackZoom === 0 && store.feedbackTwist === 0 && dotIs(0, 0)
+    );
+
+    const fb = row('feedbackVideo').querySelector('input');
+    fb.checked = false;
+    fb.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    check(
+      'feedback off: both pads hide, their holders and fields disabled, and the transform group stays for the mirrors — its caption over the mirrors row, not over nothing; the feedback switch’s tip says it folds the pads away',
+      padRow.hidden && padRow.dataset.gate === 'feedback' && row('driftX').hidden &&
+        slider('feedbackZoom').disabled && slider('feedbackTwist').disabled && field('feedbackZoom').disabled && field('feedbackTwist').disabled &&
+        shown(group) && shown(group.querySelector('.group-head')) && shown(row('mirror')) && !row('mirror').hidden && !slider('mirror').disabled &&
+        /transform pads/.test(byKey.feedbackVideo.tip)
+    );
+    fb.checked = true;
+    fb.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    check(
+      'feedback on brings both pads back, live, above the mirrors',
+      shown(group) && shown(group.querySelector('.group-head')) && shown(padRow) && shown(row('driftX')) &&
+        !slider('feedbackZoom').disabled && !field('feedbackTwist').disabled
+    );
+  }
+
+  // -- the colour column (round 10): the hue's knob and the split's pad --
+  {
+    const group = doc.querySelector('#controls .group[data-section="video"][data-group="colour"]');
+    const hueRow = row('hueShift');
+    const padRow = row('splitX');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const dx = byKey.splitX;
+    const dy = byKey.splitY;
+    const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    const dotIs = (x, y) => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      const fx = (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth;
+      const fy = 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight;
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - frac(dx, x)) <= tol && Math.abs(fy - frac(dy, y)) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    check(
+      'the colour group renders after transform and before the engine: its caption, then the hue — a dial — then splitX and splitY as ONE pad row labelled split, and nothing else',
+      !!group && group.previousElementSibling === doc.querySelector('#controls .group[data-section="video"][data-group="transform"]') &&
+        group.nextElementSibling?.classList.contains('engine') && text(group.querySelector('.group-head')) === 'colour' &&
+        [...group.querySelectorAll('.row')].length === 2 && group.querySelectorAll('.row')[0] === hueRow && group.querySelectorAll('.row')[1] === padRow &&
+        !!hueRow.querySelector('.dial') && padRow === row('splitY') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'split' &&
+        text(padRow.querySelector('label')) === 'split' && hueRow.nextElementSibling === padRow
+    );
+    check(
+      'at rest the colour is untouched: hue 0, the split’s dot on the cross at the pad’s centre, fields 0.000 and 0.000, nothing stored',
+      !('hueShift' in store) && !('splitX' in store) && !('splitY' in store) && field('hueShift').value === '0' && dotIs(0, 0) &&
+        win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '50%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '50%' &&
+        field('splitX').value === '0.000' && field('splitY').value === '0.000'
+    );
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(90);
+    check(
+      'a press at the split pad’s top-right corner stores splitX +0.05 and splitY +0.05 — the stored sense is the played sense, no mirrored view (red goes right and up) — and the dot and both fields follow',
+      store.splitX === 0.05 && store.splitY === 0.05 && dotIs(0.05, 0.05) &&
+        field('splitX').value === '0.050' && field('splitY').value === '0.050' && toView(dx, 0.05) === 0.05 && toView(dy, 0.05) === 0.05
+    );
+    pointer(pad, 'pointerdown', at(0.5, 0.5));
+    await sleep(60);
+    const atCross = store.splitX === 0 && store.splitY === 0;
+    pointer(pad, 'pointermove', at(0.25, 0.75));
+    await sleep(60);
+    const dragged = store.splitX === -0.025 && store.splitY === 0.025 && dotIs(-0.025, 0.025);
+    pointer(pad, 'pointerup', at(0.25, 0.75));
+    check('a drag plays both axes (down at the cross = 0, 0; to the upper-left quarter = x −0.025, y +0.025)', atCross && dragged);
+    pad.focus();
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    const right = store.splitX === -0.024 && store.splitY === 0.025;
+    press(pad, 'ArrowDown', { shiftKey: true });
+    await sleep(60);
+    check('arrows nudge one step on their own axis (→ x +0.001; shift+↓ y −0.010)', right && store.splitX === -0.024 && store.splitY === 0.015 && dotIs(-0.024, 0.015));
+    pad.blur();
+    type('splitY', '-9');
+    await sleep(60);
+    press(field('splitY'), 'Enter');
+    await sleep(60);
+    check('a typed split clamps to its range (−9 → −0.050); x stays', store.splitY === -0.05 && store.splitX === -0.024 && field('splitY').value === '-0.050');
+    field('splitY').blur();
+    await sleep(600); // let the clamp flash finish
+    type('hueShift', '480');
+    field('hueShift').blur();
+    await sleep(90);
+    const wrapped = store.hueShift === 120 && field('hueShift').value === '120';
+    const fb = row('feedbackVideo').querySelector('input');
+    fb.checked = false;
+    fb.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    check(
+      'a typed hue wraps (480 → 120) and stores as hueShift; with feedback off the colour column stays whole — it is not a feedback effect — its knob and pad live',
+      wrapped && shown(group) && shown(group.querySelector('.group-head')) && shown(hueRow) && shown(padRow) && !padRow.hidden &&
+        !('gate' in hueRow.dataset) && !('gate' in padRow.dataset) && !field('hueShift').disabled && !field('splitX').disabled
+    );
+    fb.checked = true;
+    fb.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    fire(padRow.querySelector('label'), 'dblclick');
+    fire(hueRow, 'dblclick');
+    await sleep(90);
+    check(
+      'double-click puts the split (both axes) and the hue back to 0, the dot home on the cross',
+      store.splitX === 0 && store.splitY === 0 && store.hueShift === 0 && dotIs(0, 0) && field('hueShift').value === '0'
+    );
   }
 
   // -- sort by (round 8 part 2): the comparison key, a select after amount --
@@ -1470,14 +1759,13 @@ async function tier2() {
     const dial = r.querySelector('.dial');
     const holder = r.querySelector('input[type=range]');
     const turn = () => dial.querySelector('.dial-pointer').getAttribute('transform');
-    const learns = r.querySelectorAll('.learn');
     check(
-      'the direction row is a knob between sort by and flow: a focusable dial (role slider) over a hidden range holder, one typed field, one ⊙',
+      'the direction row is a knob heading the flow group, right above flow: a focusable dial (role slider) over a hidden range holder, one typed field',
       r.classList.contains('knob-row') && text(r.querySelector('label')) === 'direction' &&
-        r.previousElementSibling === row('sortKey') && r.nextElementSibling === row('flowAmount') &&
+        r.previousElementSibling === null && r.closest('.group')?.dataset.group === 'flow' && r.nextElementSibling === row('flowAmount') &&
         dial?.getAttribute('role') === 'slider' && dial.tabIndex === 0 && shown(dial) &&
         holder?.hidden && holder.dataset.for === 'angle' && slider('angle') === holder &&
-        !!field('angle') && learns.length === 1 && r.children.length === 4 &&
+        !!field('angle') && r.children.length === 3 &&
         !!dial.querySelector('.dial-zero') && !!dial.querySelector('.dial-ring')
     );
     const dr = dial.getBoundingClientRect();
@@ -1644,13 +1932,13 @@ async function tier2() {
   slot('A').click();
   await sleep(60);
   check(
-    'save mode then a slot writes presets.A with every parameter but the A/B',
+    'save mode then a slot writes presets.A with every parameter but the A/B (drift in the stored sense: the pad left view x −0.0025, so driftX +0.0025, not the view)',
     !!store.presets?.A &&
       store.presets.A.threshold === 0.58 &&
       store.presets.A.passes === 30 &&
       !('enabled' in store.presets.A) &&
       !('keyframe' in store.presets.A) &&
-      store.presets.A.driftX === -0.0075 &&
+      store.presets.A.driftX === 0.0025 &&
       store.presets.A.driftY === 0.0025 &&
       store.presets.A.sortKey === 'hue' &&
       store.presets.A.angle === 135 &&
@@ -1831,9 +2119,8 @@ async function tier2() {
       threshold: 0.6,
       presets: { A: null, B: { threshold: 0.21 }, C: null },
       engineOpen: { audio: true },
-      keyframe: 7, // a counter left from an earlier session
     };
-    const f = await bootFrame(`./panel-frame.html?midi=1&seed=${encodeURIComponent(JSON.stringify(seed))}`);
+    const f = await bootFrame(`./panel-frame.html?seed=${encodeURIComponent(JSON.stringify(seed))}`);
     const w = f.contentWindow;
     const s2 = w.__store;
     check(
@@ -1842,19 +2129,6 @@ async function tier2() {
     );
     check('the legacy key is removed', !('userDefaults' in s2));
     check('the migration leaves other slots alone', s2.presets.B?.threshold === 0.21);
-    {
-      const wd = w.document;
-      for (let i = 0; i < 20 && !wd.body.classList.contains('midi-device'); i++) await sleep(50);
-      const vis = (el) => !!el && el.getClientRects().length > 0;
-      check(
-        'with a (stubbed) controller connected, the panel (not hosted) asks at boot, once, shows the ⊙ column and names the device',
-        w.__midiAsks === 1 && wd.getElementById('midi-connect').hidden &&
-        wd.body.classList.contains('midi-device') &&
-          vis(wd.querySelector('.row[data-key="threshold"] .learn')) &&
-          vis(wd.querySelector('.ab-row .learn')) &&
-          wd.getElementById('midi-status').textContent === 'harness controller'
-      );
-    }
     check(
       'a stored engineOpen is honoured on boot (audio open, video still folded)',
       w.document.querySelector('.group[data-section="audio"][data-group="engine"] .group-rows').hidden === false &&
@@ -1872,83 +2146,6 @@ async function tier2() {
       'after migration a double-click returns to the old saved value',
       s2.threshold === 0.33 && w.document.querySelector('.slot[data-slot="A"]').classList.contains('base')
     );
-    // MIDI sweeps the view: CC 127 is amount 1, threshold 0.
-    {
-      const wd = w.document;
-      const fake = (await w.navigator.requestMIDIAccess()).inputs.get('fake');
-      const cc = (n, v) => fake.onmidimessage({ data: [0xb0, n, v] });
-      wd.querySelector('.row[data-key="threshold"] .learn').click();
-      cc(21, 64);
-      await sleep(60);
-      const bound = s2.midiMap?.[21] === 'threshold';
-      cc(21, 127);
-      await sleep(90);
-      const top = s2.threshold === 0 && wd.querySelector('.row[data-key="threshold"] input.value.num').value === '1.00';
-      cc(21, 0);
-      await sleep(90);
-      check(
-        'a MIDI CC sweeps the amount: 127 stores threshold 0 (amount 1), 0 stores threshold 1 (amount 0)',
-        bound && top && s2.threshold === 1 && wd.querySelector('.row[data-key="threshold"] input[type=range]').value === '0'
-      );
-      // The pad's two ⊙: learning one binds that key alone.
-      const padLearns = [...wd.querySelectorAll('.row.pad-row .learn')];
-      const vis2 = (el) => !!el && el.getClientRects().length > 0;
-      const x0 = s2.driftX ?? DEFAULTS.driftX;
-      padLearns[1].click();
-      cc(22, 64);
-      await sleep(60);
-      cc(22, 127);
-      await sleep(90);
-      check(
-        'with a controller both of the pad’s ⊙ show, and learning y binds driftY alone (CC 127 → 0.01; x untouched)',
-        padLearns.length === 2 && padLearns.every(vis2) &&
-          s2.midiMap[22] === 'driftY' && !Object.values(s2.midiMap).includes('driftX') &&
-          s2.driftY === 0.01 && (s2.driftX ?? DEFAULTS.driftX) === x0 &&
-          padLearns[1].textContent === '22' && padLearns[0].textContent === '⊙'
-      );
-      // A learned trigger fires once per rise through 64: a held button, or a
-      // knob parked high, does not fire on every message.
-      const kRow = wd.querySelector('.row[data-key="keyframe"]');
-      kRow.querySelector('.learn').click();
-      cc(23, 64);
-      await sleep(60);
-      const kBound = s2.midiMap[23] === 'keyframe' && s2.keyframe === 7;
-      cc(23, 127);
-      await sleep(60);
-      const first = s2.keyframe === 8;
-      cc(23, 127);
-      await sleep(60);
-      cc(23, 100);
-      await sleep(60);
-      const held = s2.keyframe === 8;
-      cc(23, 0);
-      await sleep(60);
-      const low = s2.keyframe === 8;
-      cc(23, 127);
-      await sleep(60);
-      check(
-        'MIDI on the clear button counts from the stored counter (7): 127 fires once, 127 again and 100 do not, 0 then 127 fires again',
-        kBound && first && held && low && s2.keyframe === 9 && kRow.querySelector('.learn').textContent === '23'
-      );
-      // The direction knob: a CC sweeps 0–359 once round, 127 → 359.
-      const aRow = wd.querySelector('.row[data-key="angle"]');
-      aRow.querySelector('.learn').click();
-      cc(24, 0);
-      await sleep(60);
-      const aZero = s2.midiMap[24] === 'angle';
-      cc(24, 127);
-      await sleep(90);
-      const aTop = s2.angle === 359 && aRow.querySelector('input.value.num').value === '359';
-      cc(24, 64);
-      await sleep(90);
-      const aMid = s2.angle === 181;
-      cc(24, 0);
-      await sleep(90);
-      check(
-        `MIDI on the direction knob sweeps once round: CC 127 → 359, 64 → 181, 0 → 0 (${s2.angle})`,
-        aZero && aTop && aMid && s2.angle === 0 && aRow.querySelector('.learn').textContent === '24'
-      );
-    }
     f.remove();
   }
 
@@ -2046,7 +2243,7 @@ async function tier2() {
   // -- everything explains itself --
   const bare = [];
   for (const el of doc.querySelectorAll(
-    'h1, .lede, .keys, .ab, .chip-name, .chip-toggle, #persist-note, .section, .row, .row input.value.num, .pad, .learn, .btn, .midi h2, #midi-status, .midi .hint, .group-head, #audio-status'
+    'h1, .lede, .keys, .ab, .chip-name, .chip-toggle, #persist-note, .section, .row, .row input.value.num, .pad, .btn, .group-head, #audio-status'
   )) {
     if (el.hidden) continue;
     if (!el.dataset.tip || el.dataset.tip.length < 20) bare.push(el.className || el.tagName);
@@ -2062,20 +2259,21 @@ async function tier2() {
   const offNote = (sec) => doc.querySelector(`#section-${sec} .off-note`);
   await setChip('audioEnabled', false);
   check(
-    'audio off: the section hides every group and row, disables the fields, and says which chip brings it back',
-    !shown(row('audioSustain')) && !shown(row('audioMix')) && !shown(row('audioDirect')) && !shown(row('audioFollow')) &&
+    'audio off: the section hides its five handles and its engine, disables the fields, and says which chip brings it back',
+    LAYOUT.audio.loose.every((k) => !shown(row(k)) && row(k).hidden && row(k).dataset.gate === 'audio') &&
+      !shown(row('audioSustain')) && !shown(row('audioDrive')) &&
       slider('audioSustain').disabled && field('audioSustain').disabled &&
-      slider('audioFollow').disabled && field('audioFollow').disabled &&
-      ['body', 'smear', 'engine'].every((g) => !groupShown('audio', g)) &&
+      slider('audioMix').disabled && field('audioMix').disabled &&
+      !groupShown('audio', 'engine') &&
       shown(offNote('audio')) && text(offNote('audio')) === 'off — switch audio on above' &&
       shown($('#section-audio h2'))
   );
   await setChip('audioEnabled', true);
   check(
-    'audio on: the groups and rows return and the note goes',
-    shown(row('audioSustain')) && !field('audioSustain').disabled &&
-      shown(row('audioFollow')) && !field('audioFollow').disabled &&
-      ['body', 'smear'].every((g) => groupShown('audio', g)) && !shown(offNote('audio'))
+    'audio on: the five handles and the engine (unfolded here) return and the note goes',
+    LAYOUT.audio.loose.every((k) => shown(row(k)) && !row(k).hidden && !field(k).disabled) &&
+      shown(row('audioSustain')) && !field('audioSustain').disabled &&
+      groupShown('audio', 'engine') && !shown(offNote('audio'))
   );
 
   // -- gated rows are hidden, not greyed (2026-10-11); the gating switch stays as the header --
@@ -2087,15 +2285,9 @@ async function tier2() {
     el.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
   };
-  const setSelect = async (k, v) => {
-    const el = row(k).querySelector('select');
-    el.value = v;
-    el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    await sleep(60);
-  };
   check(
-    'at rest, comb damp (modal body) and the clear timings (clear off) are out of sight, each recording its gate',
-    gateSays('audioCombDamp', 'comb') && gateSays('audioFbClearS', 'clear') && gateSays('audioFbClearMaxS', 'clear')
+    'at rest, the clear timings (clear off) are out of sight, each recording its gate',
+    gateSays('audioFbClearS', 'clear') && gateSays('audioFbClearMinS', 'clear') && gateSays('audioFbClearMaxS', 'clear')
   );
   check('a live row is shown, enabled and carries no gate', shown(row('decay')) && !row('decay').hidden && !('gate' in row('decay').dataset) && !slider('decay').disabled);
   await setToggle('feedbackVideo', false);
@@ -2104,12 +2296,14 @@ async function tier2() {
     ['motionGate', 'decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix'].every((k) => gateSays(k, 'feedback')) &&
       shown(row('feedbackVideo')) && groupShown('video', 'feedback')
   );
-  // Round 8 part 3: follow motion sits in where but still reads the trail;
-  // the other three gates read the frame, so they stay.
+  // Round 9: the two gates sit in sort. Follow motion still reads the trail,
+  // so it hides with feedback; edges reads the frame, so it stays — and the
+  // clear-buffer button, the feedback group's last row, goes with its switch.
   check(
-    'feedback off: in where, follow motion hides (its gate is still feedback) while edges, span and soft barrier stay',
-    gateSays('motionGate', 'feedback') && ['edgeGate', 'span', 'barrierSoft'].every((k) => shown(row(k)) && !row(k).hidden) &&
-      groupShown('video', 'gate') && text(doc.querySelector('#controls .group[data-section="video"][data-group="gate"] .group-head')) === 'where'
+    'feedback off: in sort, follow motion hides (its gate is still feedback) while edges and the rest stay; the where group is gone; clear buffer hides with its group’s knobs',
+    gateSays('motionGate', 'feedback') && ['threshold', 'sortKey', 'temperature', 'edgeGate'].every((k) => shown(row(k)) && !row(k).hidden) &&
+      groupShown('video', 'sort') && !doc.querySelector('#controls .group[data-group="gate"]') &&
+      row('keyframe').hidden && row('keyframe').dataset.gate === 'feedback'
   );
   await setToggle('feedbackVideo', true);
   // The clear timings live in the engine: gated by feedback all the same,
@@ -2122,50 +2316,103 @@ async function tier2() {
   type('flowAmount', '0');
   field('flowAmount').blur();
   await sleep(60);
-  check('flow at 0: the flow shape knobs hide; flow itself stays', ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')));
+  check(
+    'flow at 0: flow scale and flow speed hide right under it, flow mode in the engine; flow and the direction stay, and the flow group with them',
+    ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')) && shown(row('angle')) && groupShown('video', 'flow')
+  );
   fire(row('flowAmount'), 'dblclick');
   await sleep(60);
   check(
-    'flow back up: the shape knobs are ungated again (in the engine, where the fold decides whether they show)',
-    ['flowMode', 'flowScale', 'flowSpeed'].every(ungated)
+    'flow back up: scale and speed are back in view beneath it, and flow mode is ungated again (in the engine, where the fold decides whether it shows)',
+    ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && ungated('flowMode') &&
+      row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed')
   );
+  // The output fold (round 10): mirror angle answers to the mirrors — with
+  // none there is nothing to turn — and neither answers to feedback. (Left
+  // at 8 mirrors through the medium checks below, then put back.)
+  check(
+    'mirrors at 0 (the rest): the mirrors row is live and mirror angle is hidden right under it, gated "mirrors"',
+    Number(slider('mirror').value) === 0 && shown(row('mirror')) && !('gate' in row('mirror').dataset) &&
+      gateSays('mirrorAngle', 'mirrors') && row('mirror').nextElementSibling === row('mirrorAngle')
+  );
+  type('mirror', '1');
+  field('mirror').blur();
+  await sleep(60);
+  check(
+    'mirrors at 1: mirror angle appears beneath it — a knob, 0–359, wrapping, like the direction',
+    store.mirror === 1 && shown(row('mirrorAngle')) && ungated('mirrorAngle') &&
+      !!row('mirrorAngle').querySelector('.dial') && byKey.mirrorAngle.type === 'knob' && byKey.mirrorAngle.wrap === true &&
+      byKey.mirrorAngle.min === 0 && byKey.mirrorAngle.max === 359 && !field('mirrorAngle').disabled
+  );
+  type('mirrorAngle', '450');
+  field('mirrorAngle').blur();
+  await sleep(60);
+  check('a typed mirror angle wraps (450 → 90) and stores as mirrorAngle', store.mirrorAngle === 90 && field('mirrorAngle').value === '90');
+  type('mirror', '99');
+  field('mirror').blur();
+  await sleep(60);
+  check(
+    'mirrors clamps at 8 and counts in whole numbers from 0',
+    store.mirror === 8 && field('mirror').value === '8' && byKey.mirror.step === 1 && byKey.mirror.max === 8 && byKey.mirror.min === 0 && DEFAULTS.mirror === 0 && DEFAULTS.mirrorAngle === 0
+  );
+  await setToggle('feedbackVideo', false);
+  check(
+    'feedback off: the mirrors and their angle stay (the fold is not a feedback effect) while the two pads above them hide, and the transform group stays with them',
+    shown(row('mirror')) && shown(row('mirrorAngle')) && gateSays('driftX', 'feedback') && gateSays('feedbackZoom', 'feedback') && groupShown('video', 'transform')
+  );
+  await setToggle('feedbackVideo', true);
   await setToggle('audioFeedback', false);
-  check('smear off: tail, return, wobble and smear clear hide; the smear switch stays', ['audioFbDecay', 'audioFbReturn', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) && shown(row('audioFeedback')));
+  check(
+    'smear off (its switch is in the engine): tail, level, wobble and smear clear hide; mix and dry stay; the smear switch stays',
+    ['audioFbDecay', 'audioFbReturn', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) &&
+      shown(row('audioMix')) && shown(row('audioDirect')) && shown(row('audioFeedback')) && row('audioFeedback').closest('.group.engine') !== null
+  );
   await setToggle('audioFeedback', true);
-  await setSelect('audioBody', 'comb');
   await setToggle('audioFbClear', true);
-  check('comb and smear clear on: those rows appear', shown(row('audioCombDamp')) && shown(row('audioFbClearS')) && shown(row('audioFbClearMaxS')));
+  check('smear clear on: the clear timings appear', shown(row('audioFbClearS')) && shown(row('audioFbClearMinS')) && shown(row('audioFbClearMaxS')));
   await setChip('audioEnabled', false);
-  check('audio off: the outermost switch is the one recorded ("audio")', gateSays('audioCombDamp', 'audio') && gateSays('audioFbClearS', 'audio') && gateSays('audioSustain', 'audio'));
+  check('audio off: the outermost switch is the one recorded ("audio")', gateSays('audioFbClearS', 'audio') && gateSays('audioFbClearMaxS', 'audio') && gateSays('audioSustain', 'audio'));
   await setChip('audioEnabled', true);
   await setToggle('audioFbClear', false);
-  await setSelect('audioBody', 'modal');
 
   // Round 3, item 7: the Video rows name the medium switch that would wake them.
   // The handles in their columns, and the keys of theirs filed in the engine.
-  const SORT = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak'];
-  const SORT_ENGINE = ['flowMode', 'flowScale', 'flowSpeed'];
+  // (Round 9: SORT is the sort and flow groups' medium-gated rows — edges
+  // among them — and ribbons joined flow mode in the engine; follow motion
+  // sits in sort but is a feedback key.)
+  const SORT = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed'];
+  const SORT_ENGINE = ['streak', 'flowMode'];
   const FEEDBACK = ['feedbackVideo', 'decay', 'driftX', 'driftY', 'motionGate', 'feedbackBlend', 'feedbackMix'];
+  // The clear-buffer button is a feedback row too, but a trigger has no
+  // input for gateSays to read, so it is asserted on its own.
+  const clearGate = (words) => row('keyframe').hidden && row('keyframe').dataset.gate === words && row('keyframe').querySelector('button').disabled;
   const FEEDBACK_ENGINE = ['resetMinS', 'resetMaxS'];
-  const WHERE = ['edgeGate', 'span', 'barrierSoft'];
   chip('video').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video off: the whole feedback group hides, its switch included, and the clear timings in the engine; sort still serves images and the Video header stays',
-    [...FEEDBACK, ...FEEDBACK_ENGINE].every((k) => gateSays(k, 'video')) && !groupShown('video', 'feedback') &&
+    [...FEEDBACK, ...FEEDBACK_ENGINE].every((k) => gateSays(k, 'video')) && clearGate('video') && !groupShown('video', 'feedback') &&
       SORT.every((k) => shown(row(k))) && SORT_ENGINE.every(ungated) &&
-      groupShown('video', 'sort') && !shown(offNote('video'))
+      groupShown('video', 'sort') && groupShown('video', 'flow') && !shown(offNote('video'))
   );
   check(
-    'video off (images on): where stays for the stills — edges, span and soft barrier shown, follow motion hidden by the video gate',
-    groupShown('video', 'gate') && WHERE.every((k) => shown(row(k))) && gateSays('motionGate', 'video')
+    'video off (images on): the sort and flow columns stay for the stills — edges shown, follow motion hidden by the video gate',
+    groupShown('video', 'sort') && shown(row('edgeGate')) && gateSays('motionGate', 'video')
+  );
+  check(
+    'video off (images on): the transform column stays for the mirrors, which fold stills too — mirrors and mirror angle shown, both pads hidden by the video gate',
+    groupShown('video', 'transform') && shown(row('mirror')) && shown(row('mirrorAngle')) && gateSays('driftX', 'video') && gateSays('feedbackTwist', 'video')
+  );
+  check(
+    'video off (images on): the colour column stays whole for the stills — the hue and the split shown, live and ungated',
+    groupShown('video', 'colour') && shown(row('hueShift')) && shown(row('splitX')) && ungated('hueShift') && ungated('splitX') && ungated('splitY')
   );
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video and images both off: every Video group hides and the section says which chips bring it back',
-    [...SORT, ...SORT_ENGINE, ...WHERE].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
-      ['sort', 'feedback', 'gate', 'engine'].every((g) => !groupShown('video', g)) &&
+    [...SORT, ...SORT_ENGINE, 'mirror', 'mirrorAngle', 'hueShift', 'splitX', 'splitY'].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
+      ['sort', 'flow', 'feedback', 'transform', 'colour', 'engine'].every((g) => !groupShown('video', g)) &&
       shown(offNote('video')) && text(offNote('video')) === 'off — switch video or images on above' &&
       shown($('#section-video h2'))
   );
@@ -2173,12 +2420,24 @@ async function tier2() {
   await sleep(60);
   check(
     'video back on (images still off): sort and feedback return, the note goes',
-    [...SORT, ...FEEDBACK, ...WHERE].every((k) => shown(row(k))) && [...SORT_ENGINE, ...FEEDBACK_ENGINE].every(ungated) &&
+    [...SORT, ...FEEDBACK, 'keyframe'].every((k) => shown(row(k))) && [...SORT_ENGINE, ...FEEDBACK_ENGINE].every(ungated) &&
       !shown(offNote('video'))
   );
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
-  check('the medium gates hand every row back', store.video === true && store.images === true && shown(row('threshold')) && !row('threshold').hidden);
+  check(
+    'the medium gates hand every row back, the colour column with them',
+    store.video === true && store.images === true && shown(row('threshold')) && !row('threshold').hidden &&
+      groupShown('video', 'colour') && ungated('hueShift') && ungated('splitX')
+  );
+  // Put the mirrors back to rest (angle first, while its row is in reach).
+  fire(row('mirrorAngle'), 'dblclick');
+  fire(row('mirror'), 'dblclick');
+  await sleep(60);
+  check(
+    'double-click puts the mirrors and their angle back to 0, and the angle folds away again',
+    store.mirror === 0 && store.mirrorAngle === 0 && gateSays('mirrorAngle', 'mirrors')
+  );
 
   // -- the panel never invents parameters --
   const strays = Object.keys(store).filter(
@@ -2242,15 +2501,21 @@ function clusterCrossing(d) {
     .map((el) => `${el.id || el.className || el.tagName} ${Math.round(el.getBoundingClientRect().right - laneLeft)}px`);
 }
 
-// Laptop to desktop: the strip is checked at each (John, 2026-10-12: 1280
-// is not a typical laptop).
+// Laptop to desktop: the strip is checked at each.
 const WIDTHS = [1280, 1440, 1512, 1728, 1920];
-// The five effect columns since round 8 part 3 (where joined between
-// feedback and the Audio section): all in view with no sideways scroll from
-// FIT_WIDTH up; below it (1280) the lane may scroll sideways, but every
-// column is still there and nothing is cut vertically.
-const EFFECT_GROUPS = [['video', 'sort'], ['video', 'feedback'], ['video', 'gate'], ['audio', 'body'], ['audio', 'smear']];
-const FIT_WIDTH = 1440;
+// The six effect columns since round 10: sort · flow · feedback ·
+// transform · colour under Video, each headed by its group caption, and
+// Audio's one column — five handles with no group (round 9), headed by the
+// section header itself. At the 204 px minimum the six need 1634 px,
+// measured (the lane wants 6 × 204 + 5 × 14 + the fold button's 40 = 1334
+// and gets the frame's width less 300), so of the
+// tested widths they are all in view with no sideways scroll at 1728 and
+// 1920, and at 1280, 1440 and 1512 the lane scrolls sideways (round 9's
+// four fitted 1280 at 220; the five of rounds 8 and 10 fitted 1440).
+const VIDEO_COLUMNS = ['sort', 'flow', 'feedback', 'transform', 'colour'];
+const FITS_FROM = 1728;
+const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio'];
+const AUDIO_HANDLES = ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'];
 
 async function tier3() {
   tier('tier 3 — the strip and side-panel layouts (M9)');
@@ -2293,28 +2558,40 @@ async function tier3() {
         ['video', 'audio'].every((sec) => vis(engineBtn(sec)) && Math.abs(rect(engineBtn(sec)).top - rect(q(`#section-${sec} h2`)).top) < 6)
       );
     }
-    if (width >= FIT_WIDTH) {
+    // What heads each effect column: the three Video captions, then the
+    // Audio header (its column has no caption of its own).
+    const colHead = (name) => (name === 'audio' ? q('#section-audio') : groupHead('video', name));
+    if (width >= FITS_FROM) {
       check(
-        `at ${width} px the five effect groups — sort · feedback · where · body · smear — are all in view with no sideways scroll`,
+        `at ${width} px the six effect columns — sort · flow · feedback · transform · colour · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
         c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
-          EFFECT_GROUPS.every(([sec, g]) => {
-            const r = rect(groupHead(sec, g));
-            return vis(groupHead(sec, g)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
-          })
+          COLUMN_NAMES.every((name) => {
+            const r = rect(colHead(name));
+            return vis(colHead(name)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
+          }) &&
+          // …and the last column's rows clear the fold button's corner.
+          AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= cr.right + 1)
       );
     } else {
-      // The trade-off of round 8 part 3: five columns do not fit a 1280
-      // lane, so here the lane scrolls sideways — but every column is laid
-      // out, and the first ones start in view.
+      // Under 1634 the six do not all fit: they are laid out at their
+      // 204 px minimum and the LANE scrolls sideways to reach the last —
+      // the page and the strip themselves never do (checked above).
+      const widths = COLUMN_NAMES.map((name) => rect(q(name === 'audio' ? `.row[data-key="${AUDIO_HANDLES[0]}"]` : `#controls .group[data-group="${name}"] .row`)).width);
+      // (instant: the lane's own scroll-behavior is smooth)
+      c.scrollTo({ left: c.scrollWidth, behavior: 'instant' });
+      const lastSeen = AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= rect(c).right + 1);
+      c.scrollTo({ left: 0, behavior: 'instant' });
       check(
-        `at ${width} px the five effect groups are all laid out; the lane may scroll sideways (${c.scrollWidth} in ${c.clientWidth} px), sort and feedback start in view`,
-        EFFECT_GROUPS.every(([sec, g]) => vis(groupHead(sec, g))) && c.scrollLeft === 0 &&
-          [['video', 'sort'], ['video', 'feedback']].every(([sec, g]) => rect(groupHead(sec, g)).right <= cr.right + 1)
+        `at ${width} px the six effect columns are all laid out, each at the 204 px minimum (${widths.map(Math.round).join(', ')}), and the lane scrolls sideways to bring the last into view (${c.scrollWidth} in ${c.clientWidth} px)`,
+        c.scrollWidth > c.clientWidth + 1 && COLUMN_NAMES.every((name) => vis(colHead(name))) &&
+          widths.every((cw) => Math.abs(cw - 204) <= 9) && lastSeen &&
+          rect(colHead('sort')).left >= cr.left - 1 && rect(colHead('feedback')).right <= cr.right + 1
       );
     }
     check(
-      `at ${width} px each effect group is its own column: feedback right of sort, where right of feedback, body right of where, smear right of body`,
-      EFFECT_GROUPS.every(([sec, g], i) => i === 0 || rect(groupHead(sec, g)).left > rect(groupHead(...EFFECT_GROUPS[i - 1])).right)
+      `at ${width} px each effect column stands alone, in order — sort · flow · feedback · transform · colour · audio — each right of the last, and no where, body or smear column`,
+      COLUMN_NAMES.every((name, i) => i === 0 || rect(colHead(name)).left > rect(colHead(COLUMN_NAMES[i - 1])).right) &&
+        !q('#controls .group[data-group="gate"]') && !q('#controls .group[data-group="body"]') && !q('#controls .group[data-group="smear"]')
     );
     check(
       `at ${width} px the lane never scrolls vertically, and every visible row fits its height (no row cut off)`,
@@ -2322,98 +2599,183 @@ async function tier3() {
         [...c.querySelectorAll('.section, .row, .group-head')].filter(vis).every((el) => rect(el).top >= cr.top - 1 && rect(el).bottom <= cr.bottom + 1)
     );
     {
-      // The drift pad takes two lane cells: trail above it, blend below,
-      // all in the feedback column; then blend amount, and nothing after it
-      // (the next thing in the lane, the where caption, starts a new
-      // column). Caption, switch, trail, pad (2), blend, blend amount: seven
-      // of the eight cells since follow motion moved to where.
-      const pr = q('.row.pad-row');
-      const p = rect(pr);
-      const above = rect(q('.row[data-key="decay"]'));
-      const below = rect(q('.row[data-key="feedbackBlend"]'));
-      const sq = rect(pr.querySelector('.pad'));
-      const fbCol = [...c.querySelectorAll('.section, .row, .group-head, .group-cap')]
-        .filter(vis)
-        .filter((el) => Math.abs(rect(el).left - p.left) < 2 || (rect(el).left < p.left + 1 && rect(el).right > p.left + 1));
-      const last = fbCol.reduce((a, el) => (rect(el).bottom > rect(a).bottom ? el : a), fbCol[0]);
+      // The feedback column since round 10: its caption, the switch, trail,
+      // blend, blend amount and the clear-buffer button — six of the eight
+      // cells, top to bottom in one column (the drift pad left for
+      // transform, so blend follows trail).
+      const keys = ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix', 'keyframe'];
+      const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
+      const cap = groupHead('video', 'feedback');
+      const tops = rows.map((el) => rect(el).top);
       check(
-        `at ${width} px the drift pad spans two lane rows (${Math.round(p.height)} px, square ${Math.round(sq.width)} px) between trail and blend, in the same column, and blend amount ends it`,
-        vis(pr) && Math.abs(p.height - 56) < 1 && Math.abs(sq.width - 50) < 1 && Math.abs(sq.height - 50) < 1 &&
-          Math.abs(p.left - above.left) < 1 && Math.abs(p.left - below.left) < 1 &&
-          p.top >= above.bottom - 1 && below.top >= p.bottom - 1 && below.bottom <= cr.bottom + 1 &&
-          sq.top >= p.top - 0.5 && sq.bottom <= p.bottom + 0.5 &&
-          last === q('.row[data-key="feedbackMix"]')
+        `at ${width} px the feedback column is its caption and five rows (feedback · trail · blend · blend amount · clear buffer), in one column inside the lane, the clear button last`,
+        cap.textContent === 'feedback' && rows.every(vis) && rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
+          tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 && vis(rows[rows.length - 1].querySelector('button.trigger'))
+      );
+      // The transform column (round 10): its caption, then two pads, drift
+      // above zoom · twist, each spanning two lane rows with a 50 px square
+      // — five of the eight cells; the mirrors take the sixth and, while
+      // there are any, their angle the seventh (checked just below).
+      const pads = [...q('#controls .group[data-section="video"][data-group="transform"]').querySelectorAll('.row.pad-row')];
+      const tcap = groupHead('video', 'transform');
+      const [pd, ps] = pads.map(rect);
+      const squares = pads.map((el) => rect(el.querySelector('.pad')));
+      const inRow = pads.every((el) => {
+        const rr = rect(el);
+        return [...el.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rr.left - 0.5 && rect(x).right <= rr.right + 0.5);
+      });
+      check(
+        `at ${width} px the transform column is its caption and two pads, drift above zoom · twist, each spanning two lane rows (${pads.map((el) => Math.round(rect(el).height)).join(', ')} px, squares ${squares.map((r) => Math.round(r.width)).join(', ')} px), every part of each inside its row, the label uncut`,
+        pads.length === 2 && tcap.textContent === 'transform' && pads.every(vis) &&
+          pads[0].dataset.key === 'driftX' && pads[1].dataset.key === 'feedbackTwist' &&
+          pads.every((el) => Math.abs(rect(el).height - 56) < 1 && Math.abs(rect(el).left + 4 - rect(tcap).left) <= 6) &&
+          squares.every((r, i) => Math.abs(r.width - 50) < 1 && Math.abs(r.height - 50) < 1 && r.top >= rect(pads[i]).top - 0.5 && r.bottom <= rect(pads[i]).bottom + 0.5) &&
+          rect(tcap).bottom <= pd.top + 1 && ps.top >= pd.bottom - 1 && ps.bottom <= cr.bottom + 1 && inRow &&
+          pads.every((el) => {
+            const l = el.querySelector('label');
+            return l.scrollWidth <= l.clientWidth + 1 && rect(l).top >= rect(el).top - 0.5 && rect(l).bottom <= rect(el).bottom + 0.5;
+          }) &&
+          rect(tcap).left > rect(groupHead('video', 'feedback')).right
       );
       // Every effect column fits its eight lane cells: had one spilled, its
       // last rows would sit in the next column. So each group's visible rows
       // share its caption's column.
-      const spilled = EFFECT_GROUPS
-        .filter(([sec, g]) => {
-          const left = rect(groupHead(sec, g)).left;
-          const rows = [...q(`#controls .group[data-section="${sec}"][data-group="${g}"]`).querySelectorAll('.row')].filter(vis);
+      const spilled = COLUMN_NAMES
+        .filter((name) => {
+          const left = rect(colHead(name)).left;
+          const rows = (name === 'audio'
+            ? AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`))
+            : [...q(`#controls .group[data-section="video"][data-group="${name}"]`).querySelectorAll('.row')]
+          ).filter(vis);
           return !rows.length || rows.some((r) => Math.abs(rect(r).left + 4 - left) > 6);
-        })
-        .map(([, g]) => g);
+        });
       check(
         `at ${width} px each effect column fits its eight lane cells: no row spills into the next column (${spilled.join(', ') || 'none spill'})`,
         spilled.length === 0
       );
+      // The mirrors under the pads (round 10): one row at rest, and with
+      // mirrors up a second — the angle knob — seven of the column's eight
+      // cells, so nothing spills and the lane grows no wider.
+      const mr = q('.row[data-key="mirror"]');
+      const ma = q('.row[data-key="mirrorAngle"]');
+      const inCol = (el) => Math.abs(rect(el).left + 4 - rect(tcap).left) <= 6;
+      const atRest = vis(mr) && !vis(ma) && inCol(mr) && rect(mr).top >= ps.bottom - 1 && rect(mr).bottom <= cr.bottom + 1;
+      const laneWas = c.scrollWidth;
+      w.chrome.storage.local.set({ mirror: 3 });
+      await sleep(80);
+      const dial = ma.querySelector('.dial');
+      check(
+        `at ${width} px the mirrors sit under the two pads in the transform column — one row at rest (mirror angle folded away), two with mirrors up (the angle a ${vis(dial) ? Math.round(rect(dial).width) : 0} px knob beneath) — the column’s seventh cell of eight, nothing spilled, the lane no wider (${c.scrollWidth} px, ${laneWas} at rest)`,
+        atRest && vis(ma) && inCol(ma) && rect(ma).top >= rect(mr).bottom - 1 && rect(ma).bottom <= cr.bottom + 1 &&
+          vis(dial) && rect(dial).top >= rect(ma).top - 0.5 && rect(dial).bottom <= rect(ma).bottom + 0.5 &&
+          c.scrollWidth === laneWas && c.scrollHeight <= c.clientHeight + 1 &&
+          [mr, ma].every((el) => {
+            const l = el.querySelector('label');
+            return l.scrollWidth <= l.clientWidth + 1;
+          })
+      );
+      w.chrome.storage.local.set({ mirror: 0 });
+      await sleep(80);
+      // The colour column (round 10): its caption, the hue — a 24 px dial in
+      // its 28 px row — and one pad, the split, two lane rows with a 50 px
+      // square: four of the eight cells, right of transform, left of Audio.
+      const ccap = groupHead('video', 'colour');
+      const hr = q('.row[data-key="hueShift"]');
+      const sr = q('.row[data-key="splitX"]');
+      const hdial = hr.querySelector('.dial');
+      const ssq = rect(sr.querySelector('.pad'));
+      const inC = (el) => Math.abs(rect(el).left + 4 - rect(ccap).left) <= 6;
+      check(
+        `at ${width} px the colour column is its caption, the hue (a ${vis(hdial) ? Math.round(rect(hdial).width) : 0} px knob) and the split pad (${Math.round(rect(sr).height)} px, square ${Math.round(ssq.width)} px), in one column between transform and Audio, every part of the pad inside its row`,
+        vis(ccap) && ccap.textContent === 'colour' && vis(hr) && vis(sr) && inC(hr) && inC(sr) &&
+          rect(ccap).bottom <= rect(hr).top + 1 && rect(sr).top >= rect(hr).bottom - 1 && rect(sr).bottom <= cr.bottom + 1 &&
+          Math.abs(rect(hdial).width - 24) < 1 && rect(hdial).top >= rect(hr).top - 0.5 && rect(hdial).bottom <= rect(hr).bottom + 0.5 &&
+          Math.abs(rect(sr).height - 56) < 1 && Math.abs(ssq.width - 50) < 1 && Math.abs(ssq.height - 50) < 1 &&
+          [...sr.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(sr).left - 0.5 && rect(x).right <= rect(sr).right + 0.5) &&
+          rect(ccap).left > rect(tcap).right && rect(q('#section-audio')).left > rect(ccap).right &&
+          sr.dataset.pad === 'split' && [...q('#controls .group[data-section="video"][data-group="colour"]').querySelectorAll('.row')].filter(vis).length === 2
+      );
     }
     {
-      // The sort column since round 8 part 2: the Video header, the sort
-      // caption and six rows — amount · sort by · direction · flow · jitter ·
-      // ribbons — exactly the eight lane cells, top to bottom in one column,
-      // with the direction's dial a 24 px circle inside its 28 px row.
-      const sortRows = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak'].map((k) => q(`.row[data-key="${k}"]`));
+      // The sort column since round 9: the Video header, the sort caption
+      // and five rows — amount · sort by · jitter · edges · follow motion —
+      // seven of the eight lane cells, top to bottom in one column.
+      const sortRows = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'motionGate'].map((k) => q(`.row[data-key="${k}"]`));
       const cap = groupHead('video', 'sort');
       const vh = rect(q('#section-video'));
       const tops = sortRows.map((el) => rect(el).top);
+      check(
+        `at ${width} px the sort column is the Video header, the caption and five rows (amount · sort by · jitter · edges · follow motion), in one column inside the lane`,
+        cap.textContent === 'sort' && sortRows.every(vis) && sortRows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
+          Math.abs(vh.left - rect(cap).left + 8) <= 10 && vh.top < rect(cap).top &&
+          tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
+          rect(sortRows[sortRows.length - 1]).bottom <= cr.bottom + 1
+      );
+    }
+    {
+      // The flow column (round 9): its caption, then direction (the dial, a
+      // 24 px circle inside its 28 px row) · flow · flow scale · flow speed,
+      // top to bottom in one column — five of the eight cells.
+      const keys = ['angle', 'flowAmount', 'flowScale', 'flowSpeed'];
+      const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
+      const cap = groupHead('video', 'flow');
+      const tops = rows.map((el) => rect(el).top);
       const dial = rect(q('.row[data-key="angle"] .dial'));
       const ar = rect(q('.row[data-key="angle"]'));
       check(
-        `at ${width} px the sort column is the Video header, the caption and six rows (amount · sort by · direction · flow · jitter · ribbons) in eight cells, the dial ${Math.round(dial.width)} px inside its ${Math.round(ar.height)} px row`,
-        sortRows.every(vis) && sortRows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
-          Math.abs(vh.left - rect(cap).left + 8) <= 10 && vh.top < rect(cap).top &&
-          tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
-          rect(sortRows[5]).bottom <= cr.bottom + 1 &&
+        `at ${width} px the flow column is its caption and four rows (direction · flow · flow scale · flow speed), in one column, the dial ${Math.round(dial.width)} px inside its ${Math.round(ar.height)} px row`,
+        vis(cap) && cap.textContent === 'flow' && rows.every(vis) &&
+          rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
+          rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t > tops[i - 1]) &&
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
           Math.abs(dial.width - 24) < 1 && Math.abs(dial.height - 24) < 1 && dial.top >= ar.top - 0.5 && dial.bottom <= ar.bottom + 0.5
       );
     }
     {
-      // The where column (round 8 part 3): its caption, then follow motion,
-      // edges, span and soft barrier, top to bottom in one column — five of
-      // the eight cells.
-      const keys = ['motionGate', 'edgeGate', 'span', 'barrierSoft'];
-      const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
-      const cap = groupHead('video', 'gate');
-      const tops = rows.map((el) => rect(el).top);
+      // A lane label is one line: the label column is sized to the widest
+      // ("follow motion"), so nothing wraps under its neighbours. A pad's
+      // label is the exception (round 10): its row is two cells tall, so
+      // "zoom · twist" takes two lines in a narrower label column, which
+      // is what fits the square and the fields into a 204 px column.
+      const labels = [...c.querySelectorAll('.row > label')].filter(vis);
+      const wrapped = labels
+        .filter((l) => !l.closest('.pad-row'))
+        .filter((l) => l.scrollWidth > l.clientWidth + 0.5 || rect(l).height > 18)
+        .map((l) => l.textContent);
+      const padLabels = labels.filter((l) => l.closest('.pad-row'));
+      const padCut = padLabels
+        .filter((l) => l.scrollWidth > l.clientWidth + 0.5 || rect(l).height > 34)
+        .map((l) => l.textContent);
       check(
-        `at ${width} px the where column is its caption and four rows (follow motion · edges · span · soft barrier), in one column`,
-        vis(cap) && cap.textContent === 'where' && rows.every(vis) &&
-          rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
-          rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t > tops[i - 1]) &&
-          rect(rows[3]).bottom <= cr.bottom + 1
+        `at ${width} px every lane label sits on one line, and a pad’s on at most two inside its two-cell row (${[...wrapped, ...padCut].join(', ') || 'all do'}; pad labels ${padLabels.map((l) => `${l.textContent} ${Math.round(rect(l).height)} px`).join(', ')})`,
+        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 3
       );
     }
     {
-      // A lane label is one line: the label column is sized to the widest
-      // ("follow motion"), so nothing wraps under its neighbours.
-      const wrapped = [...c.querySelectorAll('.row > label')]
-        .filter(vis)
-        .filter((l) => l.scrollWidth > l.clientWidth + 0.5 || rect(l).height > 18)
-        .map((l) => l.textContent);
-      check(`at ${width} px every lane label sits on one line (${wrapped.join(', ') || 'all do'})`, wrapped.length === 0);
+      // The Audio column (round 9): one effect, no caption. The header and
+      // its status line take the first two lane cells; the five handles —
+      // mix · dry · tail · level · wobble — fall straight beneath it, cells
+      // three to seven, in the header's own column.
+      const rows = AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`));
+      const ah = rect(q('#section-audio'));
+      const tops = rows.map((el) => rect(el).top);
+      check(
+        `at ${width} px the Audio column is its header (two cells, with the status line) and five rows (mix · dry · tail · level · wobble) straight beneath it, with no caption and no collision`,
+        rows.every(vis) && rows.every((el) => !el.closest('.group')) &&
+          rows.every((el) => Math.abs(rect(el).left + 4 - ah.left) <= 6) &&
+          tops[0] >= ah.bottom - 1 && Math.abs(tops[0] - cr.top - 56) <= 3 &&
+          tops.every((t, i) => i === 0 || Math.abs(t - tops[i - 1] - 28) <= 1) &&
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
+          !q('#controls .group[data-section="audio"]:not(.engine)')
+      );
     }
-    check(
-      `at ${width} px the Audio header and its status line share the column top without colliding with the body caption`,
-      rect(groupHead('audio', 'body')).top >= rect(q('#section-audio')).bottom - 1
-    );
     check(
       `at ${width} px the global block is a cluster at the left: A/B, the mediums, the presets and the prefs, all in view`,
       ['#ab', '.chips', '#presets', '#prefs'].every((s) => {
         const r = rect(q(s));
         return r.width > 0 && r.right <= cr.left && r.top >= 0 && r.bottom <= w.innerHeight;
-      }) && !!q('#panelHome') && rect(q('#panelHome')).width > 0 && q('.midi').getClientRects().length === 0
+      }) && !!q('#panelHome') && rect(q('#panelHome')).width > 0
     );
     // The guard the prefs overlap escaped (John's screenshot, 2026-10-12):
     // not only the cluster's containers but everything inside them must
@@ -2448,9 +2810,9 @@ async function tier3() {
     }
     c.dispatchEvent(new w.MouseEvent('mouseover', { bubbles: true }));
     await sleep(320);
-    // The chip captions still jump. At 1280 the lane may scroll sideways
-    // (five columns, round 8 part 3), so the jump brings Audio into view if
-    // it is not, and flashes it where it lands.
+    // The chip captions still jump. With four columns the Audio header is
+    // already in the lane's view at 1280, so the jump flashes it in place
+    // (and would scroll the lane to it, were an engine unfolded before it).
     d.querySelector('.chip[data-key="audioEnabled"] .chip-name').click();
     let flashed = false;
     for (let i = 0; i < 60 && !flashed; i++) {
@@ -2499,62 +2861,6 @@ async function tier3() {
     `the effect columns spread with the width: the sort column is wider at 1920 px than at 1280 (${WIDTHS.map((x) => Math.round(sortWidth[x])).join(' · ')} px)`,
     sortWidth[1920] > sortWidth[1280] + 40 && WIDTHS.every((x, i) => i === 0 || sortWidth[x] >= sortWidth[WIDTHS[i - 1]] - 0.5)
   );
-
-  // -- the same cluster with a MIDI controller: its line joins the cluster
-  // and must wrap inside it, like the prefs --
-  {
-    const f = await bootFrame('./panel-frame.html?layout=strip&midi=1', WIDTHS[0], STRIP_HEIGHT);
-    const w = f.contentWindow;
-    const d = w.document;
-    await sleep(120);
-    const btn = d.getElementById('midi-connect');
-    const crossingBefore = clusterCrossing(d);
-    check(
-      `in the strip nothing asks for MIDI at boot: no request, no device class, and a MIDI… button in the prefs line instead, inside the cluster (${crossingBefore.join(', ') || 'nothing crosses'})`,
-      w.__midiAsks === 0 && !d.body.classList.contains('midi-device') &&
-        !!btn && !btn.hidden && btn.getClientRects().length > 0 && btn.closest('#prefs') === d.getElementById('prefs') &&
-        btn.classList.contains('btn') && btn.classList.contains('subtle') && btn.textContent === 'MIDI…' &&
-        /only when you click/.test(btn.dataset.tip) && crossingBefore.length === 0 &&
-        btn.getBoundingClientRect().bottom <= STRIP_HEIGHT + 0.5
-    );
-    btn.click();
-    for (let i = 0; i < 20 && !d.body.classList.contains('midi-device'); i++) await sleep(50);
-    await sleep(60);
-    btn.click(); // hidden by now; a second click must not ask again
-    await sleep(60);
-    check(
-      'clicking MIDI… asks once: the device class arrives, the status names the controller, and the button steps aside',
-      w.__midiAsks === 1 && d.body.classList.contains('midi-device') && btn.hidden &&
-        d.getElementById('midi-status').textContent === 'harness controller'
-    );
-    const midi = d.querySelector('.midi');
-    const mr = midi.getBoundingClientRect();
-    const crossing = clusterCrossing(d);
-    check(
-      `with a MIDI device the cluster shows its line, inside the strip, and nothing in it crosses into the lane (${crossing.join(', ') || 'nothing'})`,
-      d.body.classList.contains('midi-device') && mr.height > 0 && mr.bottom <= STRIP_HEIGHT + 0.5 && crossing.length === 0
-    );
-    f.remove();
-  }
-  // -- a page that refuses MIDI to frames: the click says so, nothing else changes --
-  {
-    const f = await bootFrame('./panel-frame.html?layout=strip&midi=deny', WIDTHS[0], STRIP_HEIGHT);
-    const w = f.contentWindow;
-    const d = w.document;
-    await sleep(60);
-    const btn = d.getElementById('midi-connect');
-    const before = w.__midiAsks;
-    btn.click();
-    await sleep(120);
-    const said = btn.textContent === 'refused' && btn.classList.contains('done');
-    await sleep(950);
-    check(
-      'refused: MIDI… flashes "refused", stays to be tried again, and the panel stays without a device',
-      before === 0 && w.__midiAsks === 1 && said && !btn.hidden && btn.textContent === 'MIDI…' &&
-        !d.body.classList.contains('midi-device')
-    );
-    f.remove();
-  }
 
   // -- the strip at rest: the rail, RAIL_HEIGHT tall, at laptop-to-desktop widths --
   for (const width of WIDTHS) {
@@ -2606,8 +2912,8 @@ async function tier3() {
       continue;
     }
     check(
-      'the rail hides the sections, the prefs, the MIDI block and the A/B’s caption',
-      !vis(q('#controls')) && !vis(q('#prefs')) && !vis(q('.midi')) && !vis(q('.ab .ab-say'))
+      'the rail hides the sections, the prefs and the A/B’s caption',
+      !vis(q('#controls')) && !vis(q('#prefs')) && !vis(q('.ab .ab-say'))
     );
     check('the rail’s empty space says it can be pressed (pointer cursor, a title on the masthead)', w.getComputedStyle(q('#scroll')).cursor === 'pointer' && /unfold/.test(q('.masthead').title));
     // Click anywhere that is not a control: the panel asks the strip to unfold.

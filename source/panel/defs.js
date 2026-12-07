@@ -20,67 +20,76 @@ export const SECTIONS = [
   {
     id: 'video',
     title: 'Video',
-    tip: 'Videos, and the sorting they share with images. Sort is what you see, Feedback is the trail it leaves, Where is where the sort may happen, Engine is setup and fine shape, folded away. Still images take every sort knob and the flow’s shape; feedback, its clear timing and max videos are video only.',
+    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the hue and the split, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
   },
   {
     id: 'audio',
     title: 'Audio',
-    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. The line beneath says what is passing through right now.',
+    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix and dry set how much of the source comes through; tail, level and wobble shape the smear. The line beneath says what is passing through right now.',
   },
 ];
 
-// Groups inside a section (design review M4/M8, 2026-10-12): effect, effect,
-// engine. Since the handles round (John, 2026-10-12) an effect group holds
-// only its handles — three or four controls named for what they do to the
-// picture or the sound — and whatever shapes rather than steers (the flow's
-// shape, the clear rhythm, the body type) is filed in the engine. A row names its group with `group`; rows without one (the audio
-// master, the text rows) sit directly under the section header, above any
-// group. An `engine` group is folded away behind a disclosure; its open
+// Groups inside a section (design review M4/M8, 2026-10-12). Since the
+// handles round (John, 2026-10-12) an effect group holds only its handles —
+// controls named for what they do to the picture or the sound — and
+// whatever shapes rather than steers is filed in the engine. Round 9 (John's
+// field data, 2026-12-06): Video is sort · flow · feedback · engine (where
+// dissolved into sort, the flow's size and pace came up beside the
+// direction) — and since round 10 transform, between feedback and the
+// engine: the two pads that move the trail, and the mirrors; then colour,
+// the hue and the channel split — and Audio is ONE effect — its five handles carry no `group`
+// and sit directly under the section header, with only the engine as a
+// group. A row names its group with `group`; rows without one render above
+// any group. An `engine` group is folded away behind a disclosure; its open
 // state is panel furniture (storage key `engineOpen`), not a parameter.
 export const GROUPS = [
   {
     id: 'sort',
     section: 'video',
     title: 'sort',
-    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and by what, which way it climbs, how far the ribbons wander, how much they boil and how far they run — and every image takes these too.',
+    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and by what, how much it boils, and where it may happen — by the picture’s own edges, by what moves. Every image takes these too, except follow motion.',
+  },
+  {
+    id: 'flow',
+    section: 'video',
+    title: 'flow',
+    tip: 'Which way the sort runs: one direction, or a slowly changing current the ribbons curl along — then the size of its swirls and how fast they change. Every image takes these too.',
   },
   {
     id: 'feedback',
     section: 'video',
     title: 'feedback',
-    tip: 'The trail: each frame laid over the last, so damage builds, drifts and fades. Its switch, then how long it lingers, which way it slides, and how the trail meets the new frame. Video only.',
+    tip: 'The trail: each frame laid over the last, so damage builds, moves and fades. Its switch, then how long it lingers, how the trail meets the new frame, and a button that wipes it now. Where it goes is Transform, the next column. Video only.',
   },
   {
-    id: 'gate',
+    id: 'transform',
     section: 'video',
-    title: 'where',
-    tip: 'Where the sort may happen. Each gate is a condition both pixels must meet before they trade; they stack.',
+    title: 'transform',
+    tip: 'The picture’s geometry. Two pads move the trail each frame — slide it (drift), grow or shrink it about the centre (zoom), turn it (twist); push the point and the trail goes that way. They need feedback and are video only. Beneath them, the mirrors fold the finished picture, video and images alike.',
+  },
+  // colour (round 10; John: "the colour column", and no invert): what is
+  // done to the finished picture's colour on the way to the canvas — the hue
+  // turned, the channels pulled apart. Like the mirrors it is at output, so
+  // it needs no feedback and shapes stills too.
+  {
+    id: 'colour',
+    section: 'video',
+    title: 'colour',
+    tip: 'The finished picture’s colour. Hue turns every colour round the wheel; split pulls red and blue apart. Done last, on the way to the screen, so the sort and the trail are untouched underneath. Video and images alike.',
   },
   {
     id: 'engine',
     section: 'video',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup and fine shape rather than look: a button that wipes the trail now; how hard the sort works, at what detail, on how many videos; the shape of the flow (while flow is up); how often the trail wipes clean. Folded away until you open it.',
-  },
-  {
-    id: 'body',
-    section: 'audio',
-    title: 'body',
-    tip: 'The apparatus: a fixed resonant object every sound passes through and rings. Mix sets how much of the process you hear at all; body amount is the identity dial; ring time and drive set how it rings.',
-  },
-  {
-    id: 'smear',
-    section: 'audio',
-    title: 'smear',
-    tip: 'A long echo wash laid over the body. Its own switch, then how long it hangs, how loud it sits and how much it warbles.',
+    tip: 'Setup and fine shape rather than look: how far a ribbon runs; how hard the sort works, at what detail, on how many videos; the shape of the current (while flow is up); how often the trail wipes clean. Folded away until you open it.',
   },
   {
     id: 'engine',
     section: 'audio',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup rather than sound: what the body is made of, the dry source inside the process, how many sources, how the body is driven, and whether the smear ever wipes itself. Folded away until you open it.',
+    tip: 'Setup rather than sound you ride: the smear’s own switch; how loud the body rings, for how long and how hard it is struck; how many sources; and whether the smear ever wipes itself. Folded away until you open it.',
   },
 ];
 
@@ -93,7 +102,7 @@ export const TRIGGER_HINT = 'A button, not a setting: presets, default and doubl
 export const NUM_HINT = 'Type + Enter; ↑/↓ steps (shift ×10); out of range clamps.';
 
 // Labels are the player's words (synth vocabulary: wet/dry, decay, gate,
-// ring time); keys are the machine's and never change — storage, MIDI maps
+// ring time); keys are the machine's and never change — storage, presets
 // and parameters.md all speak in keys, and every tooltip ends with its key.
 // Tips lead with what you see or hear, then the author's precise sentence.
 // Order here is render order within each section and group.
@@ -117,15 +126,19 @@ export const DEFS = [
     tip: 'Images on/off. Off puts every still picture back as it arrived. Images take their look from the sort knobs in the Video section.',
   },
 
-  // --- Video · sort: the handles ---
+  // --- Video · sort: how much, by what, how restless, and where ---
+  // Round 9 (John's field data, 2026-12-06): the sort column is the sort and
+  // its two gates. The where group dissolved into it once span and the soft
+  // barrier were cut — two rows do not earn a column — and the direction and
+  // the flow left for a group of their own.
   {
     key: 'threshold',
     label: 'amount',
     min: 0,
     max: 1,
     step: 0.01,
-    // Shown and played as amount = 1 − threshold, so more is up; stored,
-    // preset and mapped as threshold.
+    // Shown and played as amount = 1 − threshold, so more is up; stored and
+    // preset as threshold.
     invert: true,
     section: 'video',
     group: 'sort',
@@ -143,34 +156,6 @@ export const DEFS = [
     group: 'sort',
     tip: 'What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands; saturation = the vivid rises over the drab; red/green/blue = one channel leads. The dark barrier still holds. Shapes images too.',
   },
-  // The direction (round 8 part 2): the panel's first KNOB — a rotary, since
-  // an angle is a direction to point, not an amount to push (John's pick;
-  // other knobs deferred). `wrap: true`: past 359 it comes round to 0, and a
-  // typed value wraps rather than clamps (450 → 90). 0–359 rather than
-  // 0–360, so every direction has exactly one value and a full MIDI sweep
-  // (CC 0 → 0, CC 127 → 359) goes once round.
-  {
-    key: 'angle',
-    label: 'direction',
-    type: 'knob',
-    wrap: true,
-    min: 0,
-    max: 359,
-    step: 1,
-    section: 'video',
-    group: 'sort',
-    tip: 'Which way the sort climbs: 0 = up, 90 = right, 180 = down, 270 = left. Turns the flow’s whole pattern too. In facets mode it moves in 45° steps, in paths it glides. Shapes images too.',
-  },
-  {
-    key: 'flowAmount',
-    label: 'flow',
-    min: 0,
-    max: 1,
-    step: 0.01,
-    section: 'video',
-    group: 'sort',
-    tip: 'How much the ribbons wander. 0 = straight vertical climbs; up = they curl along a slowly changing current. Sorting follows a morphing curl-noise field, and every video and image draws its own. Shapes images too.',
-  },
   {
     key: 'temperature',
     label: 'jitter',
@@ -181,25 +166,92 @@ export const DEFS = [
     group: 'sort',
     tip: 'Random swaps on top of the sort. 0 = clean ribbons; up = grain and shimmer. A fraction of each pass’s decisions is flipped, so ribbons boil at their edges and never settle; dark barriers still hold. Shapes images too.',
   },
+  // The gates (round 8 part 3): each is a condition both members of a pair
+  // must meet before they trade, computed identically by both, so every pass
+  // stays a permutation; they stack. Both inert at 0. Edges shapes images
+  // too; follow motion reads the feedback trail, so it hides with feedback
+  // off (its gate is the feedback switch's, whatever group it sits in).
   {
-    key: 'streak',
-    label: 'ribbons',
-    min: 1,
-    max: 256,
-    step: 1,
+    key: 'edgeGate',
+    label: 'edges',
+    min: -1,
+    max: 1,
+    step: 0.01,
     section: 'video',
     group: 'sort',
-    tip: 'How far the ribbons run: the distance a pixel can travel in one frame. Short = fine grain; long = streaks across the frame. The longest swap distance, rounded down to a power of two. Shapes images too.',
+    tip: 'Where the sort may happen, by the picture’s own edges. Left of centre = only flat regions tear and outlines hold; right = only edges shred and fills hold; centre = everywhere. Stacks with follow motion. Shapes images too.',
+  },
+  {
+    key: 'motionGate',
+    label: 'follow motion',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    section: 'video',
+    group: 'sort',
+    tip: 'How closely the sort follows motion. 0 = the whole picture sorts; 1 = only what moves. Pixels trade only where the motion trail clears this, so action smears and stillness heals. Reads the feedback trail.',
   },
 
-  // --- Video · feedback: the switch, then the handles ---
+  // --- Video · flow: which way the sort runs ---
+  // The direction (round 8 part 2): the panel's first KNOB — a rotary, since
+  // an angle is a direction to point, not an amount to push (John's pick;
+  // other knobs deferred). `wrap: true`: past 359 it comes round to 0, and a
+  // typed value wraps rather than clamps (450 → 90). 0–359 rather than
+  // 0–360, so every direction has exactly one value.
+  {
+    key: 'angle',
+    label: 'direction',
+    type: 'knob',
+    wrap: true,
+    min: 0,
+    max: 359,
+    step: 1,
+    section: 'video',
+    group: 'flow',
+    tip: 'Which way the sort climbs: 0 = up, 90 = right, 180 = down, 270 = left. Turns the flow’s whole pattern too. In facets mode it moves in 45° steps, in paths it glides. Shapes images too.',
+  },
+  {
+    key: 'flowAmount',
+    label: 'flow',
+    min: 0,
+    max: 1,
+    step: 0.01,
+    section: 'video',
+    group: 'flow',
+    tip: 'How much the ribbons wander. 0 = straight vertical climbs; up = they curl along a slowly changing current. Sorting follows a morphing curl-noise field, and every video and image draws its own. Shapes images too.',
+  },
+  // The flow's size and pace came up from the engine in round 9 (John: they
+  // are "impactful enough to be in the main controls"). Still gated on flow:
+  // at flow 0 they hide, directly under the row that brings them back.
+  {
+    key: 'flowScale',
+    label: 'flow scale',
+    min: 1,
+    max: 12,
+    step: 0.5,
+    section: 'video',
+    group: 'flow',
+    tip: 'Size of the swirls. Higher = tighter and busier; lower = broad sweeping currents. Counts noise cells across the frame. Shapes images too.',
+  },
+  {
+    key: 'flowSpeed',
+    label: 'flow speed',
+    min: 0,
+    max: 0.2,
+    step: 0.005,
+    section: 'video',
+    group: 'flow',
+    tip: 'How fast the current changes. 0 = frozen shapes. The field re-forms in place rather than marching across the frame.',
+  },
+
+  // --- Video · feedback: the switch, then the handles, then the button ---
   {
     key: 'feedbackVideo',
     label: 'feedback',
     type: 'toggle',
     section: 'video',
     group: 'feedback',
-    tip: 'A trail: each frame is laid over the last, so damage builds up, drifts and fades. Off = every frame sorted fresh. It wipes clean at slow random moments, timed under engine; clear buffer, under engine, wipes the trail now.',
+    tip: 'A trail: each frame is laid over the last, so damage builds up, moves and fades. Off = every frame fresh, and the transform pads fold away. It wipes clean at slow random moments (see engine), or at once with clear buffer, below.',
   },
   {
     key: 'decay',
@@ -210,28 +262,6 @@ export const DEFS = [
     section: 'video',
     group: 'feedback',
     tip: 'How long the trail lingers. Up = longer, so damage piles up before it fades. How much of the trail each frame keeps.',
-  },
-  {
-    key: 'driftX',
-    label: 'drift',
-    pad: 'drift', // played as one 2-D pad with driftY (PADS below); x axis
-    min: -0.01,
-    max: 0.01,
-    step: 0.0005,
-    section: 'video',
-    group: 'feedback',
-    tip: 'The trail slides sideways. Negative = left, positive = right. Measured in fractions of the frame per frame.',
-  },
-  {
-    key: 'driftY',
-    label: 'drift',
-    pad: 'drift', // y axis of the drift pad
-    min: -0.01,
-    max: 0.01,
-    step: 0.0005,
-    section: 'video',
-    group: 'feedback',
-    tip: 'The trail slides up or down. Positive = up; the resting state climbs gently. Fractions of the frame per frame, picture only — it never moves the sound.',
   },
   {
     key: 'feedbackBlend',
@@ -252,69 +282,168 @@ export const DEFS = [
     group: 'feedback',
     tip: 'How much of the trail survives against the new frame. 0 = every frame fresh; 1 = the full trail. Video only.',
   },
-
-  // --- Video · where: the gates (round 8 part 3, John 2026-10-12) ---
-  // Each is a condition both members of a pair must meet before they trade,
-  // computed identically by both, so every pass stays a permutation; they
-  // stack. follow motion moved here from feedback (it still reads the
-  // trail, so it still hides with feedback off); the other three shape
-  // images too. All inert at 0: the resting picture is bit-identical.
-  {
-    key: 'motionGate',
-    label: 'follow motion',
-    min: 0,
-    max: 1,
-    step: 0.01,
-    section: 'video',
-    group: 'gate',
-    tip: 'How closely the sort follows motion. 0 = the whole picture sorts; 1 = only what moves. Pixels trade only where the motion trail clears this, so action smears and stillness heals. Reads the feedback trail.',
-  },
-  {
-    key: 'edgeGate',
-    label: 'edges',
-    min: -1,
-    max: 1,
-    step: 0.01,
-    section: 'video',
-    group: 'gate',
-    tip: 'Where the sort may happen, by the picture’s own edges. Left of centre = only flat regions tear and outlines hold; right = only edges shred and fills hold; centre = everywhere. Stacks with follow motion. Shapes images too.',
-  },
-  {
-    key: 'span',
-    label: 'span',
-    min: 0,
-    max: 512,
-    step: 8,
-    section: 'video',
-    group: 'gate',
-    tip: 'Extra walls every so many pixels along the sort direction. 0 = none. Short = fine banding of small sorted cells; long = whole-frame tears. Ribbons is how far a pixel jumps per frame; span is how far a run may ever reach.',
-  },
-  {
-    key: 'barrierSoft',
-    label: 'soft barrier',
-    min: 0,
-    max: 0.5,
-    step: 0.01,
-    section: 'video',
-    group: 'gate',
-    tip: 'Frays the ends of ribbons: pixels just under the dark barrier trade now and then instead of never. 0 = a hard cut. Shapes images too.',
-  },
-
-  // --- Video · engine: the clear button, setup, the shape of the flow, the clear rhythm ---
   // A trigger, not a value (round 8, John: "a clear buffer button under the
-  // feedback tab" — a utility, not a headline handle). It sits first in the
-  // engine because the feedback column was full at its eight lane cells
-  // when it came (follow motion has since moved to where); the feedback
-  // switch's tip points here. Stored as a counter the panel
-  // increments (`keyframe`); gated with the feedback keys; excluded from
-  // presets (PRESET_EXCLUDED); a MIDI CC fires it once per rise through 64.
+  // feedback tab"). It went to the engine then only because the feedback
+  // column was full at its eight lane cells; follow motion has since left,
+  // and in round 9 the button came home as the column's last row. Stored as
+  // a counter the panel increments (`keyframe`); gated with the feedback
+  // keys; excluded from presets (PRESET_EXCLUDED).
   {
     key: 'keyframe',
     label: 'clear buffer',
     type: 'trigger',
     section: 'video',
+    group: 'feedback',
+    tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs.',
+  },
+
+  // --- Video · transform: the picture's geometry (round 10) ---
+  // Two pads, both feedback keys (they hide with feedback off), then the
+  // mirrors, which are neither (they stay, and shape images too — so the
+  // group no longer hides whole). drift moved here from feedback: it is the translation
+  // of the same per-frame transform that zoom and twist complete. The
+  // zoom · twist pad is John's "transform" (2026-12-06): each frame the
+  // trail grows or shrinks about the frame's centre and turns — the
+  // video-feedback tunnel and spiral. Both 0 at rest: the composite is then
+  // the one before the transform existed, bit for bit.
+  {
+    key: 'driftX',
+    label: 'drift',
+    pad: 'drift', // played as one 2-D pad with driftY (PADS below); x axis
+    min: -0.01,
+    max: 0.01,
+    step: 0.0005,
+    // Played mirrored (round 10): the composite samples history at
+    // vUV + uDrift, so a POSITIVE stored driftX carries the trail LEFT
+    // (tier 0 pins it), while the pad promises the trail follows the point.
+    // The view is −driftX, as amount is 1 − threshold: right on the pad is
+    // right on the picture, and the stored key, presets and the resting
+    // look are untouched. (y needs none: texture v grows downward, so a
+    // positive driftY already climbs.)
+    invert: true,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail slides sideways. Negative = left, positive = right. Measured in fractions of the frame per frame. Stored mirrored, as driftX (−value).',
+  },
+  {
+    key: 'driftY',
+    label: 'drift',
+    pad: 'drift', // y axis of the drift pad
+    min: -0.01,
+    max: 0.01,
+    step: 0.0005,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail slides up or down. Positive = up; the resting state climbs gently. Fractions of the frame per frame, picture only — it never moves the sound.',
+  },
+  {
+    key: 'feedbackTwist',
+    label: 'twist',
+    pad: 'spin', // played as one 2-D pad with feedbackZoom (PADS below); x axis
+    min: -5,
+    max: 5,
+    step: 0.1,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail turns about the centre, every frame. Positive = clockwise, negative = the other way; with zoom, a spiral. 0 = no turn. Degrees per frame. Video only.',
+  },
+  {
+    key: 'feedbackZoom',
+    label: 'zoom',
+    pad: 'spin', // y axis of the zoom · twist pad
+    min: -0.05,
+    max: 0.05,
+    step: 0.001,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail grows or shrinks about the centre, every frame. Positive = it comes outward and you dive into it, a tunnel; negative = it sinks toward the centre. 0 = neither. A fraction of its size per frame. Video only.',
+  },
+  // The output fold (round 10; John: "Mirror -> Kaleidoscope"). One
+  // mechanism — N mirror lines through the frame's centre — so one slider
+  // sweeps from a mirror into a kaleidoscope. Applied on the way to the
+  // canvas only (gl/shaders/output.js): the sort and the trail underneath
+  // never see it. Not feedback keys: they answer to the mediums like the
+  // sort keys, and the angle to the mirrors (GATE.mirrors: hidden at 0,
+  // right under the row that brings it back).
+  {
+    key: 'mirror',
+    label: 'mirrors',
+    min: 0,
+    max: 8,
+    step: 1,
+    section: 'video',
+    group: 'transform',
+    tip: 'Folds the finished picture across lines through its centre. 0 = off, 1 = a mirror, 2 = four-way, 3 and up = a kaleidoscope. Done last, so the sort and the trail are untouched underneath. Shapes images too.',
+  },
+  // A knob, like direction: an angle is something to point. 0–359, wrapping.
+  {
+    key: 'mirrorAngle',
+    label: 'mirror angle',
+    type: 'knob',
+    wrap: true,
+    min: 0,
+    max: 359,
+    step: 1,
+    section: 'video',
+    group: 'transform',
+    tip: 'Turns the mirrors. With one mirror, 0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top. In a kaleidoscope it turns the whole figure. Shapes images too.',
+  },
+
+  // --- Video · colour: the hue, then the split (round 10) ---
+  // Both at output, after the mirrors' fold: not feedback keys, and stills
+  // take them. The hue is a knob — an angle on the colour wheel — and
+  // stands in for a nine-knob channel mixer: 120 and 240 ARE the two channel
+  // rotations, exactly. No invert (John, 2026-12-06: "forget the invert").
+  {
+    key: 'hueShift',
+    label: 'hue',
+    type: 'knob',
+    wrap: true,
+    min: 0,
+    max: 359,
+    step: 1,
+    section: 'video',
+    group: 'colour',
+    tip: 'Turns every colour round the wheel. 120 = red becomes green, green blue, blue red, exactly; 240 = the other way round. Grey, black and white never move. Shapes images too.',
+  },
+  // The split is a pad (PADS.split): the stored sense is the seen sense —
+  // +x carries the red image right, +y carries it up — so neither axis is
+  // played mirrored (the drift's x had to be; tier 0 pins this one too).
+  {
+    key: 'splitX',
+    label: 'split',
+    pad: 'split', // x axis
+    min: -0.05,
+    max: 0.05,
+    step: 0.001,
+    section: 'video',
+    group: 'colour',
+    tip: 'Red slides sideways and blue the other way. Positive = red to the right. A fraction of the frame’s width.',
+  },
+  {
+    key: 'splitY',
+    label: 'split',
+    pad: 'split', // y axis
+    min: -0.05,
+    max: 0.05,
+    step: 0.001,
+    section: 'video',
+    group: 'colour',
+    tip: 'Red slides up or down and blue the other way. Positive = red upward. A fraction of the frame’s height.',
+  },
+
+  // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---
+  // Ribbons was a sort handle from the handles round until round 9: John
+  // never plays it, so it is fine shape again.
+  {
+    key: 'streak',
+    label: 'ribbons',
+    min: 1,
+    max: 256,
+    step: 1,
+    section: 'video',
     group: 'engine',
-    tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs. Bind a MIDI button to it for a rhythm.',
+    tip: 'How far the ribbons run: the distance a pixel can travel in one frame. Short = fine grain; long = streaks across the frame. The longest swap distance, rounded down to a power of two. Shapes images too.',
   },
   {
     key: 'passes',
@@ -356,26 +485,6 @@ export const DEFS = [
     tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. facets uses 8 fixed directions; paths uses 16 with a boundary that dithers every pass.',
   },
   {
-    key: 'flowScale',
-    label: 'flow scale',
-    min: 1,
-    max: 12,
-    step: 0.5,
-    section: 'video',
-    group: 'engine',
-    tip: 'Size of the swirls. Higher = tighter and busier; lower = broad sweeping currents. Counts noise cells across the frame.',
-  },
-  {
-    key: 'flowSpeed',
-    label: 'flow speed',
-    min: 0,
-    max: 0.2,
-    step: 0.005,
-    section: 'video',
-    group: 'engine',
-    tip: 'How fast the current changes. 0 = frozen shapes. The field re-forms in place rather than marching across the frame.',
-  },
-  {
     key: 'resetMinS',
     label: 'clear min s',
     min: 1,
@@ -409,7 +518,13 @@ export const DEFS = [
     tip: 'Sound on/off. Off = every source plays exactly as it arrived. The Audio section below shapes it. The tap on each source stays in place by design; off routes it around the process.',
   },
 
-  // --- Audio · body (the level first: mix, then the apparatus) ---
+  // --- Audio: one effect, five handles, no group (round 9) ---
+  // John's field data, 2026-12-06: with the body always at full and the smear
+  // always on, "it basically feels like there's only one audio effect", and
+  // what he rides is mix, dry and wobble. So the handles sit straight under
+  // the section header — how much of the source survives (mix, dry), then
+  // the wash (tail, level, wobble) — and the body's own knobs, which he
+  // leaves at the top, are filed in the engine with the smear's switch.
   {
     key: 'audioMix',
     label: 'mix',
@@ -417,58 +532,18 @@ export const DEFS = [
     max: 1,
     step: 0.01,
     section: 'audio',
-    group: 'body',
-    tip: 'Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus. Applied after everything else, on 30 ms ramps — unlike dry (under engine), which lives inside the process.',
+    tip: 'Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus. Applied after everything else, on 30 ms ramps — unlike dry, the next knob down, which lives inside the process.',
   },
+  // Promoted from the engine in round 9: John plays it in performance so
+  // some of the source stays intelligible, and rests it at 0 in the gallery.
   {
-    key: 'audioBodyMix',
-    label: 'body amount',
-    min: 0,
-    max: 2,
-    step: 0.01,
-    section: 'audio',
-    group: 'body',
-    tip: 'How much of the resonant body you hear against the source. 0 = source only, 2 = all body. The identity dial: up for more of the fixed voice, down for more of the video.',
-  },
-  {
-    key: 'audioFollow',
-    label: 'follow',
+    key: 'audioDirect',
+    label: 'dry',
     min: 0,
     max: 1,
     step: 0.01,
     section: 'audio',
-    group: 'body',
-    tip: 'How much the body retunes toward the source’s own pitch. 0 = the fixed chord, every source rings the same metal; 1 = the chord follows what plays, so each video rings its own. Only the pitch moves, within an octave.',
-  },
-  {
-    key: 'audioSustain',
-    label: 'ring time',
-    min: 2,
-    max: 12,
-    step: 0.5,
-    section: 'audio',
-    group: 'body',
-    tip: 'How long the body rings after a sound strikes it. Up = longer. Seconds for the lowest note (55 Hz) to fall away by 60 dB; higher notes always die faster.',
-  },
-  {
-    key: 'audioDrive',
-    label: 'drive',
-    min: 0,
-    max: 1,
-    step: 0.01,
-    section: 'audio',
-    group: 'body',
-    tip: 'How hard the sound strikes the body. Shapes the attack more than the loudness, because every partial is capped.',
-  },
-
-  // --- Audio · smear ---
-  {
-    key: 'audioFeedback',
-    label: 'smear',
-    type: 'toggle',
-    section: 'audio',
-    group: 'smear',
-    tip: 'A long echo wash over the body. Off = the body alone. The output recirculates through a 0.35 s delay line, continuously.',
+    tip: 'The source itself, let through the process. 0 = only the body is heard, rung by the source; up = the words and the tune come through. Its level where it joins the body, ahead of the smear, so the wash carries it too.',
   },
   {
     key: 'audioFbDecay',
@@ -477,7 +552,6 @@ export const DEFS = [
     max: 0.999,
     step: 0.001,
     section: 'audio',
-    group: 'smear',
     tip: 'How long the wash hangs on. Up = longer — tens of seconds at the top. Tail length only, over the same range as the picture’s trail, so the two feel alike.',
   },
   {
@@ -487,7 +561,6 @@ export const DEFS = [
     max: 1,
     step: 0.01,
     section: 'audio',
-    group: 'smear',
     tip: 'How loud the wash sits under the sound. Up = the wash takes over. A fraction of the loop gain, kept apart from tail on purpose: at 1 the wash settles about twenty times over the sound and buries it.',
   },
   {
@@ -497,29 +570,47 @@ export const DEFS = [
     max: 0.4,
     step: 0.005,
     section: 'audio',
-    group: 'smear',
-    tip: 'Tape warble on the echoes. 0 = a steady wash, the resting state. Depth of the delay-time wobble; no picture knob ever moves it.',
+    tip: 'Tape warble on the echoes. 0 = a steady wash; the resting state carries a trace; up = seasick, a knob to ride rather than leave. Depth of the delay-time wobble; no picture knob ever moves it.',
   },
 
-  // --- Audio · engine: what the body is, and setup ---
+  // --- Audio · engine: the smear's switch, the body, setup ---
   {
-    key: 'audioBody',
-    label: 'body type',
-    type: 'select',
-    options: ['modal', 'comb'],
+    key: 'audioFeedback',
+    label: 'smear',
+    type: 'toggle',
     section: 'audio',
     group: 'engine',
-    tip: 'What the sound rings through. modal = struck metal; comb = tube, pipe or spring. modal is 48 slightly stretched partials; comb is three exactly harmonic delay loops at about a tenth of the cost.',
+    tip: 'A long echo wash over the body. Off = the body alone, and tail, level and wobble fold away. The output recirculates through a 0.35 s delay line, continuously.',
   },
   {
-    key: 'audioDirect',
-    label: 'dry',
+    key: 'audioBodyMix',
+    label: 'body amount',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    section: 'audio',
+    group: 'engine',
+    tip: 'How loud the resonant body rings. 0 = none of it, only what dry lets through; 2 = the body at full, where the piece rests. The fixed voice every source sounds through.',
+  },
+  {
+    key: 'audioSustain',
+    label: 'ring time',
+    min: 2,
+    max: 12,
+    step: 0.5,
+    section: 'audio',
+    group: 'engine',
+    tip: 'How long the body rings after a sound strikes it. Up = longer. Seconds for the lowest note (55 Hz) to fall away by 60 dB; higher notes always die faster.',
+  },
+  {
+    key: 'audioDrive',
+    label: 'drive',
     min: 0,
     max: 1,
     step: 0.01,
     section: 'audio',
     group: 'engine',
-    tip: 'The untouched source mixed back in. Up = intelligible again, which defeats the piece; kept for comparison. The source’s level inside the process, summed with the body; 0 = only the body is heard, struck by the source.',
+    tip: 'How hard the sound strikes the body. Shapes the attack more than the loudness, because every partial is capped.',
   },
   {
     key: 'audioMaxTaps',
@@ -530,25 +621,6 @@ export const DEFS = [
     section: 'audio',
     group: 'engine',
     tip: 'How many sources sound through the body at once, most recently started first; beyond that they play untouched. Each one is its own processor.',
-  },
-  {
-    key: 'audioExciter',
-    label: 'exciter',
-    type: 'select',
-    options: ['gated', 'continuous'],
-    section: 'audio',
-    group: 'engine',
-    tip: 'How the sound reaches the body. continuous = it drives the body all the time — the piece. gated = only onsets strike it, through a 60 ms window.',
-  },
-  {
-    key: 'audioCombDamp',
-    label: 'comb damp',
-    min: 0,
-    max: 0.9,
-    step: 0.01,
-    section: 'audio',
-    group: 'engine',
-    tip: 'Brightness of the comb body. Low = metallic and bright; high = woody and dark. A lowpass inside each loop, so higher partials die faster. Comb only.',
   },
   {
     key: 'audioFbClear',
@@ -591,17 +663,38 @@ export const DEFS = [
 ];
 
 // Pads: two numeric keys played as one 2-D surface (handles round,
-// 2026-10-12). Each key keeps its own def, storage, preset slot, MIDI
-// binding and tip (the tips feed the pad's two small fields); a def names
-// its pad with `pad`, and the pad renders where the first of its keys sits
-// in DEFS. x runs left → right from min to max, y bottom → top, so up on the
-// pad is up on the picture.
+// 2026-10-12). Each key keeps its own def, storage, preset slot and tip
+// (the tips feed the pad's two small fields); a def names its pad with
+// `pad`, and the pad renders where the first of its keys sits in DEFS. x runs left → right from min to max, y bottom → top, so up on the
+// pad is up on the picture. Two optional keys (round 10): `caps` names the
+// two typed fields when "x" and "y" would not say which is which, and
+// `fields` orders them (default x above y).
 export const PADS = {
   drift: {
     x: 'driftX',
     y: 'driftY',
     label: 'drift',
     tip: 'Which way the trail slides: push the point and the trail moves that way, faster the further out; at the cross it holds still. Up on the pad is up on the picture.',
+  },
+  // zoom · twist (round 10): up = the trail grows outward (you dive in),
+  // down = it sinks to the centre; right = it turns clockwise, left = the
+  // other way. Fields: zoom above twist, to read in the label's order.
+  spin: {
+    x: 'feedbackTwist',
+    y: 'feedbackZoom',
+    label: 'zoom · twist',
+    caps: { x: 't', y: 'z' },
+    fields: ['y', 'x'],
+    tip: 'The trail grows and turns about the centre. Up = it comes outward, a tunnel you dive into; down = it sinks inward. Right = clockwise, left = the other way. At the cross, neither.',
+  },
+  // split (round 10): the channels pulled apart. Push the point and the red
+  // image goes that way, the blue the opposite way, green stays where it is;
+  // at the cross the three sit together. Up on the pad is up on the picture.
+  split: {
+    x: 'splitX',
+    y: 'splitY',
+    label: 'split',
+    tip: 'Pulls the colours apart: red goes the way you push, blue the other way, green stays. At the cross they sit together. Inside a kaleidoscope the figure stays symmetric. Shapes images too.',
   },
 };
 
@@ -647,7 +740,7 @@ export function settle(def, n) {
 // The view a row shows and edits. A def with `invert: true` is played
 // upside down — the panel shows and takes `max − (v − min)` (for 0–1 that is
 // 1 − v) — so a knob whose stored sense runs against "more" still reads more
-// = up. Everything stored (the key, presets, MIDI maps, DEFAULTS) stays in
+// = up. Everything stored (the key, presets, DEFAULTS) stays in
 // the stored sense; only what the player sees and types is the view. The
 // mapping is its own inverse. Results are rounded at the step's precision so
 // no float noise reaches a field; quantize and fmtNumber act on the stored
@@ -698,19 +791,22 @@ export const PRESET_EXCLUDED = ['enabled', 'keyframe'];
 // to decide what the toolbar icon and Ctrl+Shift+P open; the content script
 // reads it to decide whether to put the strip on the page. A change applies
 // on the next open: a live panel is never moved out from under the player.
-// The window is the default (John, 2026-10-12, after both homes were built:
-// detached, it lays itself out to its own shape); the strip stays one
-// choice away, and the side panel remains for anyone who wants it.
+// The strip is the default (John, 2026-12-06, from performing and from the
+// gallery: "overall best placement"). It was the default first (2026-10-11),
+// then lost it to the window (2026-10-12) over a per-site MIDI prompt and a
+// frame error; MIDI is gone (round 9) and the frame error was the boot
+// guard's (round 8). The window stays one choice away — detached, it lays
+// itself out to its own shape — and the side panel remains.
 export const PANEL_HOME = {
   key: 'panelHome',
   label: 'panel lives in',
-  default: 'window',
+  default: 'strip',
   options: [
-    ['window', 'window'],
     ['strip', 'bottom strip'],
+    ['window', 'window'],
     ['side', 'side panel'],
   ],
-  tip: 'Where this panel opens: its own window, laid out to the window’s shape (the default), a strip along the bottom of every page that rests as one line and unfolds to a mixer, or docked in Chrome’s side panel. Takes effect the next time the panel opens.',
+  tip: 'Where this panel opens: a strip along the bottom of every page that rests as one line and unfolds to a mixer (the default), its own window, laid out to the window’s shape, or docked in Chrome’s side panel. Takes effect the next time the panel opens.',
   hint: 'A panel preference, not a parameter of the piece — the panel you are using stays where it is.',
 };
 export const PANEL_HOMES = PANEL_HOME.options.map(([value]) => value);

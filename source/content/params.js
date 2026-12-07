@@ -35,13 +35,6 @@ export const DEFAULTS = {
                      // (outlines shred, fills hold); < 0 = only where both
                      // sit at or under 1 + it (fills tear, outlines hold);
                      // 0 = everywhere, and no edge pass runs
-  span: 0,           // walls every `span` pixels along the sort direction
-                     // (round 8 part 3): no pair trades across one, so no
-                     // run ever reaches past its cell. 0 = no walls
-  barrierSoft: 0,    // the luma barrier as a band (round 8 part 3): a pixel
-                     // up to this far under threshold passes with odds
-                     // rising toward it, one draw per pair per pass, so
-                     // ribbon ends fray. 0 = the hard cut, bit for bit
   flowAmount: 0.5,   // the resting state flows: half-blend toward the field
                      // (0 = classic vertical columns, 1 = full field)
   flowMode: 'facets', // John's resting pick: 8 fixed sectors, straight runs
@@ -50,7 +43,7 @@ export const DEFAULTS = {
   flowScale: 2.5,    // flow only: noise cells across the frame — bigger = tighter swirls
   flowSpeed: 0.045,  // flow only: how fast the field morphs; 0 = frozen streamlines
   decay: 0.81,       // feedback modes: accumulator retention per frame
-  driftX: -0.0025,   // feedback modes: smear direction, UV units per frame
+  driftX: -0.0025,   // feedback modes: smear direction, UV units per frame; positive = the trail moves left (the panel shows it mirrored)
   driftY: 0.0020,    // feedback modes: positive = upward smear
   feedbackBlend: 'brighter', // feedback modes: how the trail meets the new
                      // frame (design review M5) · 'brighter' = max, the
@@ -58,6 +51,15 @@ export const DEFAULTS = {
                      // crossfade · 'screen' · 'add'. See FEEDBACK_BLENDS.
   feedbackMix: 1,    // feedback modes: how much of the trail survives against
                      // the new frame; 0 = every frame fresh, 1 = the full rule
+  feedbackZoom: 0,   // feedback modes: the loop transform (round 10, John's
+                     // "transform"). Each frame the trail grows by 1 + this
+                     // about the frame's centre: > 0 = it comes outward, you
+                     // dive into it (the video-feedback tunnel); < 0 = it
+                     // shrinks toward the centre. ±0.05. 0 with twist 0 = the
+                     // composite before the transform existed, bit for bit
+  feedbackTwist: 0,  // feedback modes: degrees per frame the trail turns
+                     // about the centre, clockwise positive, ±5. With zoom,
+                     // the spiral. Drift composes with both
   resetMinS: 30,     // feedback modes: accumulator "keyframe" reset window
   resetMaxS: 60,
   keyframe: 0,       // the clear-buffer trigger: a COUNTER, not a value. Each
@@ -66,6 +68,31 @@ export const DEFAULTS = {
                      // clock above takes). Jobs remember the value they were
                      // built with, so a counter stored last session never
                      // fires on load. Presets never capture or load it.
+  mirror: 0,         // the output fold (round 10; John: "Mirror ->
+                     // Kaleidoscope"): how many mirror lines cross the
+                     // frame's centre. 0 = off (the present pass as it always
+                     // was, bit for bit) · 1 = a mirror · 2 = four-way · 3–8
+                     // = a kaleidoscope of 2N wedges. Applied on the way to
+                     // the canvas only — the sort and the trail never see it.
+                     // Videos and images alike
+  mirrorAngle: 0,    // mirrors only: the mirror lines' angle, degrees
+                     // clockwise from up, 0–359 wrapping (a knob, like
+                     // `angle`). The source is the wedge clockwise from it:
+                     // with one mirror, 0 keeps the right half, 90 the
+                     // bottom, 180 the left, 270 the top
+  hueShift: 0,       // the colour column (round 10; it stands in for a
+                     // nine-knob channel mixer): every colour turned about
+                     // the grey axis, degrees, 0–359 wrapping (a knob).
+                     // 120 and 240 are exact channel swaps (120: red →
+                     // green → blue → red); grey, black and white never
+                     // move. Applied last, on the way to the canvas; 0 =
+                     // off, bit for bit. Videos and images alike
+  splitX: 0,         // the channel split (round 10): the red image slides
+  splitY: 0,         // by (splitX, splitY) — fractions of the frame, +x
+                     // right, +y up, as seen — the blue image the opposite
+                     // way, green stays. ±0.05. Applied to the picture
+                     // before the mirrors fold it, so a kaleidoscope stays
+                     // symmetric. 0, 0 = off. Videos and images alike
   maxRes: 1920,      // processing resolution cap, long axis
   maxVideos: 12,     // concurrent video jobs, biggest visible first
   textScramble: true, // letters rearranged inside each word, page-wide —
@@ -73,31 +100,32 @@ export const DEFAULTS = {
                       // An on/off effect: the former textMin slider is gone
                       // (2026-10-11) and the reach is TEXT_MIN in the module.
 
-  // --- audio (a process done to the audio, since 2026-08-13: both engines
-  // sum their resonant part with the DIRECT signal, so the source passes
-  // through the apparatus instead of merely driving it. Before that the
-  // output never contained the input and every video sounded alike.) ---
+  // --- audio (a process done to the audio, since 2026-08-13: the body
+  // sums its resonant part with the DIRECT signal, so the source can pass
+  // through the apparatus instead of merely driving it, and the smear's
+  // tail and level are separate knobs. That rework made the knobs; where
+  // they REST is John's gallery setting (2026-12-06, after performing and
+  // installing the piece): the body at full, no dry, the wash loud and a
+  // trace of wobble. He plays dry up in performance when the words should
+  // come through; dry 1 / body amount 1 / level 0.25 are the measured
+  // settings of the rework, which the audio harness still pins.) ---
   audioEnabled: true,
   audioMix: 1,       // wet/dry in the tap graph, not DSP
-  audioBody: 'modal', // which apparatus: 'modal' = 48 stretched partials,
-                      // struck metal · 'comb' = three recirculating lines,
-                      // tube/pipe/spring. The A/B John called for.
-  audioDirect: 1,    // direct signal level inside the DSP; 0 = the old
-                     // synth-like behaviour, kept reachable for comparison
-  audioBodyMix: 1,   // resonant part against the direct path — the identity
-                     // dial: up for more fixed voice, down for more video
-  audioFollow: 0,    // the source-following body (design review M8): how far
-                     // the chord retunes toward the source's own pitch, 0–1.
-                     // 0 = the fixed chord, bit-identical; the follower idles
-  audioCombDamp: 0.45, // comb only: loop lowpass, metallic ↔ woody
-  audioFeedback: true,  // echo/smear layer on the engine output (either mode)
+  audioDirect: 0,    // direct signal level inside the DSP. 0 = only the body
+                     // is heard, rung by the source — John's resting state;
+                     // up = the source itself comes through (a played knob)
+  audioBodyMix: 2,   // how loud the resonant part sits; 2 = the top, where
+                     // John always leaves it
+  audioFeedback: true,  // echo/smear layer on the engine output
   audioFbDecay: 0.999,  // smear TAIL only; maps to loop gain 0.5–0.95
-  audioFbReturn: 0.25,  // how loud the wash sits, as a fraction of the loop
-                        // gain. 1 = pre-2026-08-13, where the wash settled
-                        // ~20× over the direct sound and buried the source.
-  audioFbWobble: 0,     // delay wobble depth 0–0.4 (tape warble); 0 = static echo stack.
-                        // Was coupled to driftY; detangled 2026-08-12 — audio knobs
-                        // only, so performing the video never bends the sound.
+  audioFbReturn: 0.75,  // how loud the wash sits, as a fraction of the loop
+                        // gain (John rides 0.5–0.99; 0.75 is the middle).
+                        // 1 = the wash settling ~20× over what feeds it.
+  audioFbWobble: 0.01,  // delay wobble depth 0–0.4 (tape warble); 0 = a static
+                        // echo stack. 0.01 is John's gallery trace: any more is
+                        // hard to live with for hours. Was coupled to driftY;
+                        // detangled 2026-08-12 — audio knobs only, so performing
+                        // the video never bends the sound.
   audioFbClear: false,  // the smear never clears by default: gain < 1 IS its decay
   audioFbClearS: 1,     // when clearing is on: fade the wash over ~this long; 0 = hard cut
   audioFbClearMinS: 1,  // when clearing is on: the smear's own keyframe window,
@@ -105,7 +133,6 @@ export const DEFAULTS = {
   audioMaxTaps: 8,   // concurrent taps, most recently playing first
   audioSustain: 12,  // T60 at the lowest fundamental, seconds
   audioDrive: 1.0,   // drive into the resonators
-  audioExciter: 'continuous', // 'continuous' drives always · 'gated' strikes on onsets
 };
 
 // The feedback blends, in the order of the composite shader's uBlend int.

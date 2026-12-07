@@ -148,15 +148,15 @@ export class ImageJob {
       temperature: params.temperature ?? 0,
       motionGate: params.motionGate ?? 0,
       edgeGate: params.edgeGate ?? 0,
-      span: params.span ?? 0,
-      soft: params.barrierSoft ?? 0,
       flow: flowAmount > 0,
       facets: params.flowMode === 'facets',
       key: sortKeyIndex(params.sortKey),
       angle: angleRadians(params.angle),
     });
     glc.ensureSize(w, h);
-    p.present(b);
+    // On the way to the canvas (round 10): stills take the mirrors, the
+    // hue and the channel split too.
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0);
 
     const { x, y, w: dw, h: dh } = this.fitRect;
     this.ctx.drawImage(glc.canvas, 0, glc.canvas.height - h, w, h, x, y, dw, dh);

@@ -1,18 +1,17 @@
 // Module service worker. Opens the control panel (toolbar icon or
-// Ctrl+Shift+P) and toggles the effect (Ctrl+Shift+D). The panel is an
-// extension page — Web MIDI permission is per-origin, so granting it once
-// there persists in the kiosk profile.
+// Ctrl+Shift+P) and toggles the effect (Ctrl+Shift+D).
 //
 // Where the panel opens is the stored preference `panelHome` (design review
 // M9; John chose the strip 2026-10-11, then the window 2026-10-12 once the
-// window answered to its own shape):
-//   'window' — its own popup window (every fallback), reopened at the size
-//              and place it was last left (panelBounds, below). The default.
+// window answered to its own shape, then the strip again 2026-12-06 after
+// performing with both):
 //   'strip'  — a horizontal strip the content script puts along the bottom
 //              of the page (source/content/strip.js): a one-line rail at
-//              rest, the mixer when unfolded;
+//              rest, the mixer when unfolded. The default;
+//   'window' — its own popup window (every fallback), reopened at the size
+//              and place it was last left (panelBounds, below);
 //   'side'   — Chrome's side panel, docked in the browser window (Chrome
-//              114+; same extension origin, so the MIDI grant should carry).
+//              114+).
 // A change applies on the next open. Every side-panel and strip call is
 // guarded: a Chrome without the API, a page with no content script
 // (chrome://, the Web Store), or a strip that failed to mount all fall
@@ -23,7 +22,7 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 });
 
 const HOMES = ['window', 'side', 'strip'];
-const DEFAULT_HOME = 'window';
+const DEFAULT_HOME = 'strip';
 let panelHome = DEFAULT_HOME;
 let homeKnown = false;
 

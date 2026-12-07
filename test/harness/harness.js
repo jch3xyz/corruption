@@ -9,7 +9,7 @@
 import { Registry } from '../../source/content/registry.js';
 import { DEFAULTS } from '../../source/content/params.js';
 import { acquireGL } from '../../source/gl/context.js';
-import { createBundle, destroyBundle } from '../../source/gl/pipeline.js';
+import { createBundle, destroyBundle, hueMatrix } from '../../source/gl/pipeline.js';
 
 const status = document.getElementById('status');
 let passCount = 0;
@@ -178,6 +178,15 @@ function tier0() {
   check(
     `pipeline: temperature keeps the sort from settling (${inversions(hot)} inversions persist)`,
     inversions(hot) > 200
+  );
+  // runSortPasses opts.seed: a seeded call draws from a sequence starting at
+  // the seed instead of the shared counter, so the jitter replays exactly.
+  const seededHot = (seed) => run(sortSteps({ temperature: 0.3, seed }));
+  const hot7 = seededHot(7);
+  const hot7b = seededHot(7);
+  check(
+    'pipeline: temperature is deterministic for a seed sequence (runSortPasses opts.seed) — the same seed replays it',
+    hot7.length > 0 && hot7.length === hot7b.length && hot7.every((v, i) => v === hot7b[i])
   );
 
   // Motion gate. f2 = f1 except rows 24–35, which hold displaced noise.
@@ -431,6 +440,782 @@ function tier0() {
       bitEqual(trailRun(o), trailRun(o))
     )
   );
+
+  // --- The loop transform: zoom and twist (round 10) -----------------------
+  // Drift slides the trail; the transform grows it about the frame's centre
+  // (zoom) and turns it (twist). Read from the accumulator itself (float
+  // RGBA). Senses are pinned against where a mark was PAINTED: a mark drawn
+  // right of centre reads back at +x, one drawn above centre at −y, so
+  // readback x and y are the canvas's (y down) — measured, not assumed.
+  {
+  const accumAt = (w, h, steps) => {
+    const b = createBundle(gl, w, h, w, h);
+    try {
+      steps(glc.pipeline, b);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const px = new Float32Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return px;
+    } finally {
+      destroyBundle(gl, b);
+    }
+  };
+  const srcAt = (w, h, paint) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    paint(c.getContext('2d'));
+    return c;
+  };
+  const fillAt = (w, h, v) => srcAt(w, h, (x) => {
+    x.fillStyle = `rgb(${v},${v},${v})`;
+    x.fillRect(0, 0, w, h);
+  });
+  // A 4×4 white mark centred on (cx, cy), on black.
+  const markAt = (w, h, cx, cy) => srcAt(w, h, (x) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, w, h);
+    x.fillStyle = '#fff';
+    x.fillRect(cx - 2, cy - 2, 4, 4);
+  });
+  // The mark's trail after `frames` black frames through the loop: with
+  // black coming in and nothing decaying, what is left IS the moved history.
+  const HOLD = { driftX: 0, driftY: 0, decay: 1, threshold: 0 };
+  const carried = (w, h, cx, cy, frames, opts) => {
+    const mark = markAt(w, h, cx, cy);
+    const black = fillAt(w, h, 0);
+    return accumAt(w, h, (p, b) => {
+      p.uploadFrame(b, mark);
+      p.runReset(b);
+      p.uploadFrame(b, black);
+      for (let i = 0; i < frames; i++) p.runComposite(b, { ...HOLD, ...opts });
+    });
+  };
+  const centroid = (px, w, h) => {
+    let sx = 0;
+    let sy = 0;
+    let m = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const l = px[(y * w + x) * 4];
+        sx += (x + 0.5) * l;
+        sy += (y + 0.5) * l;
+        m += l;
+      }
+    }
+    return { x: sx / m, y: sy / m, m };
+  };
+  const C = W / 2; // the frame's centre, in pixels
+  const radiusOf = (c, cx = C, cy = C) => Math.hypot(c.x - cx, c.y - cy);
+  const f1 = (n) => n.toFixed(1);
+
+  // (1) Bit-identity: zoom 0 and twist 0, said out loud, are the composite
+  // without the options — in every blend rule, drifting, and for −0 too.
+  // (That the flagged-off path is also the shader BEFORE the transform was
+  // checked once by hash when it was written; here the brighter-at-rest
+  // check above keeps pinning that path to max(history·decay, incoming).)
+  const DRIFTING = { driftX: 0.01, driftY: -0.005 };
+  check(
+    'pipeline: loop transform — zoom 0 / twist 0 is bit-identical to the composite without the options, in every blend rule (drifting; −0 too)',
+    [0, 1, 2, 3].every((blend) => {
+      const ref = blendOnce(noisy, noisy2, { ...DRIFTING, blend, mix: 0.6 });
+      return (
+        bitEqual(blendOnce(noisy, noisy2, { ...DRIFTING, blend, mix: 0.6, zoom: 0, twist: 0 }), ref) &&
+        bitEqual(blendOnce(noisy, noisy2, { ...DRIFTING, blend, mix: 0.6, zoom: -0, twist: -0 }), ref)
+      );
+    }) && bitEqual(trailRun({ zoom: 0, twist: 0 }), trailRun({}))
+  );
+
+  // (2) The senses. A mark 16 px right of centre.
+  const right16 = [C + 16, C];
+  const still0 = centroid(carried(W, H, ...right16, 5, {}), W, H);
+  const above16 = [C, C - 16];
+  const stillUp = centroid(carried(W, H, ...above16, 5, {}), W, H);
+  // Readback is the canvas, y down: painted right reads +x, painted above −y.
+  const asPainted = Math.abs(still0.x - (C + 16)) < 0.01 && Math.abs(still0.y - C) < 0.01 &&
+    Math.abs(stillUp.x - C) < 0.01 && Math.abs(stillUp.y - (C - 16)) < 0.01;
+  const drifted = centroid(carried(W, H, ...right16, 5, { driftX: 0.01 }), W, H);
+  const zIn = centroid(carried(W, H, ...right16, 5, { zoom: 0.05 }), W, H);
+  const zOut = centroid(carried(W, H, ...right16, 5, { zoom: -0.05 }), W, H);
+  const rIn = radiusOf(zIn);
+  const rOut = radiusOf(zOut);
+  check(
+    `pipeline: loop transform — zoom > 0 grows the trail outward, zoom < 0 shrinks it toward the centre (a mark at radius ${f1(radiusOf(still0))} px: ${f1(rIn)} px after 5 frames at +0.05, want 16·1.05⁵ = 20.4; ${f1(rOut)} px at −0.05, want 16·0.95⁵ = 12.4)`,
+    Math.abs(radiusOf(still0) - 16) < 0.01 && Math.abs(rIn - 16 * 1.05 ** 5) < 0.75 && Math.abs(rOut - 16 * 0.95 ** 5) < 0.75 &&
+      Math.abs(zIn.y - C) < 0.5 && Math.abs(zOut.y - C) < 0.5
+  );
+  // The drift's own sense (round 10). The composite samples history at
+  // vUV + uDrift, so a POSITIVE stored driftX carries the trail LEFT, and a
+  // positive driftY carries it UP (smaller canvas y). The panel's drift pad
+  // plays driftX mirrored (defs.js invert) and driftY as stored, on this.
+  // Each axis moves 0.01 × 64 px × 5 frames = 3.2 px and the other stays,
+  // on the rest path and with the transform on (zoom 1e-4: ~0.006 px).
+  const DRIFT_PX = 0.01 * W * 5;
+  const dyUp = centroid(carried(W, H, ...right16, 5, { driftY: 0.01 }), W, H);
+  const dxOn = centroid(carried(W, H, ...right16, 5, { driftX: 0.01, zoom: 1e-4 }), W, H);
+  const dyOn = centroid(carried(W, H, ...right16, 5, { driftY: 0.01, zoom: 1e-4 }), W, H);
+  const driftSense = (c, wantX, wantY) => Math.abs(c.x - wantX) < 1 && Math.abs(c.y - wantY) < 1;
+  check(
+    `pipeline: drift's own sense — positive stored driftX carries a mark LEFT, positive driftY carries it UP (readback is the canvas, y down: a mark painted at (${f1(still0.x)}, ${f1(still0.y)}); after 5 frames at driftX +0.01 it is at (${f1(drifted.x)}, ${f1(drifted.y)}), want (${f1(C + 16 - DRIFT_PX)}, ${f1(C)}); at driftY +0.01 at (${f1(dyUp.x)}, ${f1(dyUp.y)}), want (${f1(C + 16)}, ${f1(C - DRIFT_PX)}); with the transform on, (${f1(dxOn.x)}, ${f1(dxOn.y)}) and (${f1(dyOn.x)}, ${f1(dyOn.y)}))`,
+    asPainted &&
+      driftSense(drifted, C + 16 - DRIFT_PX, C) && driftSense(dyUp, C + 16, C - DRIFT_PX) &&
+      driftSense(dxOn, C + 16 - DRIFT_PX, C) && driftSense(dyOn, C + 16, C - DRIFT_PX)
+  );
+  // Clockwise on screen: a mark to the RIGHT of centre goes DOWN, a mark
+  // ABOVE centre goes RIGHT.
+  const tw = centroid(carried(W, H, ...right16, 6, { twist: 5 }), W, H); // 30°
+  const twAbove = centroid(carried(W, H, ...above16, 6, { twist: 5 }), W, H);
+  const twBack = centroid(carried(W, H, ...right16, 6, { twist: -5 }), W, H);
+  const cos30 = 16 * Math.cos(Math.PI / 6);
+  check(
+    `pipeline: loop transform — twist > 0 turns the trail clockwise on screen (readback is the canvas, y down: marks painted right of and above centre read back at (${f1(still0.x)}, ${f1(still0.y)}) and (${f1(stillUp.x)}, ${f1(stillUp.y)}); after 6 frames at 5° = 30° the right one has gone DOWN to (${f1(tw.x)}, ${f1(tw.y)}), want (${f1(C + cos30)}, ${f1(C + 8)}); the one above has gone RIGHT to (${f1(twAbove.x)}, ${f1(twAbove.y)}), want (${f1(C + 8)}, ${f1(C - cos30)}); twist < 0 goes the other way, up to (${f1(twBack.x)}, ${f1(twBack.y)}))`,
+    asPainted &&
+      Math.abs(tw.x - (C + cos30)) < 0.75 && Math.abs(tw.y - (C + 8)) < 0.75 &&
+      Math.abs(twAbove.x - (C + 8)) < 0.75 && Math.abs(twAbove.y - (C - cos30)) < 0.75 &&
+      Math.abs(twBack.x - (C + cos30)) < 0.75 && Math.abs(twBack.y - (C - 8)) < 0.75 &&
+      Math.abs(radiusOf(tw) - 16) < 0.5
+  );
+  // Rigid on a frame that is not square: a quarter turn on 96 × 48 takes a
+  // mark 16 px above centre to 16 px right of it. Turned in UV space instead
+  // it would land 32 px out.
+  const WW = 96;
+  const HH = 48;
+  const wide = centroid(carried(WW, HH, WW / 2, HH / 2 - 16, 18, { twist: 5 }), WW, HH);
+  const wideR = radiusOf(wide, WW / 2, HH / 2);
+  check(
+    `pipeline: loop transform — the turn is rigid on a 96 × 48 frame (a mark 16 px above centre, 18 frames at 5° = a quarter turn: at (${f1(wide.x)}, ${f1(wide.y)}), radius ${f1(wideR)} px; want (${f1(WW / 2 + 16)}, ${f1(HH / 2)}), radius 16 — a turn in UV space would put it 32 px out)`,
+    Math.abs(wideR - 16) < 1 && Math.abs(wide.x - (WW / 2 + 16)) < 1 && Math.abs(wide.y - HH / 2) < 1
+  );
+
+  // (3) Outside the frame there is no history. A white frame, then grey
+  // through a shrinking loop: the border's samples land outside, so the
+  // border shows the incoming grey; the centre still holds the trail. The
+  // clamped rest path would have filled the border with the edge's white.
+  const white = fillAt(W, H, 255);
+  const grey64 = fillAt(W, H, 64);
+  const gv64 = asFrame(grey64)[0];
+  const shrink = (opts) => accumAt(W, H, (p, b) => {
+    p.uploadFrame(b, white);
+    p.runReset(b);
+    p.uploadFrame(b, grey64);
+    p.runComposite(b, { driftX: 0, driftY: 0, decay: 0.95, threshold: 0, ...opts });
+  });
+  const pxAt = (px, x, y, c = 0) => px[(y * W + x) * 4 + c];
+  const corners = (px, c = 0) => [pxAt(px, 0, 0, c), pxAt(px, W - 1, 0, c), pxAt(px, 0, H - 1, c), pxAt(px, W - 1, H - 1, c)];
+  const shrunk = shrink({ zoom: -0.05 });
+  const shrunkMix = shrink({ zoom: -0.05, blend: 1, mix: 1 });
+  const turned = shrink({ twist: 5 });
+  const driftedOut = shrink({ zoom: 0.0001, driftX: 0.1 }); // the transform on, drifting off the edge
+  const clamped = shrink({ driftX: 0.1 }); // the rest path: clamps, as it always did
+  const isGrey = (v) => Math.abs(v - gv64) <= TOL;
+  const isTrail = (v) => Math.abs(v - 0.95) <= TOL;
+  check(
+    `pipeline: loop transform — a sample outside the frame has no history: shrinking, the corners read the incoming grey (${corners(shrunk).map((v) => (v * 255).toFixed(0)).join(', ')}; want ${(gv64 * 255).toFixed(0)}) and the centre the trail (${(pxAt(shrunk, C, C) * 255).toFixed(0)}; want 242); in mix at amount 1 too, where zeroed history would have read 0 (${corners(shrunkMix).map((v) => (v * 255).toFixed(0)).join(', ')}); twisting, the corners; drifting, the leading edge (${(pxAt(driftedOut, W - 1, C) * 255).toFixed(0)}) — while the rest path still clamps there (${(pxAt(clamped, W - 1, C) * 255).toFixed(0)})`,
+    corners(shrunk).every(isGrey) && isTrail(pxAt(shrunk, C, C)) &&
+      corners(shrunkMix).every(isGrey) && isTrail(pxAt(shrunkMix, C, C)) &&
+      corners(turned).every(isGrey) && isTrail(pxAt(turned, C, C)) &&
+      isGrey(pxAt(driftedOut, W - 1, C)) && isTrail(pxAt(driftedOut, 0, C)) && isTrail(pxAt(clamped, W - 1, C))
+  );
+
+  // (4) The motion trail (alpha) at that boundary: no trail is invented
+  // outside — the border's alpha is the incoming motion alone (0 on a
+  // repeated frame) while inside it is the carried trail, decaying; and it
+  // still never reads the blend.
+  const alphaRun = (opts) => accumAt(W, H, (p, b) => {
+    p.uploadFrame(b, white);
+    p.runReset(b); // alpha floods to 1
+    p.uploadFrame(b, grey64);
+    p.runComposite(b, { driftX: 0, driftY: 0, decay: 0.95, threshold: 0 }); // motion: alpha stays 1
+    p.runComposite(b, { driftX: 0, driftY: 0, decay: 0.95, threshold: 0, ...opts }); // the same frame again: motion 0
+  });
+  const al = alphaRun({ zoom: -0.05 });
+  const alAll = alphaOf(al);
+  check(
+    `pipeline: loop transform — the motion trail at the boundary: no trail invented outside (corner alpha ${corners(al, 3).map((v) => v.toFixed(2)).join(', ')}; want 0, the incoming motion alone), the carried trail inside (centre ${pxAt(al, C, C, 3).toFixed(2)}; want 0.90), finite everywhere, and the same in every blend rule`,
+    corners(al, 3).every((v) => v === 0) && Math.abs(pxAt(al, C, C, 3) - 0.9) < 0.005 &&
+      alAll.every((v) => Number.isFinite(v) && v >= 0 && v <= 1) && al.every(Number.isFinite) &&
+      [1, 2, 3].every((blend) => bitEqual(alphaOf(alphaRun({ zoom: -0.05, blend, mix: 0.4 })), alAll))
+  );
+
+  // (5) Determinism, and (6) drift composes: drift + zoom is neither alone,
+  // and drift alone on the flagged-off path is what it always was.
+  const D = { driftX: 0.004, driftY: 0.002 };
+  const both = trailRun({ ...D, zoom: 0.02, twist: 2 });
+  check(
+    'pipeline: loop transform — deterministic (zoom, twist and drift together; shrinking in screen at 0.6)',
+    bitEqual(both, trailRun({ ...D, zoom: 0.02, twist: 2 })) &&
+      bitEqual(trailRun({ zoom: -0.03, blend: 2, mix: 0.6 }), trailRun({ zoom: -0.03, blend: 2, mix: 0.6 }))
+  );
+  const driftOnly = trailRun(D);
+  const zoomOnly = trailRun({ zoom: 0.02 });
+  const driftZoom = trailRun({ ...D, zoom: 0.02 });
+  const dz = centroid(carried(W, H, ...right16, 5, { zoom: 0.05, driftX: 0.01 }), W, H);
+  check(
+    `pipeline: loop transform — drift composes: drift + zoom is neither alone, drift alone is unchanged with the options at 0, and a mark carried by both lands where neither alone puts it, pushed the drift's own way from the zoom's (x ${f1(dz.x)}; zoom alone ${f1(zIn.x)}, drift alone ${f1(drifted.x)}, neither ${f1(still0.x)})`,
+    !bitEqual(driftZoom, driftOnly) && !bitEqual(driftZoom, zoomOnly) && !bitEqual(zoomOnly, trailRun({})) &&
+      bitEqual(trailRun({ ...D, zoom: 0, twist: 0 }), driftOnly) &&
+      Math.abs(dz.x - zIn.x) > 1 && Math.abs(dz.x - drifted.x) > 1 &&
+      Math.sign(dz.x - zIn.x) === Math.sign(drifted.x - still0.x)
+  );
+  }
+
+  // --- The output fold: mirrors (round 10) ---------------------------------
+  // N mirror lines through the frame's centre, applied in present() on the
+  // way to the canvas and nowhere else. Read from the presented pixels,
+  // turned upright (the GL readback runs bottom-up), so (x, y) below is the
+  // canvas's own: x right, y down. That is pinned first, against where a
+  // mark was painted, and every sense after it is measured, not assumed.
+  {
+  const srcOf = (w, h, rgb) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d');
+    const img = x.createImageData(w, h);
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const [r, g, b2] = rgb(i, j);
+        const k = (j * w + i) * 4;
+        img.data[k] = r;
+        img.data[k + 1] = g;
+        img.data[k + 2] = b2;
+        img.data[k + 3] = 255;
+      }
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  };
+  // What present() puts on the canvas for a clean copy of `source`, upright.
+  // `n` undefined = present(b) with no options at all. hue, sx, sy: the
+  // colour column's hue (degrees) and split (fractions of the frame).
+  const shown = (w, h, source, n, deg, withAccum = false, hue = 0, sx = 0, sy = 0) => {
+    const b = createBundle(gl, w, h, w, h);
+    try {
+      glc.pipeline.uploadFrame(b, source);
+      glc.pipeline.runReset(b);
+      glc.ensureSize(w, h);
+      if (n === undefined) glc.pipeline.present(b);
+      else glc.pipeline.present(b, n, deg, hue, sx, sy);
+      const raw = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+      const px = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) px.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      if (!withAccum) return px;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const acc = new Float32Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, acc);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { px, acc };
+    } finally {
+      destroyBundle(gl, b);
+    }
+  };
+  const bytesEqual = (a, b2) => a.length === b2.length && a.every((v, i) => v === b2[i]);
+  const at = (px, w, x, y) => [px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]];
+  const gap = (a, b2) => Math.max(Math.abs(a[0] - b2[0]), Math.abs(a[1] - b2[1]), Math.abs(a[2] - b2[2]));
+  // Bilinear sample of an upright readback at a point in pixels (texel
+  // centres at +0.5), clamped at the edges as the accumulator's sampler is.
+  const sample = (px, w, h, fx, fy) => {
+    const gx = Math.min(w - 1, Math.max(0, fx - 0.5));
+    const gy = Math.min(h - 1, Math.max(0, fy - 0.5));
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const x1 = Math.min(w - 1, x0 + 1);
+    const y1 = Math.min(h - 1, y0 + 1);
+    const tx = gx - x0;
+    const ty = gy - y0;
+    const a = at(px, w, x0, y0);
+    const b2 = at(px, w, x1, y0);
+    const c = at(px, w, x0, y1);
+    const d = at(px, w, x1, y1);
+    return [0, 1, 2].map((k) => (a[k] * (1 - tx) + b2[k] * tx) * (1 - ty) + (c[k] * (1 - tx) + d[k] * tx) * ty);
+  };
+  // The fold as the documentation states it, on the CPU, in PIXELS: where
+  // the canvas pixel centred on (fx, fy) takes its colour from. `aspect`
+  // null = the frame's own (true angles); 1 = a fold in UV space, the
+  // mistake the non-square checks exist to catch.
+  const TAU = Math.PI * 2;
+  const foldPoint = (w, h, n, deg, fx, fy, aspect = null) => {
+    const asp = aspect ?? w / h;
+    const px0 = (fx / w - 0.5) * asp;
+    const py0 = fy / h - 0.5;
+    const r = Math.hypot(px0, py0);
+    const th = (deg * Math.PI) / 180;
+    const wedge = Math.PI / n;
+    const d = ((Math.atan2(px0, -py0) - th) % TAU + TAU) % TAU;
+    if (r < 1e-9 || d <= wedge) return { x: fx, y: fy, kept: true };
+    let a = d % (2 * wedge);
+    if (a > wedge) a = 2 * wedge - a;
+    const psi = th + a;
+    const bounce = (u) => 1 - Math.abs(((u % 2) + 2) % 2 - 1);
+    const u = (r * Math.sin(psi)) / asp + 0.5;
+    const v = -r * Math.cos(psi) + 0.5;
+    return { x: bounce(u) * w, y: bounce(v) * h, kept: false, outside: u < 0 || u > 1 || v < 0 || v > 1 };
+  };
+  // The worst difference, over the whole frame, between what was presented
+  // and the fold of the plain picture as the CPU works it out.
+  const worstAgainstFold = (out, plain, w, h, n, deg, aspect = null) => {
+    let worst = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const f = foldPoint(w, h, n, deg, x + 0.5, y + 0.5, aspect);
+        worst = Math.max(worst, gap(at(out, w, x, y), sample(plain, w, h, f.x, f.y)));
+      }
+    }
+    return worst;
+  };
+  // A smooth picture with no symmetry of its own and nothing near black.
+  const smooth = (w, h) => srcOf(w, h, (i, j) => {
+    const u = i / w;
+    const v = j / h;
+    return [
+      Math.round(140 + 90 * Math.sin(u * 7.1 + 0.7) * Math.cos(v * 4.3 + 0.2)),
+      Math.round(130 + 80 * Math.sin(u * 3.3 - v * 5.9 + 1.1)),
+      Math.round(60 + 150 * u * (1 - 0.6 * v)),
+    ];
+  });
+  const S = 64;
+  const C2 = S / 2;
+  const pic = smooth(S, S);
+  const plain = shown(S, S, pic);
+
+  // (0) The readback is the canvas: marks painted right of and above centre.
+  const markPx = (cx, cy) => srcOf(S, S, (i, j) => (Math.abs(i + 0.5 - cx) < 2 && Math.abs(j + 0.5 - cy) < 2 ? [255, 255, 255] : [0, 0, 0]));
+  const brightAt = (px, x, y) => at(px, S, x, y)[0] > 200;
+  const markR = shown(S, S, markPx(C2 + 16, C2));
+  const markU = shown(S, S, markPx(C2, C2 - 16));
+  const upright = brightAt(markR, C2 + 16, C2) && !brightAt(markR, C2 - 16, C2) && brightAt(markU, C2, C2 - 16) && !brightAt(markU, C2, C2 + 16);
+  check(
+    'pipeline: mirrors — the presented readback, turned upright, is the canvas (a mark painted right of centre reads at +x, one painted above centre at −y)',
+    upright
+  );
+
+  // (1) Rest: no mirrors is the present pass as it always was, and the fold
+  // never writes the accumulator.
+  const rest = shown(S, S, noisy, 0, 0, true);
+  const folded = shown(S, S, noisy, 3, 20, true);
+  const noisyPlain = shown(S, S, noisy);
+  check(
+    'pipeline: mirrors — 0 is bit-identical to present() without the options (whatever the angle; NaN, a negative and nonsense are off too), and with mirrors on the accumulator is untouched, alpha included',
+    bytesEqual(rest.px, noisyPlain) &&
+      [[0, 123], [NaN, 0], [-2, 45], ['x', 0], [0.4, 90]].every(([n, d]) => bytesEqual(shown(S, S, noisy, n, d), noisyPlain)) &&
+      !bytesEqual(folded.px, noisyPlain) &&
+      folded.acc.length === rest.acc.length && folded.acc.every((v, i) => Object.is(v, rest.acc[i]))
+  );
+
+  // (2) One mirror, the four axis angles: which half is kept, and that the
+  // other is its mirror image. `keep(x, y)` says whether a canvas pixel is
+  // in the kept half; `twin` is its reflection. On the per-pixel noise
+  // picture, so a one-texel slip would show.
+  const halves = [
+    [0, 'right', (x) => x >= C2, (x, y) => [S - 1 - x, y]],
+    [90, 'bottom', (x, y) => y >= C2, (x, y) => [x, S - 1 - y]],
+    [180, 'left', (x) => x < C2, (x, y) => [S - 1 - x, y]],
+    [270, 'top', (x, y) => y < C2, (x, y) => [x, S - 1 - y]],
+  ];
+  const halfReport = halves.map(([deg, name, keep, twin]) => {
+    const out = shown(S, S, noisy, 1, deg);
+    let keptExact = true;
+    let worst = 0;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        if (keep(x, y)) {
+          if (gap(at(out, S, x, y), at(noisyPlain, S, x, y)) !== 0) keptExact = false;
+        } else {
+          const [tx, ty] = twin(x, y);
+          worst = Math.max(worst, gap(at(out, S, x, y), at(noisyPlain, S, tx, ty)));
+        }
+      }
+    }
+    return { deg, name, keptExact, worst };
+  });
+  check(
+    `pipeline: mirrors — one mirror keeps the half clockwise from its angle and shows it on both sides: ${halfReport.map((r) => `${r.deg}° keeps the ${r.name} half (kept bit for bit: ${r.keptExact}; its mirror image off by at most ${r.worst}/255)`).join('; ')}`,
+    upright && halfReport.every((r) => r.keptExact && r.worst <= 1)
+  );
+
+  // (3) Two mirrors at 0: the top-right quarter, four ways.
+  const four = shown(S, S, noisy, 2, 0);
+  let fourWorst = 0;
+  let fourKept = true;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const sx = Math.max(x, S - 1 - x);
+      const sy = Math.min(y, S - 1 - y);
+      const g = gap(at(four, S, x, y), at(noisyPlain, S, sx, sy));
+      fourWorst = Math.max(fourWorst, g);
+      if (x >= C2 && y < C2 && g !== 0) fourKept = false;
+    }
+  }
+  check(
+    `pipeline: mirrors — two mirrors are a four-way: every quarter is the top-right one, reflected (kept quarter bit for bit: ${fourKept}; the three reflections off by at most ${fourWorst}/255)`,
+    fourKept && fourWorst <= 1
+  );
+
+  // (4) The kaleidoscope: against the pixel-space fold over the whole frame,
+  // square and not; then its symmetries read off the picture itself.
+  const WW = 96;
+  const HH = 48;
+  const wide = smooth(WW, HH);
+  const widePlain = shown(WW, HH, wide);
+  const foldCases = [3, 8].map((n) => {
+    const sq = worstAgainstFold(shown(S, S, pic, n, 0), plain, S, S, n, 0);
+    const wd = shown(WW, HH, wide, n, 0);
+    return { n, sq, wd: worstAgainstFold(wd, widePlain, WW, HH, n, 0), uv: worstAgainstFold(wd, widePlain, WW, HH, n, 0, 1) };
+  });
+  check(
+    `pipeline: mirrors — the kaleidoscope is the fold in pixels, over the whole frame: ${foldCases.map((c) => `${c.n} mirrors within ${c.sq.toFixed(1)}/255 on 64 × 64 and ${c.wd.toFixed(1)}/255 on 96 × 48 (a fold in UV space would be ${c.uv.toFixed(0)}/255 out there)`).join('; ')}`,
+    foldCases.every((c) => c.sq <= 2 && c.wd <= 2 && c.uv > 30)
+  );
+  // Symmetry, measured on the output: probe points on rings inside the
+  // inscribed circle, each compared with itself turned by 2π/N about the
+  // centre and with itself reflected across the mirror line at `lineDeg`
+  // (clockwise from up). Angles are angles in PIXELS.
+  const symmetry = (px, w, h, n, lineDeg) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    const rMax = Math.min(w, h) / 2 - 2;
+    const lt = (lineDeg * Math.PI) / 180;
+    const dx = Math.sin(lt);
+    const dy = -Math.cos(lt);
+    const step = TAU / n;
+    let turn = 0;
+    let flip = 0;
+    for (let ri = 1; ri <= 5; ri++) {
+      const r = (rMax * ri) / 5;
+      for (let k = 0; k < 40; k++) {
+        const ang = (k / 40) * TAU + 0.013;
+        const x = r * Math.sin(ang);
+        const y = -r * Math.cos(ang);
+        const here = sample(px, w, h, cx + x, cy + y);
+        const tx = r * Math.sin(ang + step);
+        const ty = -r * Math.cos(ang + step);
+        turn = Math.max(turn, gap(here, sample(px, w, h, cx + tx, cy + ty)));
+        const dot = x * dx + y * dy;
+        flip = Math.max(flip, gap(here, sample(px, w, h, cx + 2 * dot * dx - x, cy + 2 * dot * dy - y)));
+      }
+    }
+    return { turn, flip };
+  };
+  const symCases = [3, 8].flatMap((n) => [
+    { n, shape: '64 × 64', got: symmetry(shown(S, S, pic, n, 0), S, S, n, 0), bare: symmetry(plain, S, S, n, 0) },
+    { n, shape: '96 × 48', got: symmetry(shown(WW, HH, wide, n, 0), WW, HH, n, 0), bare: symmetry(widePlain, WW, HH, n, 0) },
+  ]);
+  check(
+    `pipeline: mirrors — ${symCases.map((c) => `${c.n} mirrors on ${c.shape}: unchanged by a turn of 360°/${c.n} (worst ${c.got.turn.toFixed(0)}/255; the bare picture ${c.bare.turn.toFixed(0)}) and by a flip across the line at 0° (${c.got.flip.toFixed(0)}; bare ${c.bare.flip.toFixed(0)})`).join('; ')} — true angles, on a frame that is not square too`,
+    symCases.every((c) => c.got.turn <= 16 && c.got.flip <= 16 && c.bare.turn > 50 && c.bare.flip > 50)
+  );
+
+  // (5) The angle turns the figure clockwise on screen. With 3 mirrors at
+  // 20° the mirror lines stand at 20°, 80°, 140°…; had the turn gone the
+  // other way they would stand at 340°, 40°, 100°… — so the picture must be
+  // unchanged by a flip across 20° and changed by one across 340°. (30°
+  // could not tell: with 3 mirrors +30° and −30° are the same lines.)
+  const turned = shown(S, S, pic, 3, 20);
+  const on20 = symmetry(turned, S, S, 3, 20);
+  const on340 = symmetry(turned, S, S, 3, 340);
+  const unturned = symmetry(shown(S, S, pic, 3, 0), S, S, 3, 20);
+  check(
+    `pipeline: mirrors — the angle turns the figure clockwise on screen: 3 mirrors at 20° are unchanged by a flip across the line 20° clockwise of up (worst ${on20.flip.toFixed(0)}/255) and not by one across 340° (${on340.flip.toFixed(0)}); at 0° the 20° line is no mirror line (${unturned.flip.toFixed(0)}); the whole frame is the pixel-space fold at 20° within ${worstAgainstFold(turned, plain, S, S, 3, 20).toFixed(1)}/255`,
+    on20.flip <= 16 && on340.flip > 50 && unturned.flip > 50 && worstAgainstFold(turned, plain, S, S, 3, 20) <= 2
+  );
+
+  // (6) Past the edge the fold bounces back in: a diagonal mirror on the
+  // wide frame reaches further across than the frame is tall.
+  const diag = shown(WW, HH, wide, 1, 45);
+  let darkest = 255;
+  let outsideN = 0;
+  let outsideWorst = 0;
+  for (let y = 0; y < HH; y++) {
+    for (let x = 0; x < WW; x++) {
+      const c = at(diag, WW, x, y);
+      darkest = Math.min(darkest, Math.max(c[0], c[1], c[2]));
+      const f = foldPoint(WW, HH, 1, 45, x + 0.5, y + 0.5);
+      if (f.outside) {
+        outsideN++;
+        outsideWorst = Math.max(outsideWorst, gap(c, sample(widePlain, WW, HH, f.x, f.y)));
+      }
+    }
+  }
+  let plainDarkest = 255;
+  for (let i = 0; i < widePlain.length; i += 4) plainDarkest = Math.min(plainDarkest, Math.max(widePlain[i], widePlain[i + 1], widePlain[i + 2]));
+  // What a clamped sampler would have shown at one such pixel, for contrast.
+  const clampGap = (() => {
+    let worst = 0;
+    for (let y = 0; y < HH; y++) {
+      for (let x = 0; x < WW; x++) {
+        const f = foldPoint(WW, HH, 1, 45, x + 0.5, y + 0.5);
+        if (!f.outside) continue;
+        const asp = WW / HH;
+        const px0 = ((x + 0.5) / WW - 0.5) * asp;
+        const py0 = (y + 0.5) / HH - 0.5;
+        const dx = Math.SQRT1_2;
+        const dy = -Math.SQRT1_2;
+        const dot = px0 * dx + py0 * dy;
+        const u = Math.min(1, Math.max(0, (2 * dot * dx - px0) / asp + 0.5));
+        const v = Math.min(1, Math.max(0, 2 * dot * dy - py0 + 0.5));
+        worst = Math.max(worst, gap(at(diag, WW, x, y), sample(widePlain, WW, HH, u * WW, v * HH)));
+      }
+    }
+    return worst;
+  })();
+  check(
+    `pipeline: mirrors — a fold that lands outside the frame bounces back in: one mirror at 45° on 96 × 48 sends ${outsideN} pixels past an edge; each shows the mirrored-repeat point (worst ${outsideWorst.toFixed(1)}/255; the clamped edge would be up to ${clampGap.toFixed(0)} off), nothing is black (darkest pixel ${darkest}; the picture's own darkest ${plainDarkest}), and the whole frame is the fold within ${worstAgainstFold(diag, widePlain, WW, HH, 1, 45).toFixed(1)}/255`,
+    outsideN > 100 && outsideWorst <= 2 && clampGap > 20 && darkest >= plainDarkest - 2 && worstAgainstFold(diag, widePlain, WW, HH, 1, 45) <= 2
+  );
+
+  // (7) Determinism.
+  check(
+    'pipeline: mirrors — deterministic (5 mirrors at 17°, twice; 1 at 45° on the wide frame, twice)',
+    bytesEqual(shown(S, S, noisy, 5, 17), shown(S, S, noisy, 5, 17)) && bytesEqual(diag, shown(WW, HH, wide, 1, 45))
+  );
+
+  // (8) Nothing invented: on a picture of flat blocks, every output pixel
+  // whose source point sits clear of a block border is exactly one of the
+  // picture's own colours — the one the fold says.
+  const PAL = [[230, 60, 60], [60, 200, 90], [70, 110, 240], [240, 210, 70], [200, 80, 220], [70, 220, 220], [250, 140, 50], [150, 150, 150]];
+  const BLOCK = 8;
+  const blockOf = (fx, fy) => PAL[(Math.floor(fx / BLOCK) * 3 + Math.floor(fy / BLOCK) * 5) % PAL.length];
+  const blocks = srcOf(S, S, (i, j) => blockOf(i, j));
+  const clear = (f) => {
+    const mx = ((f.x % BLOCK) + BLOCK) % BLOCK;
+    const my = ((f.y % BLOCK) + BLOCK) % BLOCK;
+    return mx > 1.25 && mx < BLOCK - 1.25 && my > 1.25 && my < BLOCK - 1.25;
+  };
+  const inventReport = [[5, 17], [8, 0], [1, 33], [3, 271]].map(([n, deg]) => {
+    const out = shown(S, S, blocks, n, deg);
+    let checked = 0;
+    let wrong = 0;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const f = foldPoint(S, S, n, deg, x + 0.5, y + 0.5);
+        if (!clear(f)) continue;
+        checked++;
+        if (gap(at(out, S, x, y), blockOf(f.x, f.y)) > 1) wrong++;
+      }
+    }
+    return { n, deg, checked, wrong };
+  });
+  check(
+    `pipeline: mirrors — nothing is invented: on flat blocks, every output pixel whose source sits clear of a block border is exactly the picture's own colour there (${inventReport.map((r) => `${r.n} at ${r.deg}°: ${r.checked} pixels, ${r.wrong} wrong`).join('; ')})`,
+    inventReport.every((r) => r.checked > 800 && r.wrong === 0)
+  );
+
+  // --- The colour column: hue and channel split (round 10) -----------------
+  // Both in present()'s output program, after the fold: each channel reads
+  // the picture at fold(uv) ± the split's offset, then the hue's matrix
+  // turns the assembled colour. Read from the presented pixels, upright, as
+  // the mirror checks above (the readback was pinned there as the canvas).
+  const col = (w, h, source, { n = 0, deg = 0, hue = 0, sx = 0, sy = 0 } = {}, withAccum = false) =>
+    shown(w, h, source, n, deg, withAccum, hue, sx, sy);
+  const f1 = (v) => v.toFixed(1);
+
+  // (1) Rest: hue 0 and split 0, 0 with no mirrors is the passthrough, bit
+  // for bit, whatever nonsense arrives; and nothing here writes the
+  // accumulator.
+  const colourOn = col(S, S, noisy, { hue: 77, sx: 0.03, sy: -0.02 }, true);
+  check(
+    'pipeline: colour — hue 0 and split 0, 0 (no mirrors) is bit-identical to present() without the options (so are hue 360 and −360, NaN, a string, and a split of −0 or nonsense), and with the hue turned and the channels split the accumulator is untouched, alpha included',
+    bytesEqual(col(S, S, noisy, {}), noisyPlain) &&
+      [{ hue: 360 }, { hue: -360 }, { hue: NaN }, { hue: 'x' }, { sx: -0, sy: -0 }, { sx: NaN, sy: 'y' }, { hue: 720, sx: 'a' }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
+      !bytesEqual(colourOn.px, noisyPlain) &&
+      colourOn.acc.length === rest.acc.length && colourOn.acc.every((v, i) => Object.is(v, rest.acc[i]))
+  );
+
+  // (2) The hue at 120 and 240 is a channel swap, exactly; the direction is
+  // measured on flat red. Greys never move, at any angle.
+  const perm = (px0, order) => {
+    const out = new Uint8Array(px0.length);
+    for (let i = 0; i < px0.length; i += 4) {
+      out[i] = px0[i + order[0]];
+      out[i + 1] = px0[i + order[1]];
+      out[i + 2] = px0[i + order[2]];
+      out[i + 3] = px0[i + 3];
+    }
+    return out;
+  };
+  const worstGap = (a, b2) => {
+    let worst = 0;
+    for (let i = 0; i < a.length; i += 4) worst = Math.max(worst, Math.abs(a[i] - b2[i]), Math.abs(a[i + 1] - b2[i + 1]), Math.abs(a[i + 2] - b2[i + 2]));
+    return worst;
+  };
+  const flatRed = srcOf(S, S, () => [255, 0, 0]);
+  const red120 = at(col(S, S, flatRed, { hue: 120 }), S, 10, 10);
+  const red240 = at(col(S, S, flatRed, { hue: 240 }), S, 10, 10);
+  const h120 = col(S, S, pic, { hue: 120 });
+  const h240 = col(S, S, pic, { hue: 240 });
+  const greys = srcOf(S, S, (i, j) => { const g = Math.round(((i + j * S) / (S * S - 1)) * 255); return [g, g, g]; });
+  const greyPlain = shown(S, S, greys);
+  const greyWorst = Math.max(...[60, 120, 200, 240, 333].map((hue) => worstGap(col(S, S, greys, { hue }), greyPlain)));
+  check(
+    `pipeline: colour — the hue at 120° and 240° is an exact channel swap: at 120 red reads (${red120.join(', ')}) — red becomes green, so green becomes blue and blue red — and the whole picture is that permutation to ${worstGap(h120, perm(plain, [2, 0, 1]))}/255; at 240 red reads (${red240.join(', ')}), the other way round, to ${worstGap(h240, perm(plain, [1, 2, 0]))}/255; a ramp of greys, black to white, is unchanged at 60°, 120°, 200°, 240° and 333° (worst ${greyWorst}/255)`,
+    red120.join() === '0,255,0' && red240.join() === '0,0,255' &&
+      bytesEqual(h120, perm(plain, [2, 0, 1])) && bytesEqual(h240, perm(plain, [1, 2, 0])) && greyWorst === 0
+  );
+
+  // (3) Between the swaps: the hue is the rotation about the grey axis the
+  // CPU builds (hueMatrix), it keeps R+G+B wherever nothing clamps, and it
+  // changes the colour.
+  const hueRef = (px0, deg) => {
+    const m = hueMatrix(deg, new Float32Array(9)); // column-major
+    let worst = 0;
+    let worstSum = 0;
+    let unclamped = 0;
+    let moved = 0;
+    for (let i = 0; i < px0.plain.length; i += 4) {
+      const [r, g, b2] = [px0.plain[i], px0.plain[i + 1], px0.plain[i + 2]];
+      const want = [0, 1, 2].map((row) => m[row] * r + m[3 + row] * g + m[6 + row] * b2);
+      const got = [px0.out[i], px0.out[i + 1], px0.out[i + 2]];
+      const clamped = want.map((v) => Math.min(255, Math.max(0, v)));
+      worst = Math.max(worst, ...got.map((v, k) => Math.abs(v - clamped[k])));
+      if (want.every((v) => v >= 0.5 && v <= 254.5)) {
+        unclamped++;
+        worstSum = Math.max(worstSum, Math.abs(got[0] + got[1] + got[2] - (r + g + b2)));
+      }
+      moved = Math.max(moved, ...got.map((v, k) => Math.abs(v - [r, g, b2][k])));
+    }
+    return { worst, worstSum, unclamped, moved };
+  };
+  const h60 = hueRef({ plain, out: col(S, S, pic, { hue: 60 }) }, 60);
+  const h200 = hueRef({ plain, out: col(S, S, pic, { hue: 200 }) }, 200);
+  check(
+    `pipeline: colour — between the swaps the hue is the rotation about the grey axis: at 60° every pixel is the CPU's matrix of the plain one within ${h60.worst.toFixed(2)}/255 (clamped where it leaves the cube), R+G+B is kept on the ${h60.unclamped} pixels that do not clamp (worst ${h60.worstSum} in 765, three roundings), and the colour has moved by up to ${h60.moved}/255; at 200° within ${h200.worst.toFixed(2)}/255, sum ${h200.worstSum}`,
+    h60.worst <= 1 && h200.worst <= 1 && h60.unclamped > 500 && h60.worstSum <= 2 && h200.worstSum <= 2 && h60.moved > 40
+  );
+
+  // (4) The split's senses, against where a mark was painted: a white mark
+  // at the centre of a 100 × 100 frame; 0.04 of the frame is 4 px.
+  const Q = 100;
+  const dot100 = srcOf(Q, Q, (i, j) => (Math.abs(i + 0.5 - Q / 2) < 3 && Math.abs(j + 0.5 - Q / 2) < 3 ? [255, 255, 255] : [0, 0, 0]));
+  const chanCentroid = (px0, k) => {
+    let sum = 0;
+    let cx = 0;
+    let cy = 0;
+    for (let y = 0; y < Q; y++) {
+      for (let x = 0; x < Q; x++) {
+        const v = px0[(y * Q + x) * 4 + k];
+        sum += v;
+        cx += v * (x + 0.5);
+        cy += v * (y + 0.5);
+      }
+    }
+    return { x: cx / sum, y: cy / sum };
+  };
+  const spR = col(Q, Q, dot100, { sx: 0.04 });
+  const spU = col(Q, Q, dot100, { sy: 0.04 });
+  const cen = (px0) => [0, 1, 2].map((k) => chanCentroid(px0, k));
+  const [rR, gR, bR] = cen(spR);
+  const [rU, gU, bU] = cen(spU);
+  const near = (a, b2) => Math.abs(a - b2) < 0.5;
+  check(
+    `pipeline: colour — the split's senses are the stored ones (a mark painted at (50.0, 50.0) on 100 × 100; 0.04 = 4 px): splitX +0.04 carries the red image RIGHT to (${f1(rR.x)}, ${f1(rR.y)}) and the blue LEFT to (${f1(bR.x)}, ${f1(bR.y)}), green stays at (${f1(gR.x)}, ${f1(gR.y)}); splitY +0.04 carries red UP to (${f1(rU.x)}, ${f1(rU.y)}) and blue DOWN to (${f1(bU.x)}, ${f1(bU.y)}), green at (${f1(gU.x)}, ${f1(gU.y)})`,
+    near(rR.x, 54) && near(rR.y, 50) && near(bR.x, 46) && near(bR.y, 50) && near(gR.x, 50) && near(gR.y, 50) &&
+      near(rU.x, 50) && near(rU.y, 46) && near(bU.x, 50) && near(bU.y, 54) && near(gU.x, 50) && near(gU.y, 50)
+  );
+
+  // The split as the documentation states it, on the CPU: red is the plain
+  // picture read (sx·w to the left, sy·h below) of the pixel, blue the
+  // opposite, green the pixel's own — each read bounced back into the frame.
+  const bounceTo = (v, size) => (1 - Math.abs((((v / size) % 2) + 2) % 2 - 1)) * size;
+  const splitRef = (plainPx, w, h, sx, sy, fx, fy) => {
+    const r = sample(plainPx, w, h, bounceTo(fx - sx * w, w), bounceTo(fy + sy * h, h))[0];
+    const g = sample(plainPx, w, h, fx, fy)[1];
+    const b2 = sample(plainPx, w, h, bounceTo(fx + sx * w, w), bounceTo(fy - sy * h, h))[2];
+    return [r, g, b2];
+  };
+  const worstAgainstSplit = (out, plainPx, w, h, sx, sy) => {
+    let worst = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) worst = Math.max(worst, gap(at(out, w, x, y), splitRef(plainPx, w, h, sx, sy, x + 0.5, y + 0.5)));
+    }
+    return worst;
+  };
+
+  // (6) Past the edge a displaced read bounces back in: never black, never
+  // the clamped edge texel. Red reads 3.2 px to the left at +0.05, so the
+  // left edge's red comes from inside the frame, mirrored.
+  const edgeSplit = col(S, S, pic, { sx: 0.05, sy: -0.03 });
+  let splitDarkest = 255;
+  for (let i = 0; i < edgeSplit.length; i += 4) splitDarkest = Math.min(splitDarkest, edgeSplit[i] + edgeSplit[i + 1] + edgeSplit[i + 2]);
+  const edgeWorst = worstAgainstSplit(edgeSplit, plain, S, S, 0.05, -0.03);
+  const probe = { x: 0, y: 20 };
+  const bounced = sample(plain, S, S, bounceTo(probe.x + 0.5 - 0.05 * S, S), bounceTo(probe.y + 0.5 - 0.03 * S, S))[0];
+  const clampedEdge = at(plain, S, 0, probe.y)[0];
+  check(
+    `pipeline: colour — a split read that leaves the frame bounces back in: with the red image pushed right by 0.05 (and down by 0.03) on a picture with nothing near black, the darkest output pixel sums ${splitDarkest} (never black), the whole frame is the bounced split of the plain picture within ${edgeWorst.toFixed(1)}/255, and at the left edge red reads ${at(edgeSplit, S, probe.x, probe.y)[0]} — the bounced ${bounced.toFixed(1)}, not the clamped edge's ${clampedEdge}`,
+    splitDarkest > 100 && edgeWorst <= 1.5 && Math.abs(at(edgeSplit, S, probe.x, probe.y)[0] - bounced) <= 1.5 &&
+      Math.abs(bounced - clampedEdge) > 3
+  );
+
+  // (5) The split lies INSIDE the fold: with mirrors, each channel reads
+  // the picture at fold(uv) ± offset, so what is presented is the fold of
+  // the split picture and the figure is as symmetric as it was. Offsets of
+  // whole texels (2/64, 1/64; 3/96, 1/48) keep the split itself exact, so
+  // the comparison measures the fold alone.
+  const SX = 2 / S;
+  const SY = 1 / S;
+  const splitPlain = col(S, S, pic, { sx: SX, sy: SY });
+  const one = col(S, S, pic, { n: 1, deg: 0, sx: SX, sy: SY });
+  let oneKept = true;
+  let oneMirror = 0;
+  for (let y = 0; y < S; y++) {
+    for (let x = C2; x < S; x++) {
+      const k = at(one, S, x, y);
+      if (gap(k, at(splitPlain, S, x, y)) !== 0) oneKept = false;
+      oneMirror = Math.max(oneMirror, gap(k, at(one, S, S - 1 - x, y)));
+    }
+  }
+  const three = col(S, S, pic, { n: 3, deg: 20, sx: SX, sy: SY });
+  const threeSym = symmetry(three, S, S, 3, 20);
+  const threeFold = worstAgainstFold(three, splitPlain, S, S, 3, 20);
+  const wideSplitPlain = col(WW, HH, wide, { sx: 3 / WW, sy: 1 / HH });
+  const wideThree = col(WW, HH, wide, { n: 3, deg: 20, sx: 3 / WW, sy: 1 / HH });
+  const wideFold = worstAgainstFold(wideThree, wideSplitPlain, WW, HH, 3, 20);
+  check(
+    `pipeline: colour — the split lies inside the fold: one mirror at 0° over a split picture keeps the right half as the split picture itself (bit for bit: ${oneKept}) and the left is its mirror image to ${oneMirror}/255; 3 mirrors at 20° stay symmetric (a turn of 120° worst ${threeSym.turn.toFixed(0)}/255, a flip across 20° ${threeSym.flip.toFixed(0)}) and the frame is the pixel-space fold of the split picture within ${threeFold.toFixed(1)}/255 on 64 × 64 and ${wideFold.toFixed(1)}/255 on 96 × 48 — and it is not the fold without the split (${worstGap(three, shown(S, S, pic, 3, 20))}/255 apart)`,
+    oneKept && oneMirror <= 1 && threeSym.turn <= 16 && threeSym.flip <= 16 && threeFold <= 2 && wideFold <= 2 &&
+      worstGap(three, shown(S, S, pic, 3, 20)) > 10 && worstAgainstSplit(splitPlain, plain, S, S, SX, SY) <= 1
+  );
+
+  // (7) Each option keeps the others' guarantees. With the hue on, the
+  // mirrors' kept wedge is still the pixel's own uv: it equals the
+  // hue-turned plain picture bit for bit (and at 120 the plain picture's
+  // exact permutation); the split then hue is the hue of the split picture.
+  const hueOnly = col(S, S, pic, { hue: 77 });
+  const hueFold = col(S, S, pic, { n: 3, deg: 20, hue: 77 });
+  let keptN = 0;
+  let keptWrong = 0;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      if (!foldPoint(S, S, 3, 20, x + 0.5, y + 0.5).kept) continue;
+      // Pixels on the wedge's own edge are a float's breadth from either
+      // branch; judge those clear of it.
+      const a = ((Math.atan2(x + 0.5 - C2, -(y + 0.5 - C2)) - (20 * Math.PI) / 180) % TAU + TAU) % TAU;
+      if (a < 0.02 || a > Math.PI / 3 - 0.02) continue;
+      keptN++;
+      if (gap(at(hueFold, S, x, y), at(hueOnly, S, x, y)) !== 0) keptWrong++;
+    }
+  }
+  const fold120 = col(S, S, pic, { n: 1, deg: 0, hue: 120 });
+  const plain120 = perm(plain, [2, 0, 1]);
+  let half120 = true;
+  for (let y = 0; y < S; y++) for (let x = C2; x < S; x++) if (gap(at(fold120, S, x, y), at(plain120, S, x, y)) !== 0) half120 = false;
+  const splitHue = col(S, S, pic, { sx: SX, sy: SY, hue: 120 });
+  check(
+    `pipeline: colour — each option keeps the others' guarantees: with the hue at 77° under 3 mirrors at 20°, the kept wedge (${keptN} pixels clear of its edges) is the hue-turned plain picture bit for bit (${keptWrong} differ); one mirror at 0° with the hue at 120° keeps the right half as the plain picture's exact channel swap (${half120}); and split then hue is the hue of the split picture — at 120°, its exact swap (${worstGap(splitHue, perm(splitPlain, [2, 0, 1]))}/255)`,
+    keptN > 500 && keptWrong === 0 && half120 && bytesEqual(splitHue, perm(splitPlain, [2, 0, 1]))
+  );
+
+  // (8) Determinism.
+  const all = { n: 5, deg: 17, hue: 205, sx: 0.031, sy: -0.017 };
+  check(
+    'pipeline: colour — deterministic (the hue alone; the split alone; mirrors, split and hue together, on square and wide frames — each twice)',
+    bytesEqual(col(S, S, pic, { hue: 205 }), col(S, S, pic, { hue: 205 })) &&
+      bytesEqual(col(S, S, pic, { sx: 0.031, sy: -0.017 }), col(S, S, pic, { sx: 0.031, sy: -0.017 })) &&
+      bytesEqual(col(S, S, pic, all), col(S, S, pic, all)) && bytesEqual(col(WW, HH, wide, all), col(WW, HH, wide, all))
+  );
+  }
 
   // The flow field: sorting along curl-noise streamlines. Time is a fixed
   // uniform here, so every render is exactly reproducible.
@@ -852,133 +1637,6 @@ function tier0() {
     'edges: deterministic at ±0.5',
     same(ePos, run(edgeSteps(0.5, { img: edgeSrc }))) && same(eNeg, run(edgeSteps(-0.5, { img: edgeSrc }))) &&
       same(run(edgeSteps(0.3)), run(edgeSteps(0.3)))
-  );
-
-  // --- Where: span, walls along the sort direction (round 8 part 3) --------
-  const spanSteps = (n, { img = noisy, deg = 0, facets = false, flow = 0 } = {}) => (p, b) => {
-    p.uploadFrame(b, img);
-    p.runReset(b);
-    if (flow > 0) p.runFieldPass(b, { amount: flow, scale: 4, speed: 0.05, time: 12.5, seed: 7 });
-    p.runSortPasses(b, 200, 0, 64, { span: n, angle: rad(deg), facets, flow: flow > 0 });
-  };
-  // Per-cell multisets: 16-pixel cells down each column (vertical) or along
-  // each row (horizontal). 64 = 4 × 16, so the cells are the same in the
-  // V-flipped readback as in the source.
-  const cellKeys = (px, horizontal) => {
-    const keys = [];
-    for (let a = 0; a < W; a++) {
-      for (let k = 0; k < 4; k++) {
-        const cell = [];
-        for (let j = k * 16; j < k * 16 + 16; j++) {
-          const i = horizontal ? (a * W + j) * 4 : (j * W + a) * 4;
-          cell.push(`${px[i]},${px[i + 1]},${px[i + 2]}`);
-        }
-        keys.push(cell.sort().join('|'));
-      }
-    }
-    return keys.join('/');
-  };
-  check('span: 0 is inert — bit-identical to the sort without the option', same(run(spanSteps(0)), s1));
-  const span16 = run(spanSteps(16));
-  const span16h = run(spanSteps(16, { deg: 90, facets: true }));
-  check(
-    'span 16: no pixel crosses a wall — every 16-pixel cell keeps exactly its own pixels, in columns (0°) and in rows (90°, where the projection runs negative)',
-    cellKeys(span16, false) === cellKeys(unsorted, false) && cellKeys(span16h, true) === cellKeys(unsorted, true) &&
-      !same(span16, unsorted) && cellKeys(s1, false) !== cellKeys(unsorted, false)
-  );
-  // A bright 8-row run low in every column, over black: unwalled it climbs
-  // to the top of the frame; with span 16 it climbs only to the top of its
-  // own cell (canvas rows 32–47 → 32–39).
-  const run40 = src((x) => {
-    x.fillStyle = '#000';
-    x.fillRect(0, 0, W, H);
-    x.fillStyle = '#fff';
-    x.fillRect(0, 40, W, 8);
-  });
-  const whiteRows = (px) => {
-    const rows = [];
-    for (let c = 0; c < H; c++) {
-      const i = ((H - 1 - c) * W + 5) * 4;
-      if (px[i] > 250) rows.push(c);
-    }
-    return rows;
-  };
-  const freeRun = whiteRows(run(spanSteps(0, { img: run40 })));
-  const walledRun = whiteRows(run(spanSteps(16, { img: run40 })));
-  check(
-    `span 16: a bright run climbs only to its cell's wall (canvas rows ${walledRun[0]}–${walledRun[walledRun.length - 1]}; unwalled ${freeRun[0]}–${freeRun[freeRun.length - 1]})`,
-    freeRun.join() === '0,1,2,3,4,5,6,7' && walledRun.join() === '32,33,34,35,36,37,38,39'
-  );
-  check(
-    'span: a permutation (16 and 40, vertical, at 90° and flowing) and deterministic',
-    [run(spanSteps(40)), run(spanSteps(16, { deg: 90 })), run(spanSteps(24, { flow: 1 }))].every((px) => globalKey(px) === globalKey(unsorted)) &&
-      same(span16, run(spanSteps(16))) && same(run(spanSteps(24, { flow: 1 })), run(spanSteps(24, { flow: 1 })))
-  );
-  check(
-    'span 512 on a 64-pixel frame is one cell — no wall: equal to 0 climbing up, down (180°, a negative-going projection) and flowing',
-    same(run(spanSteps(512)), s1) &&
-      same(run(spanSteps(512, { deg: 180, facets: true })), run(spanSteps(0, { deg: 180, facets: true }))) &&
-      same(run(spanSteps(512, { flow: 1 })), flowed)
-  );
-
-  // --- Where: the soft barrier (round 8 part 3) ----------------------------
-  // Threshold 0.5, soft 0.3: the band is luma 0.2–0.5. A random mix of three
-  // grey families — bright (≥ 140/255), just under (90–114, luma ~0.35–0.45:
-  // inside the band) and deep (0–38, luma ≤ 0.15: under the band) — so the
-  // hard barrier holds both dark families and the soft one only the deep.
-  const softSrc = src((x) => {
-    for (let j = 0; j < H; j++) {
-      for (let i = 0; i < W; i++) {
-        const r = rnd();
-        const v = r < 0.45 ? 140 + ((rnd() * 116) | 0) : r < 0.75 ? 90 + ((rnd() * 25) | 0) : (rnd() * 39) | 0;
-        x.fillStyle = `rgb(${v},${v},${v})`;
-        x.fillRect(i, j, 1, 1);
-      }
-    }
-  });
-  const softSteps = (soft, { seed, img = softSrc, threshold = 0.5, temperature = 0 } = {}) => (p, b) => {
-    p.uploadFrame(b, img);
-    p.runReset(b);
-    p.runSortPasses(b, 200, threshold, 64, { soft, seed, temperature });
-  };
-  const softIn = run((p, b) => {
-    p.uploadFrame(b, softSrc);
-    p.runReset(b);
-  });
-  // Pixels of a family that left their place (by the input's family at each
-  // position: a moved pixel changes its position's value, or another
-  // pixel lands on it).
-  const familyMoved = (px, lo, hi) => {
-    let n = 0;
-    for (let i = 0; i < px.length; i += 4) {
-      if (softIn[i] >= lo && softIn[i] <= hi && px[i] !== softIn[i]) n++;
-    }
-    return n;
-  };
-  const hard = run(softSteps(0));
-  check(
-    'soft barrier: 0 is inert — bit-identical to the sort without the option (threshold 0 and 0.5)',
-    same(run(softSteps(0, { img: noisy, threshold: 0 })), s1) &&
-      same(hard, run((p, b) => {
-        p.uploadFrame(b, softSrc);
-        p.runReset(b);
-        p.runSortPasses(b, 200, 0.5, 64);
-      }))
-  );
-  const soft3 = run(softSteps(0.3, { seed: 1234 }));
-  check(
-    `soft barrier 0.3: pixels just under the threshold now trade (${familyMoved(soft3, 90, 114)} moved; hard cut ${familyMoved(hard, 90, 114)}) and none under threshold − soft does (${familyMoved(soft3, 0, 38)} moved)`,
-    familyMoved(soft3, 90, 114) > 0 && familyMoved(hard, 90, 114) === 0 && familyMoved(soft3, 0, 38) === 0 && familyMoved(hard, 0, 38) === 0
-  );
-  check(
-    'soft barrier: a permutation (0.3 and 0.5, with jitter too)',
-    globalKey(soft3) === globalKey(softIn) && globalKey(run(softSteps(0.5))) === globalKey(softIn) &&
-      globalKey(run(softSteps(0.3, { temperature: 0.3 }))) === globalKey(softIn)
-  );
-  check(
-    'soft barrier: deterministic for a seed sequence (runSortPasses opts.seed) — the same seed replays it, another seed draws differently; jitter replays too',
-    same(soft3, run(softSteps(0.3, { seed: 1234 }))) && !same(soft3, run(softSteps(0.3, { seed: 99 }))) &&
-      same(run(softSteps(0, { temperature: 0.3, seed: 7 })), run(softSteps(0, { temperature: 0.3, seed: 7 })))
   );
 
 }

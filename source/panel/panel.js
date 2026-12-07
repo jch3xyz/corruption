@@ -3,13 +3,13 @@
 // Outside the extension (dev preview, panel harness) a local shim stands in
 // for storage so the UI is testable in a plain tab.
 //
-// Eight storage keys live OUTSIDE params.js DEFAULTS on purpose, so the
+// Seven storage keys live OUTSIDE params.js DEFAULTS on purpose, so the
 // content scripts (which filter on `key in DEFAULTS`) never see them:
-// `midiMap`, `presets` (slots A/B/C), `presetBase` (the last-loaded or
+// `presets` (slots A/B/C), `presetBase` (the last-loaded or
 // last-saved preset, which a row double-click returns to), `tooltips`,
 // `engineOpen` ({video, audio}: whether each section's engine group is
 // unfolded), `panelHome` ('window' | 'strip' | 'side': where the panel
-// opens, design review M9; the window by default), `stripOpen` (whether the bottom strip is
+// opens, design review M9; the strip by default), `stripOpen` (whether the bottom strip is
 // expanded; written by the strip in the page, never by this file) and
 // `panelBounds` ({width, height, left, top}: where the panel window was
 // last left; written by the service worker, never by this file). A legacy
@@ -37,7 +37,6 @@ import {
   PANEL_HOME,
   PANEL_HOMES,
 } from './defs.js';
-import { initMIDI } from './midi.js';
 
 // Layout (design review M9; round 4b): the layout follows the shape of the
 // page, not where it lives. The same markup serves three homes — the popup
@@ -68,24 +67,27 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 // (images are one-shot stills; there is no image feedback).
 // motionGate lives here: it judges motion via the alpha trail, which only
 // exists where a composite runs — without a feedback mode it has nothing
-// to read (its row sits in the where group since round 8 part 3, but its
-// gate is still the feedback switch's). temperature is NOT here: it bites in straight sort too. The
-// clear timings (resetMinS/resetMaxS) sit in the engine since the handles
-// round but still answer to the feedback switch, as do the blend and its
-// amount (design review M5): they shape only the composite. So does the
-// clear-buffer trigger (`keyframe`, round 8): it clears a trail that does
-// not exist while feedback is off.
-const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
+// to read (its row sits in the sort group since round 9, beside edges, but
+// its gate is still the feedback switch's). temperature is NOT here: it
+// bites in straight sort too. The clear timings (resetMinS/resetMaxS) sit
+// in the engine since the handles round but still answer to the feedback
+// switch, as do the blend and its amount (design review M5): they shape
+// only the composite. So does the clear-buffer trigger (`keyframe`, round
+// 8; the feedback group's last row since round 9): it clears a trail that
+// does not exist while feedback is off.
+// And the loop transform (round 10): drift, zoom and twist move a trail
+// that only a composite carries — the transform group's two pads.
+const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
 
-// Audio rows gray out when the audio master toggle is off; the smear rows
-// additionally require their own toggles.
+// Audio rows hide when the audio master toggle is off; the smear rows
+// additionally require their own toggles. Since round 9 the five handles
+// (mix · dry · tail · level · wobble) carry no group and sit under the
+// section header, and the smear's switch is in the engine: tail, level and
+// wobble still answer to it wherever it lives.
 const AUDIO_ONLY = [
   'audioMix',
-  'audioBody',
   'audioDirect',
   'audioBodyMix',
-  'audioFollow',
-  'audioCombDamp',
   'audioFeedback',
   'audioFbDecay',
   'audioFbReturn',
@@ -97,7 +99,6 @@ const AUDIO_ONLY = [
   'audioMaxTaps',
   'audioSustain',
   'audioDrive',
-  'audioExciter',
 ];
 const AUDIO_FB_ONLY = [
   'audioFbDecay',
@@ -110,29 +111,41 @@ const AUDIO_FB_ONLY = [
 ];
 // These need fb clear on too.
 const AUDIO_FB_CLEAR_ONLY = ['audioFbClearS', 'audioFbClearMinS', 'audioFbClearMaxS'];
-// The comb's loop lowpass means nothing while the modal bank is selected.
-const AUDIO_COMB_ONLY = ['audioCombDamp'];
-const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear', 'audioBody'];
+const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 
 // The sort knobs shape video and images alike; with both mediums off they
 // have nothing to act on. The feedback group is video only (round 3, item 7).
-// These gate by key, not by group: since the handles round the flow shape
-// knobs sit in the engine and `streak` (ribbons) in sort, and each still
-// answers to the medium (and the flow shape to flow, FLOW_ONLY). The other
-// engine rows (passes, max res, max videos) are not gated row by row; the
-// engine group hides with the mediums.
-// The where group's other gates (edges, span, soft barrier; round 8 part 3)
-// shape images too, so they answer to the mediums like any sort key.
-const SORT_KEYS = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak', 'edgeGate', 'span', 'barrierSoft', 'flowMode', 'flowScale', 'flowSpeed'];
+// These gate by key, not by group: the sort and flow groups' rows (round
+// 9: sort = amount · sort by · jitter · edges, flow = direction · flow ·
+// flow scale · flow speed) and two engine rows, `streak` (ribbons) and
+// `flowMode`, each answer to the medium (and the flow's shape to flow,
+// FLOW_ONLY). The other engine rows (passes, max res, max videos) are not
+// gated row by row; the engine group hides with the mediums. follow motion
+// sits in the sort group but is a feedback key (FEEDBACK_SHARED).
+const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'flowMode'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
-const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle'];
+const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle', 'mirror'];
 
-// The flow shape knobs only mean anything while flow amount is above zero.
-// They live in the folded engine, so with flow at 0 they are hidden twice:
-// by the fold and by this gate (data-gate="flow"). One exception: flow
-// mode is also the direction's quantizer (round 8 part 2: facets turns the
-// sort in 45° steps, paths glides), so it stays in reach whenever the
-// direction is off 0, flow or no flow.
+// The output fold (round 10): mirrors · mirror angle, in the transform
+// group under the two pads. Not feedback keys — the fold is applied on the
+// way to the canvas, to videos and stills alike — so they answer to the
+// mediums as the sort keys do, and the angle to the mirrors themselves
+// (data-gate="mirrors": with none there is nothing to turn).
+const MIRROR_KEYS = ['mirror', 'mirrorAngle'];
+const MIRRORS_ONLY = ['mirrorAngle'];
+
+// The colour column (round 10): hue · split. At output like the mirrors —
+// not feedback keys, and stills take them — so they answer to the mediums
+// and to nothing else: no gate of their own.
+const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY'];
+
+// The flow shape knobs only mean anything while flow amount is above zero
+// (data-gate="flow"). Scale and speed sit in the flow group, right under
+// the flow row that gates them (round 9); flow mode is in the folded
+// engine, so with flow at 0 it is hidden twice. One exception: flow mode is
+// also the direction's quantizer (round 8 part 2: facets turns the sort in
+// 45° steps, paths glides), so it stays in reach whenever the direction is
+// off 0, flow or no flow.
 const FLOW_ONLY = ['flowMode', 'flowScale', 'flowSpeed'];
 const ANGLE_TOO = ['flowMode'];
 
@@ -150,10 +163,10 @@ const GATE = {
   medium: 'video or images',
   feedback: 'feedback',
   flow: 'flow',
+  mirrors: 'mirrors',
   audio: 'audio',
   smear: 'smear',
   clear: 'clear',
-  comb: 'comb',
 };
 const SECTION_OFF = {
   medium: 'off — switch video or images on above',
@@ -212,7 +225,6 @@ const globals = document.getElementById('globals');
 // face, the chips — register a renderer and are redrawn on every setUI.
 const inputs = {};
 const valueEls = {};
-const learnEls = {};
 const rowEls = {};
 const sectionEls = {}; // section id → { head, note }
 const groupEls = {}; // `${section}.${group}` → { wrap, head }
@@ -227,7 +239,7 @@ function buildRow(def) {
   row.dataset.key = def.key;
   row.dataset.tip = def.tip;
   row.dataset.hint = ROW_HINT;
-  row.dataset.param = def.key; // the tooltip's last line: the key, for John and the MIDI sheet
+  row.dataset.param = def.key; // the tooltip's last line: the key, for John
 
   const label = document.createElement('label');
   label.textContent = def.label;
@@ -287,11 +299,6 @@ function buildRow(def) {
     value.className = 'value';
   }
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
   // Double-click the row to restore this one parameter — the alternative to
   // all-or-nothing (John, 2026-08-20). The number field is excluded so that
   // double-clicking inside it still selects the text, and the slider is
@@ -302,19 +309,17 @@ function buildRow(def) {
     resetParam(def.key);
   });
 
-  row.append(label, knob, value, learn);
+  row.append(label, knob, value);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   inputs[def.key] = input;
   valueEls[def.key] = value;
-  learnEls[def.key] = learn;
   rowEls[def.key] = row;
   return row;
 }
 
 // --- Triggers (round 8): a button that fires, not a value that is set ---
-// The key stores a counter; a click (or a MIDI CC rising through 64) writes
-// counter + 1, and every content script that sees it larger than the last
-// one it answered acts once (`keyframe`: every video job wipes its trail on
+// The key stores a counter; a click writes counter + 1, and every content
+// script that sees it larger than the last one it answered acts once (`keyframe`: every video job wipes its trail on
 // its next tick). The knob cell is the button, the value cell stays empty,
 // and inputs[key] is a plain holder ({ value, button }) that setUI keeps
 // level with storage, so the next click counts from the stored value even
@@ -344,16 +349,10 @@ function buildTriggerRow(def) {
   const value = document.createElement('span');
   value.className = 'value';
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
-  row.append(label, button, value, learn);
+  row.append(label, button, value);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   inputs[def.key] = { value: 0, button };
   valueEls[def.key] = value;
-  learnEls[def.key] = learn;
   rowEls[def.key] = row;
   return row;
 }
@@ -369,10 +368,9 @@ function fireTrigger(key) {
 // The direction (`angle`) is an angle to point, not an amount to push, so
 // its knob cell is a dial: a ring with a tick at 0 (the top) and a pointer
 // at the value, clockwise. Like the pad, the state lives in a hidden range
-// input (inputs[key]), so setUI, currentValues, presets, MIDI, resetParam,
+// input (inputs[key]), so setUI, currentValues, presets, resetParam,
 // setGated and attachNumberField treat it exactly as a slider; the value
-// cell is the usual typed field (degrees) and the learn cell one ⊙. A drag
-// turns it — vertical travel, up = clockwise, 1° per 2 px, shift ×0.25 —
+// cell is the usual typed field (degrees). A drag turns it — vertical travel, up = clockwise, 1° per 2 px, shift ×0.25 —
 // and a def with `wrap: true` comes round past 359/0 (settle in defs.js)
 // rather than stopping. Focused, the arrows turn it ±1 (shift ±10).
 const KNOB_HINT =
@@ -446,11 +444,6 @@ function buildKnobRow(def) {
   value.dataset.param = def.key;
   attachNumberField(def, value, holder);
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
   // The pointer turns clockwise from the top: 0 up, 90 right — the way the
   // sort climbs on the picture.
   const turnOf = (v) => ((v - def.min) / (def.max - def.min + (Number(def.step) || 1))) * 360;
@@ -513,14 +506,13 @@ function buildKnobRow(def) {
   // Double-click the name or the dial: back to the marked preset. The typed
   // field keeps double-click for selecting its text.
   row.addEventListener('dblclick', (e) => {
-    if (e.target.closest('input.value.num, .learn')) return;
+    if (e.target.closest('input.value.num')) return;
     resetParam(def.key);
   });
 
-  row.append(label, dial, value, learn);
+  row.append(label, dial, value);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   valueEls[def.key] = value;
-  learnEls[def.key] = learn;
   rowEls[def.key] = row;
   return row;
 }
@@ -529,9 +521,9 @@ function buildKnobRow(def) {
 // One row stands in for both keys' rows. Each key keeps a hidden range
 // input as its state holder (inputs[key], holding the view like any
 // slider), and the row element is registered as rowEls for both, so setUI,
-// currentValues, presets, MIDI, resetParam, setGated and the storage
+// currentValues, presets, resetParam, setGated and the storage
 // subscriber treat the pair exactly as two sliders. The value cell holds
-// one small typed field per key (x above y), the learn cell one ⊙ per key.
+// one small typed field per key (x above y).
 // The dot repaints from the holders whenever either key renders.
 const PAD_HINT =
   'Drag the point; focused, arrows nudge it (shift ×10). Double-click the name or the pad to put both back to the marked preset.';
@@ -543,8 +535,12 @@ function buildPadRow(pad) {
     ['x', dx],
     ['y', dy],
   ];
+  // The typed fields: x above y unless the pad orders them, captioned "x"
+  // and "y" unless the pad names them (PADS: `fields`, `caps`).
+  const fieldAxes = (pad.fields ?? ['x', 'y']).map((axis) => axes.find(([a]) => a === axis));
   const row = document.createElement('div');
   row.className = 'row pad-row';
+  row.dataset.pad = dx.pad;
   row.dataset.key = dx.key; // the gate and the first key
   row.dataset.keys = `${dx.key} ${dy.key}`;
   row.dataset.tip = pad.tip;
@@ -591,16 +587,17 @@ function buildPadRow(pad) {
 
   const fields = document.createElement('div');
   fields.className = 'value pad-fields';
-  for (const [axis, def] of axes) {
+  for (const [axis, def] of fieldAxes) {
     const wrap = document.createElement('span');
     wrap.className = 'pad-field';
     wrap.dataset.axis = axis;
+    wrap.dataset.cap = pad.caps?.[axis] ?? axis;
     const f = document.createElement('input');
     f.type = 'text';
     f.className = 'value num';
     f.inputMode = 'decimal';
     f.spellcheck = false;
-    f.setAttribute('aria-label', `${pad.label} ${axis}`);
+    f.setAttribute('aria-label', pad.caps ? def.label : `${pad.label} ${axis}`);
     f.dataset.tip = def.tip;
     f.dataset.hint = NUM_HINT;
     f.dataset.param = def.key;
@@ -608,18 +605,6 @@ function buildPadRow(pad) {
     wrap.appendChild(f);
     fields.appendChild(wrap);
     valueEls[def.key] = f;
-  }
-
-  const learns = document.createElement('div');
-  learns.className = 'pad-learn';
-  for (const [, def] of axes) {
-    const b = document.createElement('button');
-    b.className = 'learn';
-    b.textContent = '⊙';
-    b.dataset.param = def.key; // the tooltip's key line says which axis
-    b.addEventListener('click', () => armLearn(def.key));
-    learns.appendChild(b);
-    learnEls[def.key] = b;
   }
 
   const paint = () => {
@@ -693,11 +678,11 @@ function buildPadRow(pad) {
   // Double-click the name or the pad: both keys back to the marked preset.
   // The typed fields keep double-click for selecting their text.
   row.addEventListener('dblclick', (e) => {
-    if (e.target.closest('input.value.num, .learn')) return;
+    if (e.target.closest('input.value.num')) return;
     for (const [, def] of axes) resetParam(def.key);
   });
 
-  row.append(label, surface, fields, learns);
+  row.append(label, surface, fields);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   rowEls[dx.key] = row;
   rowEls[dy.key] = row;
@@ -754,7 +739,7 @@ function buildSection(section) {
 
 // A group inside a section: a small caption, then its rows. An engine group
 // folds away behind a disclosure; its rows stay in the DOM (hidden), so
-// presets, MIDI and storage reach them exactly as before.
+// presets and storage reach them exactly as before.
 const engineGroups = {}; // section id → { head, rows }
 
 function buildGroup(group, defs) {
@@ -820,8 +805,8 @@ function paintEngine(sectionId, open) {
 
 // The tooltips switch is panel furniture rather than a parameter of the
 // piece. It sat in the global block until the 2026-10-12 redesign gave that
-// block to the A/B, the mediums and the presets; it now lives at the bottom
-// beside the MIDI block, as a small row.
+// block to the A/B, the mediums and the presets; it now lives at the bottom,
+// as a small row.
 function buildTooltipRow() {
   const row = document.createElement('div');
   row.className = 'row pref';
@@ -843,7 +828,7 @@ function buildTooltipRow() {
   value.className = 'value';
   value.id = 'tooltips-value';
 
-  row.append(label, input, value, document.createElement('span'));
+  row.append(label, input, value);
   return row;
 }
 
@@ -872,26 +857,8 @@ function buildPanelHomeRow() {
   }
   input.value = PANEL_HOME.default;
 
-  row.append(label, input, document.createElement('span'), document.createElement('span'));
+  row.append(label, input, document.createElement('span'));
   return row;
-}
-
-// MIDI on demand (round 8): the strip's frame lives inside whatever page is
-// open, and that page's permissions policy answers a MIDI request — so
-// asking at boot drew a console violation or a prompt from every site. In
-// the strip the request waits for this button; the window and the side
-// panel are extension pages of their own and still ask at boot, so the
-// button exists only when HOSTED. Wired up beside the MIDI plumbing below.
-function buildMidiButton() {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.id = 'midi-connect';
-  b.className = 'btn subtle';
-  b.textContent = 'MIDI…';
-  b.dataset.tip =
-    'Connect a MIDI controller to this strip. Asked for only when you click, because the page hosting the strip decides whether a frame may use MIDI.';
-  b.hidden = !HOSTED;
-  return b;
 }
 
 // --- The A/B (M1): one large button bound to `enabled` ---
@@ -924,14 +891,8 @@ function buildAB(def) {
   say.className = 'ab-say';
   ab.append(state, say);
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
   inputs[def.key] = { checked: true };
   rowEls[def.key] = ab;
-  learnEls[def.key] = learn;
 
   let held = false; // past LATCH_MS: the "holding" face
   let nudge = null; // a transient line on the face
@@ -1021,7 +982,7 @@ function buildAB(def) {
   });
   ab.addEventListener('contextmenu', (e) => e.preventDefault()); // long-press on touch
 
-  wrap.append(ab, learn);
+  wrap.append(ab);
   return wrap;
 }
 
@@ -1087,22 +1048,16 @@ function buildChips() {
     });
 
     // The chip is its key's only face (no row anywhere), so it holds the
-    // state and carries the MIDI learn for that key — shown, like every ⊙,
-    // only while a controller is connected.
+    // state for that key.
     inputs[chip.key] = { checked: true };
     rowEls[chip.key] = cell;
-    const learn = document.createElement('button');
-    learn.className = 'learn';
-    learn.textContent = '⊙';
-    learn.addEventListener('click', () => armLearn(chip.key));
-    learnEls[chip.key] = learn;
     onRender(chip.key, (on) => {
       cell.classList.toggle('on', on);
       pill.setAttribute('aria-pressed', String(on));
       pill.textContent = on ? 'on' : 'off';
     });
 
-    cell.append(name, pill, learn);
+    cell.append(name, pill);
     strip.appendChild(cell);
   }
   return strip;
@@ -1150,8 +1105,9 @@ function flashEl(el) {
   for (const section of SECTIONS) {
     controls.appendChild(buildSection(section));
     const defs = bySection.get(section.id);
-    // Ungrouped rows (none at present) come first, then each group in
-    // GROUPS order with its rows in DEFS order.
+    // Ungrouped rows (Audio's five handles, round 9) come first, straight
+    // under the section header, then each group in GROUPS order with its
+    // rows in DEFS order.
     for (const def of defs.filter((d) => !d.group)) {
       const r = rowFor(def);
       if (r) controls.appendChild(r);
@@ -1169,7 +1125,7 @@ function flashEl(el) {
     }
   }
   globals.appendChild(buildChips());
-  document.getElementById('prefs').append(buildTooltipRow(), buildPanelHomeRow(), buildMidiButton());
+  document.getElementById('prefs').append(buildTooltipRow(), buildPanelHomeRow());
 }
 
 // Column or mixer, painted now and again whenever the page changes shape (a
@@ -1198,7 +1154,7 @@ function writeValueCell(def, v) {
     return;
   }
   // Don't reformat a half-typed number under the caret — but a value that
-  // arrived from somewhere else (MIDI, restore, the other panel window) is
+  // arrived from somewhere else (restore, the other panel window) is
   // news, and a focused field must not sit there showing the old one. `v`
   // is stored; the field holds the view, so the typed text is compared in
   // the stored sense.
@@ -1327,11 +1283,22 @@ function syncVideoUI() {
   for (const key of FEEDBACK_KEYS) {
     setGated(key, !video ? GATE.video : key !== 'feedbackVideo' && !fbOn ? GATE.feedback : null);
   }
+  const mirrored = storedOf('mirror') > 0;
+  for (const key of MIRROR_KEYS) {
+    setGated(key, !anyMedium ? GATE.medium : MIRRORS_ONLY.includes(key) && !mirrored ? GATE.mirrors : null);
+  }
+  for (const key of COLOUR_KEYS) setGated(key, !anyMedium ? GATE.medium : null);
+  // sort holds follow motion too (a feedback key, hidden row by row); the
+  // group itself shows whenever either medium is on, as does flow.
   setGroupShown('video', 'sort', anyMedium);
+  setGroupShown('video', 'flow', anyMedium);
   setGroupShown('video', 'feedback', video);
-  // where: follow motion answers to feedback, the other three to a medium,
-  // so the group shows whenever either medium is on.
-  setGroupShown('video', 'gate', anyMedium);
+  // transform is the two pads (feedback keys, hidden row by row) and the
+  // mirrors, which shape stills too: the group shows whenever either
+  // medium is on, like sort.
+  setGroupShown('video', 'transform', anyMedium);
+  // colour is at output and has no gate of its own: whole or gone.
+  setGroupShown('video', 'colour', anyMedium);
   setGroupShown('video', 'engine', anyMedium);
   setSectionOff('video', anyMedium ? null : SECTION_OFF.medium);
 }
@@ -1340,7 +1307,6 @@ function syncAudioUI() {
   const on = inputs.audioEnabled.checked;
   const fbOn = inputs.audioFeedback.checked;
   const clearOn = inputs.audioFbClear.checked;
-  const comb = inputs.audioBody.value === 'comb';
   for (const key of AUDIO_ONLY) {
     // The outermost switch that is off is the one recorded.
     setGated(
@@ -1351,12 +1317,12 @@ function syncAudioUI() {
           ? GATE.smear
           : AUDIO_FB_CLEAR_ONLY.includes(key) && !clearOn
             ? GATE.clear
-            : AUDIO_COMB_ONLY.includes(key) && !comb
-              ? GATE.comb
-              : null,
+            : null,
     );
   }
-  for (const id of ['body', 'smear', 'engine']) setGroupShown('audio', id, on);
+  // The five handles are group-less rows, hidden one by one above; the
+  // engine is Audio's only group.
+  setGroupShown('audio', 'engine', on);
   setSectionOff('audio', on ? null : SECTION_OFF.audio);
 }
 
@@ -1904,129 +1870,6 @@ store.onChanged((changes) => {
     }
   }
 });
-
-// --- MIDI: CC → param map, persisted; learn-mode per param ---
-
-let midiMap = (await store.get({ midiMap: {} })).midiMap; // { cc: paramKey }
-let learnKey = null;
-// The last CC value seen per trigger key, so a trigger fires once per rise
-// through 64 — a held button, or a knob parked high, fires once, not on
-// every message it sends.
-const lastCC = {};
-
-function armLearn(key) {
-  learnKey = learnKey === key ? null : key;
-  for (const [k, el] of Object.entries(learnEls)) {
-    el.classList.toggle('armed', k === learnKey);
-  }
-}
-
-function refreshMapped() {
-  const mapped = new Set(Object.values(midiMap));
-  for (const [k, el] of Object.entries(learnEls)) {
-    el.classList.toggle('mapped', mapped.has(k));
-    const cc = Object.keys(midiMap).find((c) => midiMap[c] === k);
-    el.textContent = cc !== undefined ? cc : '⊙';
-    el.dataset.tip =
-      cc !== undefined
-        ? `MIDI learn — this parameter is bound to CC ${cc}. Click to arm, then move a controller knob to rebind it.`
-        : 'MIDI learn: click to arm this parameter, then move a controller knob to bind it. Click again to cancel.';
-  }
-}
-refreshMapped();
-
-// The ⊙ learn buttons stay out of sight until a controller is connected
-// (finding 10): `midi-device` on <body> shows them. No Web MIDI, a refused
-// permission or zero inputs all leave them hidden; the MIDI block's status
-// line says which.
-function setMidiDevices(count) {
-  document.body.classList.toggle('midi-device', count > 0);
-  if (count === 0 && learnKey) armLearn(learnKey); // disarm a learn nobody can answer
-}
-
-let midiDevices = 0;
-const midiHandlers = {
-  onStatus(text) {
-    document.getElementById('midi-status').textContent = text;
-  },
-  onDevices(count) {
-    midiDevices = count;
-    setMidiDevices(count);
-  },
-  onCC(cc, value) {
-    if (learnKey) {
-      // Unmap any previous CC for this param, then bind.
-      for (const c of Object.keys(midiMap)) {
-        if (midiMap[c] === learnKey) delete midiMap[c];
-      }
-      midiMap[cc] = learnKey;
-      store.set({ midiMap });
-      learnKey = null;
-      for (const el of Object.values(learnEls)) el.classList.remove('armed');
-      refreshMapped();
-      return;
-    }
-    const key = midiMap[cc];
-    if (!key) return;
-    const def = defByKey[key];
-    if (!def) return;
-    if (def.type === 'trigger') {
-      const was = lastCC[key] ?? 0;
-      lastCC[key] = value;
-      if (value >= 64 && was < 64) fireTrigger(key);
-      return;
-    }
-    let v;
-    if (def.type === 'toggle') {
-      v = value >= 64;
-    } else if (def.type === 'select') {
-      v = def.options[Math.round((value / 127) * (def.options.length - 1))];
-    } else {
-      // The CC sweeps the VIEW, so turning a controller up is more of what
-      // the row shows (amount up = threshold down).
-      v = quantize(def, fromView(def, def.min + (value / 127) * (def.max - def.min)));
-    }
-    queueWrite(key, v);
-    setUI(key, v);
-  },
-};
-
-// One request per panel: the window and side panel ask at boot; the strip's
-// frame asks when MIDI… is clicked (buildMidiButton). Granted, the button
-// steps aside and the MIDI line takes over once a device is there (a moment
-// of "no device" first if none is); refused, it says so and stays, so the
-// player can try again on a page that allows it.
-let midiAsk = null;
-const startMIDI = () => (midiAsk ??= initMIDI(midiHandlers));
-
-if (!HOSTED) {
-  startMIDI();
-} else {
-  const btn = document.getElementById('midi-connect');
-  let flashTimer = 0;
-  const flashBtn = (text, then) => {
-    clearTimeout(flashTimer);
-    btn.textContent = text;
-    btn.classList.add('done');
-    flashTimer = setTimeout(() => {
-      btn.textContent = 'MIDI…';
-      btn.classList.remove('done');
-      then?.();
-    }, 900);
-  };
-  btn.addEventListener('click', async () => {
-    if (midiAsk) return; // already asking, or already granted
-    const granted = await startMIDI();
-    if (!granted) {
-      midiAsk = null; // a refusal can be asked again
-      flashBtn('refused');
-    } else if (midiDevices > 0) {
-      btn.hidden = true;
-    } else {
-      flashBtn('no device', () => (btn.hidden = true));
-    }
-  });
-}
 
 // --- Audio status line (finding 7): what the active tab is processing ---
 // Content scripts post `{type: 'deflection:stats', op: 'put', audio}` to the

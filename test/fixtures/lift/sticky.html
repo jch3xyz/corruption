@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Lift fixture: sticky bars and a window scroll listener that reads
+     scrollY and appends more content near the end (infinite scroll). -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>lift fixture: sticky + scroll listener</title>
+<style>
+  body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }
+  #hero { height: 120px; background: #cde; }
+  #sticky { position: sticky; top: 0; height: 40px; background: #246; color: #fff; }
+  #stickyb { position: sticky; bottom: 0; height: 32px; background: #642; color: #fff; }
+  p { margin: 0; padding: 6px 16px; height: 28px; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<div id="hero">hero</div>
+<div id="sticky">sticky top bar</div>
+<div id="feed"><p id="top">first item</p></div>
+<div id="stickyb">sticky bottom bar</div>
+<script>
+  const feed = document.getElementById('feed');
+  const add = (n) => { for (let i = 0; i < n; i++) { const p = document.createElement('p'); p.textContent = 'item'; feed.appendChild(p); } };
+  add(40);
+  window.__loads = 0;
+  window.__lastY = 0;
+  window.__events = 0;
+  window.addEventListener('scroll', () => {
+    window.__events++;
+    window.__lastY = window.scrollY;
+    const el = document.documentElement;
+    if (window.__loads < 3 && window.scrollY + window.innerHeight >= el.scrollHeight - 200) { window.__loads++; add(10); }
+  });
+</script>
+</body>
+</html>

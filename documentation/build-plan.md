@@ -26,10 +26,50 @@ images are always one-shot sorted stills (image feedback removed
 2026-10-12). The audio smear is independent (`audioFeedback`), and since
 the detangle no visual slider reaches it.
 
+**Since 2026-12-06 it is also John's live-performance instrument**: sets
+played in the browser by mouse on a shared screen, where the knobs moving
+on screen are part of what the audience sees. The installation and the
+stranger remain; the balance to hold is usability against bloat, decided
+from what he actually uses (round 9, below).
+
 Runs on a kiosk (Mac mini M4) for weeks unattended. Vanilla JS, Manifest V3,
 no build step — "Load unpacked" points at `source/`.
 
 ## Status — everything below is committed and harness-verified
+
+**Handoff, 2026-12-06, later the same day (round 10, the first
+addition).** Branch `round-10-additions`, cut from `round-9-cuts`; nothing
+pushed. **Zoom and twist in the feedback loop** (`feedbackZoom`,
+`feedbackTwist`, 0 at rest, bit-identical there), played on a second pad
+in a new Video group, **transform**, which also holds the drift pad; five
+effect columns again (in view from 1440). **The drift pad's left-right
+mirror is fixed** at the view (`driftX` is `invert: true`). **Mirror →
+kaleidoscope at output** (`mirror`, `mirrorAngle`), in the transform
+group, for videos and images. **The colour column** (`hueShift`, a knob;
+`splitX`/`splitY`, a pad), also at output — no invert (John: "forget the
+invert"); six effect columns, in view from 1634 px. **A grain layer was
+built, moved and removed** (2026-12-07: John heard it before the body,
+then after everything, then "remove the grain effect entirely, it's not
+adding much to the experience"; tag `audio-grain`). Version 0.10.5.
+Suites at head (headless): visual 118/118, panel 431/431, strip 75/75,
+text 35/35, audio 26/26. Next: John's real-Chrome pass (the
+checklist's round-9 and round-10 items), then his pick from the
+additions queue in `design-review.md`.
+
+**Handoff, 2026-12-06 (round 9, the cuts).** Branch `round-9-cuts`, one
+commit per cut, nothing pushed; tag `pre-round-9` is the tree before it.
+From John's field data (performing and the gallery): span, the soft
+barrier, MIDI, the comb body, the gated exciter and follow are **deleted**;
+the panel is regrouped to sort · flow · feedback and one audio effect; the
+DEFAULTS are his gallery settings; the strip is the default home again;
+the strip lifts the end of a scrolling page. Suites at head (headless):
+visual 91/91, panel 387/387, strip 75/75, text 35/35, audio 26/26.
+**Everything below this paragraph is the log as it was
+written**: entries before round 9 describe MIDI, the comb, follow, the
+where group, span and the soft barrier as they stood then. Round 9's entry
+and `design-review.md` (Round 9) say what replaced them. Next: John's
+real-Chrome pass on the checklist's round-9 items, then the additions
+queue in `design-review.md`.
 
 **Handoff, 2026-10-12 (end of the cloud session; John continues locally).**
 Branch `claude/release-packaging-options-w09tf2`, draft PR #1, everything
@@ -98,9 +138,21 @@ These are measured starting points, **not John's ears yet** — the A/B and the
 balance are the open item below. The previous sound is exactly reachable at
 `audioDirect` 0 + `audioFbReturn` 1, which is how to compare.
 
+**Audio defaults moved again 2026-12-06 (round 9), and these are John's
+ears:** `audioDirect` 0, `audioBodyMix` 2, `audioFbReturn` 0.75,
+`audioFbWobble` 0.01 — what he leaves running in the gallery. They measure
+like the pre-rework sound (envelope correlation −0.01); he chose that
+knowing it, with dry promoted to a handle he plays to bring the source
+back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
+
 **Remaining:**
 
-- **Audio A/B — the aesthetic call, open.** The rework is built and
+- **Audio A/B — closed 2026-12-06 (round 9): modal + continuous.** John
+  always ran modal with the continuous exciter and found follow "borderline
+  reducing the actual effect"; the comb, the gated exciter and follow are
+  deleted (tag `pre-round-9`). The long-session coherence worry below is
+  moot at his settings (dry 0: the fixed chord is all there is). The item
+  as it stood: ~~the aesthetic call, open.~~ The rework is built and
   harness-verified; what the numbers cannot settle is which apparatus wins and
   where the balance sits. In real Chrome: browse a talking-head video and a
   music video back to back, flip `audioBody` modal ↔ comb (modal = struck
@@ -439,6 +491,101 @@ balance are the open item below. The previous sound is exactly reachable at
   can replay jitter and the soft draw. Suites (headless): visual 99/99 (84
   before), panel 399/399 (392 before), strip 52/52, text 35/35.
 
+  **Round 9 — the cuts (John's field data, 2026-12-06).** The piece has
+  become what he performs with, and he came back from sets and the gallery
+  with what he does and does not touch; he asked for new things to play
+  and for the unfinished removal of knobs, and chose the cuts first. Full
+  reasoning, the field data and the trade-offs are in design-review.md
+  (Round 9). Tag `pre-round-9` marks the tree before; branch
+  `round-9-cuts`. (1) `e388995` **span and the soft barrier deleted**
+  (never used) — the sort shader is byte-identical to the edges commit;
+  version 0.9.0. (2) `5c67075` **MIDI deleted** (he will never attach a
+  controller; the knobs moving on the shared screen are the show):
+  midi.js, learn, every ⊙, the device block, the strip's MIDI… button;
+  rows are label · control · value; the column and the mixer are
+  pixel-identical. (3) `3aefe05` **the comb body, comb damp, the gated
+  exciter and follow deleted** — the A/B closes as modal + continuous;
+  56 renders through the real worklet (7 settings × 4 inputs × mono and
+  stereo) hash identically before and after. (4) `fed407a` **the
+  regroup**: Video = sort (amount · sort by · jitter · edges · follow
+  motion) · flow (direction · flow · flow scale · flow speed) · feedback
+  (+ clear buffer as its last row); ribbons to the engine; the where
+  group dissolved; Audio = mix · dry · tail · level · wobble with no
+  caption, the smear switch, body amount, ring time and drive in the
+  engine; **DEFAULTS = his gallery settings** (dry 0, body amount 2,
+  level 0.75, wobble 0.01 — envelope correlation −0.01 at rest, 0.94 at
+  the settings the conservation gate still pins); four effect columns,
+  220 px minimum, in view from 1280. (5) `86a35c9` **the strip is the
+  default home again** — both problems that demoted it are gone. (6)
+  `b8b2e1e` **the lift** — John asked for the page to be lifted, not
+  covered; twelve in-page techniques were measured against nine layouts
+  (`test/harness/lift.html`) and the one that is harmless everywhere
+  ships, always on: where the document itself scrolls, `<html>` gets
+  bottom padding and scroll padding the height of the strip, self-checked
+  and restored byte for byte. App shells, fixed footers and sticky bars
+  stay covered; a docked window would lift everything and was assessed,
+  not built (design-review.md, *The lift*). Stored params 48 → 42. Suites
+  (headless): visual 91/91, panel 387/387, strip 75/75, text 35/35, audio
+  26/26. Not verified: anything in real Chrome.
+
+  **Round 10 — additions: zoom and twist (John, 2026-12-06: "yes, zoom
+  and twist").** Logged in design-review.md (Round 10). (1) `27e2902`
+  **the loop transform** — the composite's history sample goes from
+  `vUV + uDrift` to a similarity transform about the frame's centre:
+  `feedbackZoom` (per-frame scale, ±0.05; up = the trail grows outward)
+  and `feedbackTwist` (degrees per frame, ±5; right = clockwise), the
+  2×2 matrix built on the CPU with the frame's aspect; at 0 / 0 a uniform
+  flag keeps the old expression (bit-identical); with the transform on, a
+  sample outside the frame has no history. Played on a second pad, **zoom
+  · twist** (`PADS.spin`, fields z and t), in a new Video group
+  **transform** with the drift pad (the feedback column was full); the
+  group hides whole with feedback off. Five effect columns: 204 px
+  minimum, in view from 1440, the lane scrolling at 1280. Version 0.10.0.
+  (2) `d1a8e47` **the drift pad's x was mirrored** — a positive stored
+  `driftX` carries the trail left; the pad now plays −driftX
+  (`invert: true`), storage and the resting look untouched; tier 0 pins
+  the drift's sense for the first time. (3) `1a30e0a` **mirror →
+  kaleidoscope at output** — `mirror` (0–8 mirror lines through the
+  centre: 1 a mirror, 2 four-way, 3 and up a kaleidoscope) and
+  `mirrorAngle` (a knob, hidden at 0), a fold in `present`
+  (`shaders/output.js`) in pixel space; the accumulator is untouched and
+  at 0 the passthrough runs as before; the kept wedge is the plain
+  picture bit for bit; a sample folded out of the frame bounces back in.
+  Videos and images; both rows in transform, no new column. (4) `da48625`
+  **the colour column** — `hueShift` (a knob: a rotation about the grey
+  axis, exact channel swaps at 120 and 240) and `splitX`/`splitY` (a pad:
+  red the way it is pushed, blue the other way, green stays), in the
+  output program in the order fold · split · hue; no invert, on John's
+  word; a new Video group, colour — six effect columns, in view from
+  1634 px. Version 0.10.2. Stored params 42 → 49. Suites (headless):
+  visual 118/118, panel 431/431, strip 75/75, text 35/35, audio 26/26. (5)
+  **the grain layer — built (`e8496ea`), moved to the end of the chain
+  (`21c115b`), removed (`9e80915`).** Granular audio, John's own idea:
+  hold, cloud, stutter and pitch scatter from one engine (a 3 s memory of
+  windowed grains), first feeding the body, then — after he listened to
+  renders — over the finished sound. After a second listen: "it's not
+  adding much to the experience." The removal is an exact revert (source
+  and tests byte-identical to `a336f3c` apart from the version, 0.10.5);
+  the working layer is tag `audio-grain`. Not verified: real
+  footage, the ranges by eye (at trail 0.999 the useful area of the zoom
+  · twist pad is its inner fifth), the mirrors' ceiling of 8.
+
+  **Open items John holds (revised 2026-12-06 after round 9):** (7) is
+  closed (modal + continuous; follow deleted) and (2) is decided again
+  (the strip). New from round 9: (10) by ear, in real Chrome — the new
+  defaults and the regrouped panel; (11) whether the smear switch should
+  exist at all (level 0 silences the wash) and whether the four
+  smear-clear rows stay; (12) the additions queue (design-review.md,
+  Round 9): feedback zoom/twist, the pointer magnet, an output stage
+  (mirror/kaleidoscope, invert, hue/channel split), hold, scenes with a
+  morph time, granular audio — none decided (since then: zoom and twist,
+  mirrors and the colour column are in; granular was built and removed,
+  2026-12-07); (13) "only one audio effect" is named, not answered — the
+  grain layer was the attempt and it did not add enough; (14) whether the partial lift is enough, or the
+  covered layouts (Shorts-style shells, fixed footers) matter enough in
+  his sets to build the docked window — which a tab share would not
+  capture. The list as it stood before round 9:
+
   **Open items John holds (2026-10-11; (2) reinstated 2026-10-12; revised
   after round 5):** (1) the in-page first-run mark, the remaining half of
   the seam; (2) ~~which home is the default~~ — decided 2026-10-12: the
@@ -483,8 +630,8 @@ source/
 │   ├── overlay.js                 # sibling canvas; object-fit/position replication
 │   └── metrics.js                 # FrameGovernor (rVFC presentedFrames deltas)
 ├── gl/  context.js · pipeline.js · shaders/{common,passthrough,composite,sort}.js
-├── audio/ graph.js · worklet.js · dsp.js · fft.js   # worklet = body engine + smear layer
-└── panel/ panel.html · panel.js · panel.css · midi.js  # one page for every home; layout follows its shape (rail / mixer / column)
+├── audio/ graph.js · worklet.js · dsp.js · fft.js   # worklet = modal body + smear layer; fft.js serves the harness only
+└── panel/ panel.html · panel.js · panel.css  # one page for every home; layout follows its shape (rail / mixer / column)
     └── defs.js                    # the control table (sections, ranges, hover copy)
                                    # + the pure value helpers, shared with its harness
 ```
@@ -503,7 +650,7 @@ Design invariants that hold everywhere:
   toward top. The audio engines deliberately do NOT mirror this grammar —
   that mirroring was the first audio attempt's mistake (tag `audio-v1`).
 - Params: panel writes chrome.storage.local (throttled ~30 Hz), content
-  scripts subscribe; MIDI learn maps one CC per param.
+  scripts subscribe. (MIDI learn was removed in round 9.)
 
 ## Hard-won corrections (do not relearn these)
 
@@ -588,6 +735,12 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   read as timeout since Phase 4), and the still-re-render check nudged
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
+- **Totals at round 10 (2026-12-06, headless):** visual 118, panel 431,
+  strip 75, text 35, audio 26. `node test/headless.mjs lift` prints the
+  lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
+  audio suite's comb, follower and gated-exciter tiers and the panel
+  suite's MIDI checks are gone, and the audio suite gained resting-state
+  and determinism checks at John's defaults.
 - Audio suite: `http://localhost:8437/test/harness/audio.html` — tier 1 (pure
   DSP, incl. the comb's tuning/decay/reset) + tier 2 (both engines + feedback
   layer through OfflineAudioContext) are fully deterministic, 34 checks; tier 3
@@ -622,49 +775,99 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
 
 ## John's manual checklist (needs real Chrome; not yet all exercised)
 
-- **The strip on YouTube at your width (opt-in since the window became
-  the default).** Load unpacked from `source/` at the branch head, set
-  `panel lives in` to `bottom strip` and reload the page. **The
-  rail:** 40 px along the bottom with the `CORRUPTION ▴` tab standing above
-  its right end; a click on the title or a gap unfolds it, a click on a
-  chip or a preset does only that; the tab folds and unfolds without taking
-  focus from the player; the A/B, chips, presets and ▴ easy to hit; the A/B
-  latches on a click and compares while held past 600 ms; the four chips
-  drop their medium; Ctrl+Shift+P folds and unfolds; fullscreen hides the
-  strip and the tab. **The mixer:** sort · feedback · body · smear spread
-  across your width with no sideways scroll; the prefs line (*panel lives
-  in*, tooltips) wraps inside the cluster and never runs into *flow scale*;
-  `engine ▸` on a title line unfolds a captioned column; hovering a row
-  shows a bubble beside it (none on the rail); switching feedback or smear
-  off folds its knobs away under the switch; the audio status line under
-  AUDIO names sources on a playing video (the stats plumbing content
-  script → service worker → panel is untested outside the harness); the
-  toolbar badge reads ON and clears on Ctrl+Shift+D; how badly the rail
-  and the mixer sit over the player's own controls. **On YouTube with the
-  strip, no MIDI prompt or console violation until MIDI… is clicked**
-  (DevTools console open from the load); then click it with a controller
-  plugged in: does the page allow it (the MIDI line names the device), or
-  does it flash *refused*?
-- **The window (the default) and the side panel.** With nothing stored (or
-  `panel lives in` set back to `window`), Ctrl+Shift+P: it opens as the
-  column at 400 × 720. Drag it wide (≥ 900 px
-  and at least 2:1): it becomes the mixer, and tall again the column, the
-  `engine ▸` disclosures moving with it. Close it and reopen: the same place
-  and shape. Leave it a minute (the service worker sleeps) and click the
-  icon: it focuses the window rather than opening a second. Then `side`,
-  close, Ctrl+Shift+P: the column; does the side panel open, does a second
-  icon click close it, does MIDI work there without a new prompt?
+Rewritten for round 9 (2026-12-06): the MIDI, span / soft barrier, follow
+and comb items went with their features.
+
+- **Round 9, first.** Reload the extension from `source/` on branch
+  `round-9-cuts`. Stored values beat code defaults, so press **default**
+  to hear and see the new resting state. A preset saved before the round
+  still loads; its dead keys are ignored.
+  - **The new defaults by ear:** dry 0, body amount 2, level 0.75, wobble
+    0.01 — is this the gallery sound? Ride **dry** up on a talking head:
+    the words should come back through the wash. Ride mix and wobble.
+  - **The regrouped panel under your hand:** sort (amount · sort by ·
+    jitter · edges · follow motion), flow (direction · flow · flow scale ·
+    flow speed — scale and speed should fold away at flow 0), feedback
+    with **clear** as its last row, and one audio column (mix · dry · tail
+    · level · wobble). Open the Audio engine and switch smear off: tail,
+    level and wobble disappear from the main column — acceptable, or
+    should the switch go (level 0 does the same)?
+  - **The strip as the default:** with nothing stored for *panel lives in*
+    (or set to `bottom strip`), every page carries the rail. No MIDI
+    prompt or console violation on any site. Check the kiosk profile: a
+    profile that should not show the rail needs `panel lives in` set to
+    `window` once.
+  - **The lift:** on a YouTube watch page, a news article and a search
+    page, scroll to the very end with the rail and then with the mixer —
+    the last content should clear the strip (`<html>` carries
+    `padding-bottom` and `scroll-padding-bottom`). Shorts, TikTok and
+    Twitch should look exactly as before (covered). Fold and unfold at the
+    bottom of a long page; fullscreen a video and exit; switch the home to
+    window and reload: `<html>` should have no leftover style. On
+    github.com with DevTools open: no CSP violation from the lift.
+    Navigate YouTube home → Shorts → back: the lift comes and goes.
+- **Round 10: zoom and twist** on a playing video with feedback on. The
+  **zoom · twist** pad in the transform column: push up — the trail
+  should grow outward from the centre, the tunnel coming toward you;
+  down — it sinks to the centre; right — it turns clockwise; a diagonal
+  is the spiral. With drift too, the spiral's eye slides. Borders should
+  show the fresh frame, not streaks. Try it at trail 0.81 and near 0.999:
+  is the whole pad usable at the first, and is the inner fifth too
+  twitchy at the second? Does a long zoomed trail read as glow or as
+  mush? Double-click the pad: both back to 0, and the picture is exactly
+  the round-9 one. Switch feedback off: the transform column disappears.
+  **The drift pad:** push right — the trail should now go right (it was
+  mirrored); at rest the dot sits right of centre and x reads 0.0025.
+- **Round 10: mirrors** on a playing video and on a page of images.
+  **mirrors** at 1: the right half on both sides; turn **mirror angle**
+  to 90 (the bottom half), 180 (the left), 45 (a diagonal — the corners
+  should show picture, never black). 2: four-way. 3 and up: a
+  kaleidoscope; turn the angle and the figure turns clockwise. Back to 0:
+  the angle knob folds away and the picture is exactly as before. With
+  the sort and a zoom · twist spiral underneath, the fold should stay
+  perfectly symmetric. Is 8 enough? Do the bounced corners on a wide
+  video bother you? Pause a video and turn the angle: nothing moves until
+  it plays (known). Images should re-fold at once.
+- **Round 10: colour** on a playing video and on a page of images.
+  **hue**: turn the knob — every colour goes round the wheel, greys and
+  whites hold; 120 and 240 are the clean swaps. **split**: push the point
+  right — red fringes to the right, blue to the left; push up — red up.
+  Is ±0.05 the right reach? With hue up too, the fringes change colour:
+  right, or should they stay red and blue? With mirrors on, the figure
+  should stay symmetric with the fringes inside it. Double-click each:
+  the picture is exactly as before. Six columns: at your width all in
+  view; on a laptop the lane scrolls to reach colour and audio.
+- **The strip on YouTube at your width.** **The rail:** 40 px along the
+  bottom with the `CORRUPTION ▴` tab standing above its right end; a click
+  on the title or a gap unfolds it, a click on a chip or a preset does
+  only that; the tab folds and unfolds without taking focus from the
+  player; the A/B latches on a click and compares while held past 600 ms;
+  the four chips drop their medium; Ctrl+Shift+P folds and unfolds;
+  fullscreen hides the strip and the tab. **The mixer:** sort · flow ·
+  feedback · transform · colour · audio across your width with no
+  sideways scroll from 1634 (it scrolls at 1512 and under);
+  the prefs line wraps inside the cluster; `engine ▸` on a title line
+  unfolds a captioned column; hovering a row shows a bubble beside it
+  (none on the rail); the audio status line under AUDIO names sources on
+  a playing video (the stats plumbing content script → service worker →
+  panel is untested outside the harness); the toolbar badge reads ON and
+  clears on Ctrl+Shift+D; how badly the rail and the mixer sit over the
+  player's own controls.
+- **The window and the side panel.** Set `panel lives in` to `window`,
+  Ctrl+Shift+P: it opens as the column at 400 × 720. Drag it wide (≥ 900
+  px and at least 2:1): it becomes the mixer, and tall again the column,
+  the `engine ▸` disclosures moving with it. Close it and reopen: the same
+  place and shape. Leave it a minute (the service worker sleeps) and click
+  the icon: it focuses the window rather than opening a second. Then
+  `side`, close, Ctrl+Shift+P: the column; does the side panel open, does
+  a second icon click close it?
 - **A strict-CSP site (github.com)** with the strip as home: if the page's
   Content Security Policy refuses the extension's iframe, the strip should
   remove itself within 8 s, leave the page as it was, and the icon and
   shortcut then open the window.
-- **MIDI** in every home: the ⊙ column must appear only when a controller
-  is present; learn and bind one knob per home. In the mixer at 1280 wide,
-  judge the known squeeze (the ⊙ column narrows the lane's sliders to
-  ~30 px and truncates the selects).
 - Visual suite re-run in real Chrome (the embedded pane starves rVFC and
-  can't adjudicate it — verified identical at baseline; headless Chrome
-  runs it green since round 6, on SwiftShader rather than your GPU).
+  can't adjudicate it; headless Chrome runs it green since round 6, on
+  SwiftShader rather than your GPU).
 - **The boot guard (Errors page stays empty).** At chrome://extensions,
   open CORRUPTION's **Errors** and clear them. Then, without touching the
   extensions page again, reload a YouTube tab, play a video, click through
@@ -681,34 +884,21 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   glides; 90 sends the bright to the right edge, 180 hangs it from the
   bottom. Flow back to 0.5: the swirls' whole pattern turns. In the mixer,
   is the 24 px knob readable, is drag-up = clockwise right, and is 2 px per
-  degree the right rate? A MIDI knob on it should sweep once round.
-- **Where: edges, span, soft barrier** on real footage. Edges right
-  (0.3–0.6): outlines and texture shred, skin, sky and walls hold; left
-  (−0.3 to −0.7): fills tear, outlines stay drawn; then follow motion up
-  too — only moving edges go. Span 16–48: fine banding in cells along the
-  sort direction (turn the direction knob; the walls turn with it); 256+:
-  whole-frame tears. Soft barrier with amount ~0.5: ribbon ends fray and
-  shimmer; at the resting amount past ~0.05 it dissolves the black
-  barrier itself — keep, or floor the band at black? The mixer at 1512:
-  five columns in view; at 1280 the lane scrolls sideways.
-- **Clear buffer** on a playing video with feedback on: unfold the Video
-  engine, click **clear** — the trail wipes to a clean frame at once on
-  every video on the page, and builds again; bind a MIDI button to it and
-  tap a rhythm (a held button fires once). Reload the page: nothing clears
-  on load.
+  degree the right rate?
+- **Edges** on real footage. Right (0.3–0.6): outlines and texture shred,
+  skin, sky and walls hold; left (−0.3 to −0.7): fills tear, outlines stay
+  drawn; then follow motion up too — only moving edges go.
+- **Clear buffer** on a playing video with feedback on: click **clear** at
+  the bottom of the feedback column — the trail wipes to a clean frame at
+  once on every video on the page, and builds again. Reload the page:
+  nothing clears on load.
 - **The feedback blend** on a bright moving video: feedback on, switch
   blend to screen and then add, and ride blend amount — the trail should
   read over light material where brighter hid it; add should burn toward
   white with blend amount as the leash, and true black should still hold;
   try mix below 1 (an echo) and at 1 (a freeze-fade pulse).
-- **The source-following body:** follow at 1 on a talking head, then on a
-  music video — does each ring its own? The chord should settle on the
-  voice and hold through pauses, sit on the music's tonal centre or bass,
-  glide rather than click, and go home on noise or dense mixes. Then ride
-  body amount up (where follow is heard most) and leave it running across
-  several videos: does the night still cohere?
 - Audio plumbing: page mute/volume through the chain; a cross-origin-audio
-  site stays untouched w/ console log; MIDI sweep.
+  site stays untouched w/ console log.
 - Visual: fullscreen/theater tracking, 5× SPA navigation canvas-leak check,
   DRM trailer untouched, 30-min GPU-memory flatness (rides Phase 6 soak).
 - Text mode — **the aesthetic call is the only thing left**: flip
@@ -727,5 +917,5 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   literals; any DSP as pure chrome-free modules (that's what makes it testable).
 - Every phase/iteration = one commit, made only after its harness gate runs.
   Commit messages explain the *why* and record verification results.
-- documentation/: parameters.md (knobs, shader/DSP mapping, MIDI),
+- documentation/: parameters.md (knobs, shader/DSP mapping),
   site-notes.md (per-site quirks), this file (plan/status/handoff).

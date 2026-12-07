@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Lift fixture: an app shell that fills the viewport; the root does not
+     scroll, an inner list does, a player fills the rest and its control bar
+     sits on the viewport's bottom edge.
+     default  sized in 100dvh, body overflow hidden (the common form)
+     ?open=1  no overflow lock on the root (it just happens not to scroll)
+     ?pct=1   sized by the height:100% chain instead of viewport units -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>lift fixture: app shell</title>
+<style>
+  html, body { margin: 0; }
+  body { overflow: hidden; font: 14px/1.5 system-ui, sans-serif; background: #111; color: #ddd; }
+  html.open body { overflow: visible; }
+  .app { height: 100vh; height: 100dvh; display: grid; grid-template: 48px 1fr 44px / 1fr 240px; }
+  html.pct, html.pct body { height: 100%; }
+  html.pct .app { height: 100%; }
+  #top { grid-column: 1 / 3; background: #223; }
+  #player { background: #000; border: 2px solid #446; box-sizing: border-box; }
+  #inner { grid-row: 2 / 4; grid-column: 2; overflow: auto; background: #1a1a1a; }
+  #inner p { margin: 0; padding: 6px 12px; height: 28px; box-sizing: border-box; }
+  #controls { grid-column: 1; background: #334; }
+</style>
+<script>
+  const q = new URLSearchParams(location.search);
+  for (const k of ['pct', 'open']) if (q.get(k) === '1') document.documentElement.classList.add(k);
+</script>
+</head>
+<body>
+<div class="app">
+  <div id="top">app bar</div>
+  <div id="player">player</div>
+  <div id="inner"><script>for (let i = 0; i < 59; i++) document.write(`<p>item ${i}</p>`);</script><p id="end">last item</p></div>
+  <div id="controls">player controls, on the bottom edge</div>
+</div>
+</body>
+</html>

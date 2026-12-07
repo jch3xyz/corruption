@@ -53,7 +53,7 @@ h1 {
 /* The A/B: the biggest thing in the panel, readable from across a room. */
 .ab-row {
   display: grid;
-  grid-template-columns: 1fr 28px;
+  grid-template-columns: 1fr;
   gap: 10px;
   align-items: center;
 }
@@ -153,9 +153,6 @@ h1 {
 .chip-name:not(button) { cursor: default; }
 .chip-name:not(button):hover { color: #9a9a70; text-decoration: none; }
 
-/* The chip's MIDI learn, under its pill; hidden with the rest until a device. */
-.chip .learn { width: 100%; height: 18px; }
-
 /* Presets: default · A · B · C · save… (· undo), under a small caption. */
 .group-head.presets-head { margin: 18px 0 5px; }
 
@@ -243,8 +240,10 @@ h2 {
 
 .section .status:empty { display: none; }
 
-/* Groups inside a section (M4/M8): sort · feedback · engine, body · smear ·
-   engine. A small caption, then the rows; engine folds away. */
+/* Groups inside a section (M4/M8; round 9; transform and colour, round 10):
+   sort · flow · feedback · transform · colour · engine in Video; in Audio the five handles sit straight under the header
+   with no group, then the engine. A small caption, then the rows; engine
+   folds away. */
 .group { margin: 12px 0 0; }
 
 .group-head {
@@ -278,7 +277,7 @@ h2 {
 .row {
   display: grid;
   /* 104px is the widest label in the table — no label wraps. */
-  grid-template-columns: 104px 1fr 62px 28px;
+  grid-template-columns: 104px 1fr 62px;
   gap: 10px;
   align-items: center;
   margin: 6px -4px;
@@ -296,7 +295,6 @@ h2 {
 .row > .knob.trigger { justify-self: start; padding: 3px 14px; }
 .btn.trigger:active:not(:disabled) { border-color: #e8e864; color: #e8e864; }
 .row > .value { grid-column: 3; }
-.row > :nth-child(4) { grid-column: 4; }
 
 .row label { color: #9a9aa2; }
 
@@ -376,7 +374,7 @@ input[type='range']::-webkit-slider-thumb {
    the trail goes that way. The square is the knob cell; faint axes cross at
    zero (--zx/--zy, set by panel.js), the dot is the current pair, the two
    typed fields stand x above y in the value cell with their axis letter in
-   the gap beside them, and the ⊙ pair stacks the same way. */
+   the gap beside them. */
 .row.pad-row { margin-top: 8px; margin-bottom: 8px; }
 
 .pad.knob {
@@ -422,7 +420,7 @@ input[type='range']::-webkit-slider-thumb {
 .pad-field { position: relative; display: block; }
 
 .pad-field::before {
-  content: attr(data-axis);
+  content: attr(data-cap);
   position: absolute;
   right: calc(100% + 4px);
   top: 50%;
@@ -430,8 +428,6 @@ input[type='range']::-webkit-slider-thumb {
   color: #6c6c76;
   font-size: 10px;
 }
-
-.pad-learn { display: flex; flex-direction: column; gap: 6px; }
 
 /* A knob (round 8 part 2): one value as a rotary — the direction. The dial
    is the knob cell: a ring, a small tick at 0 above it, and the pointer at
@@ -471,33 +467,6 @@ select {
   padding: 3px 4px;
 }
 
-/* MIDI learn stays hidden until a controller is connected (finding 10),
-   and its column goes with it, so the knobs get the width back. */
-body:not(.midi-device) .learn { display: none; }
-body:not(.midi-device) .row { grid-template-columns: 104px 1fr 62px; }
-body:not(.midi-device) .row > :nth-child(4) { display: none; }
-body:not(.midi-device) .ab-row { grid-template-columns: 1fr; }
-
-.learn {
-  width: 26px;
-  height: 22px;
-  background: #1e1e24;
-  color: #777;
-  border: 1px solid #2e2e36;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 10px;
-  padding: 0;
-}
-
-.learn.armed {
-  background: #4a4a20;
-  color: #e8e864;
-  border-color: #e8e864;
-}
-
-.learn.mapped { color: #b8b860; }
-
 .btn {
   background: #1e1e24;
   color: #b8b8c0;
@@ -517,18 +486,6 @@ body:not(.midi-device) .ab-row { grid-template-columns: 1fr; }
   border-color: #e8e864;
   color: #e8e864;
 }
-
-.midi {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid #232329;
-}
-
-/* MIDI is a feature, not the primary mode (John, 2026-10-11): the whole
-   block waits out of sight until a controller is connected. */
-body:not(.midi-device) .midi { display: none; }
-
-#midi-status { color: #7a9a7a; }
 
 .hint { color: #55555c; margin: 6px 0 0; }
 
@@ -593,12 +550,15 @@ body:not(.midi-device) .midi { display: none; }
    always the mixer; the window becomes it when dragged wide (at least
    900 px and twice as wide as tall); the side panel never does. The
    MIXER: the global block as a cluster at the left (A/B, the mediums, the
-   presets, the prefs), then the five effect groups as columns — sort ·
-   feedback · where · body · smear — all in view from 1440 px with no
-   sideways scroll, each column spreading from 204 to 340 px as the width
-   allows; at 1280 the lane scrolls sideways (round 8 part 3: where took a
-   column of its own, and 1280 is not a typical laptop); an unfolded engine
-   adds a column. In the strip at rest (the media query
+   presets, the prefs), then the six effect columns — sort · flow ·
+   feedback · transform · colour · audio (round 9: where dissolved into
+   sort, the flow took a column, and Audio is one effect; round 10:
+   transform, the two pads that move the trail and the mirrors beneath
+   them, then colour, the hue and the split) — all in view from 1634 px
+   with no sideways scroll (1728 and 1920 of the tested widths), each
+   column spreading from 204 to 340 px as the width allows; at 1512, 1440
+   and 1280 the lane scrolls sideways; an unfolded engine adds a
+   column. In the strip at rest (the media query
    below) it is the RAIL: one line with the A/B, the chips, the presets and
    the fold button. Same markup, same script — only placement. --- */
 :root[data-layout='mixer'] body { flex-direction: row; height: 100vh; }
@@ -622,13 +582,11 @@ body:not(.midi-device) .midi { display: none; }
 :root[data-layout='mixer'] .chips { grid-column: 1; grid-row: 3; margin: 0; gap: 5px; }
 :root[data-layout='mixer'] #presets { grid-column: 1; grid-row: 4; margin: 0; align-self: start; gap: 4px; }
 :root[data-layout='mixer'] #prefs { grid-column: 1; grid-row: 5; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; min-width: 0; }
-:root[data-layout='mixer'] .midi { grid-column: 1; grid-row: 6; margin: 0; padding: 0; border: none; align-self: start; }
 :root[data-layout='mixer'] #controls { grid-column: 2; grid-row: 1 / -1; }
 :root[data-layout='mixer'] #persist-note,
 :root[data-layout='mixer'] .lede,
 :root[data-layout='mixer'] .keys,
-:root[data-layout='mixer'] .presets-head,
-:root[data-layout='mixer'] .midi .hint { display: none; }
+:root[data-layout='mixer'] .presets-head { display: none; }
 
 :root[data-layout='mixer'] h1 { font-size: 12px; margin: 0; }
 :root[data-layout='mixer'] .ab { min-height: 34px; padding: 4px 8px; border-radius: 4px; }
@@ -643,16 +601,11 @@ body:not(.midi-device) .midi { display: none; }
 /* The prefs as a compact line in the cluster, wrapping onto a second line
    rather than running into the lane (the select once covered the lane's
    first column: round 4b). */
-:root[data-layout='mixer'] #prefs .row,
-:root[data-layout='mixer'] body:not(.midi-device) #prefs .row { display: flex; gap: 5px; align-items: center; min-width: 0; max-width: 100%; height: 24px; margin: 0; padding: 0; font-size: 11px; }
-:root[data-layout='mixer'] #prefs .row > .value,
-:root[data-layout='mixer'] #prefs .row > :nth-child(4) { display: none; }
+:root[data-layout='mixer'] #prefs .row { display: flex; gap: 5px; align-items: center; min-width: 0; max-width: 100%; height: 24px; margin: 0; padding: 0; font-size: 11px; }
+:root[data-layout='mixer'] #prefs .row > .value { display: none; }
 :root[data-layout='mixer'] #prefs .row > label { white-space: nowrap; }
 :root[data-layout='mixer'] #prefs .row select { min-width: 0; max-width: 100%; font-size: 11px; padding: 2px 3px; }
 :root[data-layout='mixer'] #prefs input[type='checkbox'] { width: 13px; height: 13px; }
-:root[data-layout='mixer'] body.midi-device .midi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
-:root[data-layout='mixer'] .midi h2 { display: inline; margin: 0; font-size: 10px; }
-:root[data-layout='mixer'] #midi-status { display: inline; min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
 
 /* The fold button: top-right corner of the mixer, end of the rail. */
 :root[data-layout='mixer'] .fold {
@@ -677,15 +630,21 @@ body:not(.midi-device) .midi { display: none; }
 /* The sections: one grid that fills top-to-bottom, eight cells to a column,
    then runs sideways (grid-auto-flow: column). Groups dissolve so every row
    is a cell. A section header starts a column (row 1); the group that
-   follows it starts beneath it (row 2 — row 3 for Audio, whose header
-   carries the status line); every later group starts a fresh column (row
-   1). A folded engine costs no column: its disclosure sits in the section
-   header line (panel.js moves it there), and its rows, when unfolded, head
-   a column of their own under the .group-cap caption. With the engines
-   folded the five effect columns fit 1440 px (cluster 260 + 5 × 204 + the
-   gaps and the fold button's 40); the lane scrolls sideways below that, or
-   when an engine is unfolded. 204 rather than 220 is what buys 1440: the
-   slider gives up the width, the label and value cells keep theirs. */
+   follows it starts beneath it (row 2); every later group starts a fresh
+   column (row 1). Audio's header carries the status line, so it takes rows
+   1–2, and its five handles — rows with no group (round 9) — fall straight
+   beneath it, rows 3–7. A folded engine costs no column: its disclosure
+   sits in the section header line (panel.js moves it there), and its rows,
+   when unfolded, head a column of their own under the .group-cap caption.
+   With the engines folded the six effect columns fit 1634 px, measured:
+   the lane needs 1334 (6 × 204 + five 14 px gaps + the fold button's 40)
+   and gets the frame's width less 300 (the cluster's 260, its 16 px gap,
+   the page's padding); the lane scrolls sideways below that, or when an
+   engine is unfolded. 204 is
+   the floor the five columns of round 8 set: the slider gives up the
+   width, the label and value cells keep theirs. With
+   feedback off the transform column keeps only its mirrors (the two pads
+   hide; the column stays, since the mirrors fold stills too). */
 :root[data-layout='mixer'] #controls {
   display: grid;
   grid-auto-flow: column;
@@ -732,7 +691,6 @@ body:not(.midi-device) .midi { display: none; }
 :root[data-layout='mixer'] .section .off-note { margin: 2px 0 0; white-space: nowrap; }
 :root[data-layout='mixer'] .group-head { margin: 0 0 3px; align-self: end; grid-row: 1; font-size: 10px; }
 :root[data-layout='mixer'] .section + .group > .group-head { grid-row: 2; }
-:root[data-layout='mixer'] .section[data-section='audio'] + .group > .group-head { grid-row: 3; }
 :root[data-layout='mixer'] .row { margin: 0 -4px; padding: 0 4px; height: 28px; align-self: center; }
 :root[data-layout='mixer'] .row select { padding: 2px 4px; font-size: 12px; }
 :root[data-layout='mixer'] .row > .knob.trigger { height: 22px; padding: 0 12px; font-size: 11px; }
@@ -742,8 +700,7 @@ body:not(.midi-device) .midi { display: none; }
    handles round: about 96 px of SF Mono, so 98 with a hair to spare and
    no wrapping), and the value field holds the widest value ("-0.0025",
    seven characters). The slider takes whatever the column's spread adds. */
-:root[data-layout='mixer'] .row { grid-template-columns: 98px 1fr 58px 24px; gap: 6px; font-size: 12px; }
-:root[data-layout='mixer'] body:not(.midi-device) .row { grid-template-columns: 98px 1fr 58px; }
+:root[data-layout='mixer'] .row { grid-template-columns: 98px 1fr 58px; gap: 6px; font-size: 12px; }
 :root[data-layout='mixer'] #controls .row > label { white-space: nowrap; }
 :root[data-layout='mixer'] .row input.value.num { font-size: 12px; padding: 2px 2px; }
 
@@ -757,13 +714,20 @@ body:not(.midi-device) .midi { display: none; }
 :root[data-layout='mixer'] .row input[type='range'] { height: 6px; border-radius: 3px; }
 
 /* A pad takes two lane cells (the two rows it replaced): 56 px, its square
-   50 px, its fields and ⊙ stacked small. */
-:root[data-layout='mixer'] .row.pad-row { grid-row: span 2; height: 56px; margin: 0 -4px; }
+   50 px, its fields stacked small. The transform column is two of them,
+   then the mirrors row and — while there are mirrors — their angle: seven
+   of its eight cells. The colour column is the hue's knob and one pad, the
+   split: four of its eight.
+   A pad row is two cells tall, so its label may take two lines ("zoom ·
+   twist") in a narrower label column — 66 px instead of 98 — which is what
+   lets the 50 px square and the two fields fit a 204 px column without the
+   fields pushing out into the gutter (round 10; at 204 px the drift pad's
+   fields had been 10 px out since round 8). */
+:root[data-layout='mixer'] .row.pad-row { grid-row: span 2; height: 56px; margin: 0 -4px; grid-template-columns: 66px 1fr 58px; }
+:root[data-layout='mixer'] #controls .row.pad-row > label { white-space: normal; line-height: 1.2; }
 :root[data-layout='mixer'] .pad.knob { width: 50px; height: 50px; }
-:root[data-layout='mixer'] .pad-fields,
-:root[data-layout='mixer'] .pad-learn { gap: 3px; }
+:root[data-layout='mixer'] .pad-fields { gap: 3px; }
 :root[data-layout='mixer'] .row .pad-fields input.value.num { font-size: 11px; padding: 1px 2px; }
-:root[data-layout='mixer'] .pad-learn .learn { height: 20px; }
 :root[data-layout='mixer'] .row input[type='range']::-webkit-slider-thumb { width: 16px; height: 16px; }
 
 /* A knob in a lane row: a 24 px dial inside the 28 px cell. */
@@ -787,10 +751,7 @@ body:not(.midi-device) .midi { display: none; }
   }
   :root[data-layout='mixer'] #controls,
   :root[data-layout='mixer'] #prefs,
-  :root[data-layout='mixer'] .midi,
-  :root[data-layout='mixer'] .ab .ab-say,
-  :root[data-layout='mixer'] .ab-row .learn,
-  :root[data-layout='mixer'] .chip .learn { display: none; }
+  :root[data-layout='mixer'] .ab .ab-say { display: none; }
   :root[data-layout='mixer'] .masthead { flex: none; }
   :root[data-layout='mixer'] h1 { font-size: 12px; letter-spacing: 0.3em; }
   :root[data-layout='mixer'] .ab-row { flex: none; display: block; width: auto; }

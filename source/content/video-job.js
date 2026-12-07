@@ -331,6 +331,8 @@ export class VideoJob {
         threshold: params.threshold ?? 0.55,
         blend: Math.max(0, FEEDBACK_BLENDS.indexOf(params.feedbackBlend)),
         mix: params.feedbackMix ?? 1,
+        zoom: params.feedbackZoom ?? 0,
+        twist: params.feedbackTwist ?? 0,
       });
     }
     // The edges gate reads the clean frame's edge map (round 8 part 3):
@@ -355,8 +357,6 @@ export class VideoJob {
         temperature: params.temperature ?? 0,
         motionGate: params.motionGate ?? 0,
         edgeGate: params.edgeGate ?? 0,
-        span: params.span ?? 0,
-        soft: params.barrierSoft ?? 0,
         flow: flowAmount > 0,
         facets: params.flowMode === 'facets',
         key: sortKeyIndex(params.sortKey),
@@ -365,7 +365,9 @@ export class VideoJob {
     );
 
     glc.ensureSize(procW, procH);
-    p.present(b);
+    // On the way to the canvas only (round 10): the mirrors' fold, then
+    // the channel split, then the hue. The accumulator never sees them.
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0);
 
     // Black-output net: the EME gate catches declared DRM, but some
     // protected or broken pipelines upload as pure black while the element

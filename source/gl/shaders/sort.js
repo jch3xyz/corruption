@@ -80,32 +80,6 @@
 // both members (and, for strides > 1, the span midpoint) read at least g —
 // outlines shred, fills hold. g < 0: only where all read at most 1 + g —
 // flat regions tear, outlines hold. Never sampled at 0.
-//
-// uSpan — walls (`span`, in pixels along the sort direction; 0 = none).
-// Cells are cut along the brick's own projection t = dot(p, v): a pair
-// trades only when both members fall in the same cell, so no run ever
-// reaches past one. Two refinements on floor(t / N): the cell length is
-// N·|v| in projection units, so N is pixels along v for diagonals and
-// knight moves too (an axis has |v| = 1); and t is measured from the
-// frame's first corner along v (t0, the smallest projection in the frame),
-// so cells start at a frame edge in every direction — without it a
-// negative direction would put a wall one pixel in from the edge, and a
-// span longer than the frame would not be "no wall". Cells are contiguous
-// along the projection, so the midpoint needs no check of its own.
-//
-// uSoft — the soft barrier (`barrierSoft`). The luma barrier becomes a
-// band: at or above uThreshold a member passes; below uThreshold − uSoft it
-// never does; in between it passes when the pair's draw falls under
-// (l − (uThreshold − uSoft)) / uSoft, so the odds rise toward the
-// threshold and ribbon ends fray instead of cutting clean. ONE draw per
-// pair per pass, from the temperature's hash family — keyed on the upper
-// member and uSeed — with different constants, so it is independent of the
-// temperature's draw; the same draw judges self, other and the midpoint,
-// so both members reach the same verdict and the pass stays a permutation.
-// At uSoft 0 the old comparisons run untouched (their own branch), so the
-// hard cut is bit-identical. The band is not floored at black: with a low
-// threshold (the resting 0.05) a wide band reaches below 0, and black
-// itself then trades with odds (uSoft − uThreshold) / uSoft.
 import { GLSL_LUMA } from './common.js';
 
 export const FRAG_SORT = `#version 300 es
@@ -125,8 +99,6 @@ uniform int uKey;
 uniform float uAngle;
 uniform sampler2D uEdge;
 uniform float uEdgeGate;
-uniform float uSpan;
-uniform float uSoft;
 in vec2 vUV;
 out vec4 outColor;
 ${GLSL_LUMA}
@@ -181,24 +153,6 @@ ivec2 quantizeDir(float a) {
   int k = int(round(a / SECTOR + uSectorJitter));
   return DIRS[((k % 16) + 16) % 16];
 }
-// The soft barrier's draw for a pair (only while uSoft > 0): [0, 1), keyed
-// on the upper member and the pass seed like the temperature's, with other
-// constants so the two draws are independent.
-float softDraw(ivec2 up) {
-  uint h = (uint(up.x) * 374761393u) ^ (uint(up.y) * 668265263u) ^
-           (uint(uSeed) * 3266489917u) ^ 0x9E3779B9u;
-  h = (h ^ (h >> 15u)) * 2246822519u;
-  h = (h ^ (h >> 13u)) * 3266489917u;
-  h = h ^ (h >> 16u);
-  return float(h & 0x00FFFFFFu) / 16777216.0;
-}
-// One member against the soft barrier, under the pair's draw.
-bool softPass(float l, float draw) {
-  if (l >= uThreshold) return true;
-  float lo = uThreshold - uSoft;
-  if (l < lo) return false;
-  return draw < (l - lo) / uSoft;
-}
 // The edges gate for one texel (only called while uEdgeGate != 0).
 bool edgeOK(ivec2 c) {
   float e = texelFetch(uEdge, c, 0).r;
@@ -237,30 +191,10 @@ void main() {
     outColor = self;
     return;
   }
-  // Span: the pair must share a cell along the projection. q = p ± s·v, so
-  // its projection is t ± sd; both members compute the same two cells.
-  if (uSpan > 0.0) {
-    int tq = isUpper ? t + sd : t - sd;
-    int t0 = min(0, v.x * (size.x - 1)) + min(0, v.y * (size.y - 1));
-    float cell = uSpan * length(vec2(v));
-    if (floor(float(t - t0) / cell) != floor(float(tq - t0) / cell)) {
-      outColor = self;
-      return;
-    }
-  }
   vec4 other = texelFetch(uTex, q, 0);
 
-  // The barrier reads luma whatever the key. Hard (uSoft 0, the old
-  // comparisons, untouched) or soft: one draw for the pair, shared by both
-  // members and the midpoint.
-  float draw = 0.0;
-  if (uSoft > 0.0) {
-    draw = softDraw(isUpper ? p : q);
-    if (!softPass(luma(self.rgb), draw) || !softPass(luma(other.rgb), draw)) {
-      outColor = self;
-      return;
-    }
-  } else if (luma(self.rgb) < uThreshold || luma(other.rgb) < uThreshold) {
+  // The barrier reads luma whatever the key.
+  if (luma(self.rgb) < uThreshold || luma(other.rgb) < uThreshold) {
     outColor = self;
     return;
   }
@@ -287,7 +221,7 @@ void main() {
   if (s > 1) {
     ivec2 m = isUpper ? p + (s / 2) * v : p - (s / 2) * v;
     vec4 mid = texelFetch(uTex, m, 0);
-    if (uSoft > 0.0 ? !softPass(luma(mid.rgb), draw) : luma(mid.rgb) < uThreshold) {
+    if (luma(mid.rgb) < uThreshold) {
       outColor = self;
       return;
     }

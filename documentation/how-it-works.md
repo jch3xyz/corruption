@@ -82,10 +82,6 @@ The registry gates jobs in `rebalance()`: `enabled` off suspends every job
 `images: false` the image jobs at the same point, each reactivating on the
 next rebalance once switched back. Audio and text answer to their own keys.
 
-Web MIDI maps one CC per parameter, learned in the panel and persisted under a
-`midiMap` key that is deliberately *not* in `DEFAULTS` (which is what keeps it
-from leaking into content scripts through the whitelist).
-
 ---
 
 ## 2. The visual side
@@ -144,8 +140,9 @@ runFieldPass(bundle, …)                only while flowAmount > 0: the flow fie
    │
 runSortPasses(bundle, passes, threshold, streak, opts)    K compare-exchange passes, ping-ponging
    │
-present(bundle)                        → default framebuffer, bottom-left region, flipped
-   │
+present(bundle, mirrors, angle,        → default framebuffer, bottom-left region, flipped;
+        hue, splitX, splitY)             with mirrors, a split or a hue, through the output
+   │                                     program (2.5a): fold, then split, then hue
 ctx.drawImage(glc.canvas, …fitRect)    same-task copy into the overlay 2D canvas
 ```
 
@@ -155,6 +152,12 @@ happens in the same task as the `present` — nothing composites in between.
 **Order matters and was a hard-won correction:** composite *into* the
 accumulator, then sort *on* the accumulator, so sort progress genuinely
 accumulates across frames rather than restarting each frame.
+
+`present` is the only place the **output program** (2.5a: the mirrors'
+fold, the channel split, the hue) acts: it reads the accumulator and writes
+the canvas, so nothing above it in the sequence — the composite, the edge
+map, the flow field, the sort — ever sees a folded, split or hue-turned
+picture, and the next frame starts from the plain one.
 
 The edge pass reads `frameTex` — the raw upload, which both paths leave
 untouched (`runReset` copies it, `runComposite` reads it) — never the
@@ -166,7 +169,16 @@ with `runReset`.
 
 ```glsl
 vec4 incoming = texture(uFrame, vUV);
-vec4 history  = texture(uAccum, vUV + uDrift);
+vec4 history;
+bool none = false;                       // the transformed sample fell outside the frame
+if (uXfOn > 0.5) {                       // zoom or twist off 0
+  vec2 huv = uXf * (vUV - 0.5) + 0.5 + uDrift;
+  none = huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0;
+  history = texture(uAccum, huv);
+  if (none) history = vec4(0.0);
+} else {
+  history = texture(uAccum, vUV + uDrift);   // the resting path, untouched
+}
 vec3 prev     = texture(uPrev, vUV).rgb;
 vec3 decayed  = history.rgb * uDecay;
 vec3 kept     = max(decayed, incoming.rgb);                 // brighter (uBlend 0)
@@ -177,15 +189,60 @@ if (uBlend == 1) {
   else if (uBlend == 3) kept = clamp(incoming.rgb + decayed, 0.0, 1.0);  // add
   if (uMix < 1.0) kept = mix(incoming.rgb, kept, uMix);
 }
+if (none) kept = incoming.rgb;           // no history there: the frame shows
 float mask    = step(uThreshold, luma(kept));
 float motion  = clamp(distance(incoming.rgb, prev) * 3.0, 0.0, 1.0);
 outColor = vec4(mix(incoming.rgb, kept, mask), max(motion, history.a * 0.90));
 ```
 
-Four behaviors fall out of those lines: history **drifts** (sampling the
-accumulator at an offset UV), **decays** (multiplied by `uDecay` each frame),
-**meets the incoming frame by a blend rule**, and **is confined** to regions
-clearing the luma threshold.
+Four behaviors fall out of those lines: history **moves** (sampling the
+accumulator at an offset — and, since round 10, transformed — UV), **decays**
+(multiplied by `uDecay` each frame), **meets the incoming frame by a blend
+rule**, and **is confined** to regions clearing the luma threshold.
+
+**The loop transform** (`feedbackZoom`, `feedbackTwist` → `uXf`, `uXfOn`;
+round 10, John's "transform"). Drift is a translation per frame; `uXf`
+generalises it to a similarity about the frame's centre, which is the
+video-feedback tunnel and spiral: every frame the whole trail grows by
+`s = 1 + zoom` and turns clockwise by `θ`, so what was laid down ten frames
+ago has grown and turned ten times. The shader samples the history at the
+*inverse* of that — to draw a trail that has grown, look closer to the
+centre — and the matrix is built on the CPU, once per composite, in
+`runComposite`:
+
+```
+uXf = (1/s) · [  cos θ      sin θ / a ]      s = 1 + zoom
+              [ −a·sin θ    cos θ     ]      a = width / height
+huv = uXf · (vUV − ½) + ½ + uDrift
+```
+
+The `a` terms take the turn in pixel space: UV space is square whatever the
+frame's shape, so a rotation done there would shear a 16:9 picture. Tier 0
+pins it on a 96 × 48 frame — a quarter turn carries a mark 16 px above
+centre to 16 px right of it; turned in UV it would land 32 px out. The
+senses are pinned the same way, against where a mark was painted: zoom > 0
+moves it outward, twist > 0 takes a mark right of centre *down*.
+
+Two rules keep it honest:
+
+- **At rest it is not there.** With zoom and twist both 0, `uXfOn` is 0 and
+  the shader evaluates the original `texture(uAccum, vUV + uDrift)` — the
+  same expression, the clamped edge included — so the resting picture is
+  bit-identical to the shader before the transform existed (checked by
+  hash against the old shader when it was written; tier 0 keeps the path
+  pinned to `max(history·decay, incoming)`). A uniform branch, like the
+  blend's.
+- **Outside the frame there is no history.** A shrinking or turning trail
+  samples beyond the edge near the border. Clamping there would drag the
+  border's edge texels inward as streaks; instead the sample counts as no
+  history at all — the incoming frame shows, and the motion trail (alpha)
+  starts from the incoming motion alone. It is applied to `kept` *after*
+  the blend, because **mix at amount 1 is history alone** and zeroed
+  history would paint the border black rather than show the frame.
+
+Each pass through the loop is a bilinear resample, so a transformed trail
+softens as it ages — as a drifting one always has; the sort that runs on the
+accumulator afterwards re-cuts it into ribbons.
 
 **The blend** (`feedbackBlend` → `uBlend`, `feedbackMix` → `uMix`; design
 review M5) is how the decayed history meets the new frame:
@@ -225,7 +282,10 @@ The mask reads `kept` after the blend, so true black stays a barrier in every
 rule.
 
 Because texture *v* grows toward the video's bottom, **positive `driftY` makes
-trails climb upward**.
+trails climb upward**. On x the same reading runs the other way: sampling
+history to the *right* of each pixel pulls it left, so **positive `driftX`
+carries trails leftward** (tier 0 pins both senses). The panel's drift pad
+plays `driftX` mirrored so that right on the pad is right on the picture.
 
 The alpha channel carries a **motion trail** for the sort pass's motion gate:
 `|incoming − previous frame|`, amplified, decaying at ~0.90 per frame. The
@@ -347,12 +407,13 @@ at 0 and both preserving the symmetric-swap/permutation property:
   so the damage boundary IS the motion boundary. Harness-pinned: with the
   gate up, a moving band sorts while pixels outside it stay byte-identical.
 
-Three more gates came with the panel's **where** group (round 8 part 3,
-John 2026-10-12: follow motion is the gate he likes; edges, span and a soft
-barrier stack with it). The rule is the one every gate above keeps: a
-condition **both members must meet, computed identically by both**, so a
-refusal is symmetric and every pass stays a permutation. They stack — a
-pair trades only where every gate that is up lets it — and each is exactly
+One more gate came with the panel's **where** group (round 8 part 3,
+John 2026-10-12: follow motion is the gate he likes; edges stacks with
+it; since round 9 both rows sit in the sort group, the where group having
+dissolved once it was down to two). The rule is the one every gate above keeps: a condition **both
+members must meet, computed identically by both**, so a refusal is
+symmetric and every pass stays a permutation. The gates stack — a pair
+trades only where every gate that is up lets it — and each is exactly
 inert at 0, so the resting picture is bit-identical (all harness-pinned).
 
 - **`edgeGate`** (*edges*, −1…1) — an automatic mask from the picture's own
@@ -368,33 +429,11 @@ inert at 0, so the resting picture is bit-identical (all harness-pinned).
   shred and fills hold; with g < 0 only where they read at most 1 + g — flat
   regions tear and outlines hold. The pass runs only while the gate is off
   0, and the sort samples the map only then.
-- **`span`** — walls along the sort direction, every `span` pixels. Cells
-  are cut along the brick's own projection `t = dot(p, v)`; the partner's
-  is `t ± s·|v|²`, and a pair trades only inside one cell, so no run ever
-  reaches past it (ribbons is how far a pixel moves per frame; span is how
-  far a run may ever reach). The cell is `span·|v|` projection units long,
-  so it is pixels along `v` for diagonals and knight moves too, and `t` is
-  measured from the frame's first corner along `v`, so cells start at a
-  frame edge in every direction — without that a negative-going `v` would
-  put a wall one pixel in from the edge, and a span longer than the frame
-  would not be "no wall". Cells are contiguous along the projection, so the
-  midpoint needs no check of its own.
-- **`barrierSoft`** (*soft barrier*) — the luma barrier as a band. At or
-  above the threshold a member passes; more than `barrierSoft` under it,
-  never; in between it passes when the pair's draw falls under
-  `(l − (threshold − soft)) / soft`, so the odds rise toward the threshold
-  and ribbon ends fray instead of cutting clean. **One draw per pair per
-  pass**, from the temperature's hash family (upper member + pass seed)
-  with different constants, so it is independent of the temperature's
-  draw; the same draw judges self, other and the midpoint. At 0 the old
-  comparisons run in their own branch. The band is not floored at black:
-  at the resting threshold (0.05) a band wider than 0.05 reaches below 0,
-  and black itself then trades with odds `(soft − threshold) / soft`.
 
-The per-pass seed both draws use is a counter shared across calls, so a
-hot sort is not replayable by default; `runSortPasses` takes `opts.seed`
-to start the sequence from a given value, which is how tier 0 pins
-determinism for jitter and the soft barrier.
+The per-pass seed the temperature's draw uses is a counter shared across
+calls, so a hot sort is not replayable by default; `runSortPasses` takes
+`opts.seed` to start the sequence from a given value, which is how tier 0
+pins determinism for jitter.
 
 
 ```
@@ -406,6 +445,107 @@ At `streak: 256` that's 9 levels × 2 parities = 18 passes per full ladder, and
 the default 64 passes runs about 3.5 complete cycles per frame. Long strides
 move pixels far, fast; the stride-1 passes settle local order. This is the
 "partial bitonic" shape: locally sorted, globally streaky.
+
+### 2.5a The output program: the fold, the split, the hue
+
+`gl/shaders/output.js`, round 10. Three things are done to the finished
+picture on the way to the canvas, in this order: the **fold** (mirrors →
+kaleidoscope), the **channel split**, the **hue**. Each is its own
+uniform-flagged branch; with all three at rest the program is not used.
+
+**The fold.** A mirror and a kaleidoscope are one
+mechanism — **N mirror lines through the frame's centre** — so one
+parameter (`mirror`, 0–8) sweeps from a mirror (1) through a four-way (2)
+into a kaleidoscope of 2N wedges, and a second (`mirrorAngle`, degrees
+clockwise from up) turns the lines.
+
+```
+p = (uv − ½) · (aspect, 1)            the canvas's own space, in pixels
+φ = angle of p, clockwise from up      atan(p.x, −p.y)
+a = mod(φ − θ, 2·wedge)                wedge = π / N, θ = the angle
+a > wedge → a = 2·wedge − a            the mirror
+sample at radius |p|, angle θ + a
+```
+
+The source is the wedge that runs clockwise from the ray at θ: with one
+mirror, 0° shows the right half on both sides, 90° the bottom, 180° the
+left, 270° the top. Working in pixels rather than UV is what makes the
+wedges true angles on a wide frame (a UV-space fold is off by more than half
+the range of a pixel's value on a 2:1 test frame; tier 0 measures it).
+
+Three decisions:
+
+- **At output, not in the loop.** The fold lives in `present`, which only
+  reads the accumulator. Folded inside the loop it would compound every
+  frame, and the sort — which is not symmetric: the bright climbs one way —
+  would break the symmetry it had just been handed. At output it is a way
+  of *looking* at the finished picture: perfectly symmetric, playable hard
+  without disturbing the sort and the trail building underneath, and gone
+  without a trace when the mirrors go. Tier 0 pins that the accumulator,
+  alpha included, is bit-identical with the mirrors on.
+- **What is kept is not resampled.** Inside the source wedge the shader
+  uses the pixel's own uv as it stands instead of taking it through the
+  polar round trip, so the kept part comes through bit for bit and only
+  its reflections are computed. (On the four axis angles with one or two
+  mirrors the reflections measure exact as well: a reflected texel centre
+  lands on a texel centre.)
+- **Past the edge the fold bounces back.** A diagonal mirror on a wide
+  frame reaches further across than the frame is tall. The shader brings
+  such a point back in with a mirrored repeat (`1 − |mod(uv, 2) − 1|`; the
+  accumulator's own sampler clamps), so the fold never shows black and
+  never smears the edge texel: every output pixel is a pixel of the
+  picture.
+
+**The split** (`splitX`, `splitY`; the colour column, round 10). The
+picture's channels pulled apart: red is read `uSplit` away from where green
+is read, blue the same distance the other way.
+
+```
+suv   = fold(uv)                       the pixel's own uv with no mirrors
+red   = picture(bounce(suv + uSplit)).r        uSplit = (−splitX, +splitY)
+green = picture(suv).g
+blue  = picture(bounce(suv − uSplit)).b
+```
+
+In the canvas's space (x right, y down) reading red at `(−splitX, +splitY)`
+from the pixel puts the red image `+splitX` to the right and `+splitY` up —
+the stored sense is the seen sense, and tier 0 pins it against a painted
+mark (unlike `driftX`, nothing has to be played mirrored). Two decisions:
+
+- **The split lies inside the fold.** The offsets are added to the
+  *folded* position, so each channel is a function of `fold(uv)` alone and
+  the kaleidoscope stays exactly as symmetric as it was, with the fringes
+  folded into it. Split after the fold would fringe every wedge the same
+  way on screen and break the figure. Tier 0: what is presented is the
+  pixel-space fold of the split picture (within 1.4/255), and one mirror on
+  an axis still reflects exactly.
+- **Past the edge it bounces back**, with the same mirrored repeat as the
+  fold: never black, never the clamped edge texel.
+
+**The hue** (`hueShift`). Every colour turned about the grey axis
+(1, 1, 1) of RGB, by a `mat3` built on the CPU (`hueMatrix` in
+pipeline.js — no trig in the shader):
+
+```
+M = cos·I + (1 − cos)/3·J + sin/√3·K        J all ones, K = [0 −1 1; 1 0 −1; −1 1 0]
+```
+
+Rows and columns each sum to 1, so grey stays grey and R+G+B is kept. At
+120° and 240° M is a pure channel permutation — at 120 red → green → blue →
+red — and the CPU writes it as exact 0s and 1s, so those two are channel
+swaps to the bit (tier 0: 0/255). This one knob is what stands in for a
+colour channel mixer, which would be nine. Between the swaps a saturated
+colour can leave the cube and clamps. It is applied **last**, to the
+assembled colour, so the split's fringes turn with everything else; and
+with no mirrors and no split it reads the pixel's own uv, so the hue alone
+resamples nothing.
+
+With no mirrors, no split and hue 0 the output program is not used at all:
+`present` draws with the passthrough program, same uniforms as ever, so the
+resting picture is bit-identical. With the hue on, the fold's kept wedge is
+still the pixel's own uv (tier 0: the hue-turned plain picture, bit for
+bit). Stills take all three through the same `present`, and a change to any
+of the five keys re-renders them (`effectKeys` in the registry).
 
 ### 2.6 The overlay
 
@@ -589,7 +729,7 @@ block:
 ```
 input → finiteness sanitize (non-finite → 0)
       → DC block            y[n] = x[n] − x[n−1] + 0.9995·y[n−1]
-      → mono sum (for onset detection)
+      → mono sum (for the presence gate and the stats)
       → presence gate       open above −55 dBFS · close after 200 ms below −65 dBFS
       → BodyEngine
       → FeedbackLayer       (if enabled)
@@ -631,13 +771,13 @@ audio cohere as one work.
 > stops at 2310 Hz and its 48 high-Q modes accept 54.3 Hz of the 24 kHz band —
 > 0.23% of the spectrum.
 >
-> Both engines now output `direct·x + bodyMix·resonant`. The bank is a
+> The engine now outputs `direct·x + bodyMix·resonant`. The bank is a
 > **filter** — bandpasses in parallel with a direct path, a resonating body the
 > signal goes *through* — rather than a synth the signal triggers. Everything
 > below (the stretch, the resonz normalization, the caps, the damping law) is
 > unchanged; only the output sum is. Harness-asserted after: envelope
-> correlation 0.94 on both engines, and `bodyMix 0` must reduce the whole
-> apparatus to a wire.
+> correlation with the source (measured 0.94), and `bodyMix 0` must reduce the
+> whole apparatus to a wire.
 >
 > The cost, accepted knowingly: lattice salience falls from 25.2 to ~6.6, where
 > raw unprocessed audio is 5.6. The fixed chord that unified the piece is
@@ -645,6 +785,18 @@ audio cohere as one work.
 > sessions stop cohering, the fallback is a fixed transmission colour — a
 > permanent EQ signature that costs no specificity because it does not depend
 > on the content at all.
+>
+> **Where the knobs rest is a separate matter, and John's (2026-12-06).** The
+> numbers above are for `direct 1`, `bodyMix 1`, smear level 0.25 — the
+> defaults the rework shipped, and still the settings the harness pins for
+> its conservation gate. After performing and installing the piece John made
+> his gallery settings the defaults: **`audioDirect` 0, `audioBodyMix` 2,
+> `audioFbReturn` 0.75, `audioFbWobble` 0.01**. At rest only the bank is
+> heard — still a filter of the stream, since the drive is continuous, but
+> with no direct path the source's envelope does not survive (the harness
+> measures −0.01 at the resting state on its syllabic probe, without gating
+> on it). `audioDirect` — *dry*, a handle in the panel since round 9 — is the
+> one knob that brings the source back, and he plays it in performance.
 
 **48 modal resonators.** Three fundamentals in just intonation
 (55 / 82.5 / 137.5 Hz) × 16 partials, with a stretch:
@@ -665,130 +817,22 @@ loop is the standard stiff-string trick for inharmonic partials, so it looked
 like the objection might be answerable. It is not. K = 0, 6 and 12 first-order
 allpass sections moved the partials **identically** — 0.06–0.08% deviation at
 partial 10, where this table gives 1.98% — because a first-order allpass only
-disperses near Nyquist and does nothing across 55–1500 Hz. So the comb engine
-(§3.3b) is a peer with a different character, not a modal bank with a bug.
-Don't re-try allpass stretch on it.
-
-#### Following the source (`audioFollow`, design review M8)
-
-The one permanent voice has a cost the room named: every source excites the
-same chord, so the piece sounds the same all night, and the only way to make
-one video differ from the next was to let the direct signal back in — which
-defeats the point once it is intelligible. So something in the apparatus has
-to follow the source, without the source becoming a control signal for a
-synth. The answer that landed (round 7, 2026-10-12) is the body's *tuning*
-tracking the source's dominant pitch, by an amount the player sets.
-
-```
-hz      = PitchFollower(mono)                 0 when unsure
-r       = hz / 55 · 2^−k,  r ∈ [1, 2)          the octave fold (sticky by a semitone)
-target  = r^follow                             geometric: follow 0 → exactly 1
-ratio  += (target − ratio) on log, τ ≈ 200 ms  per block; unsure → target 1
-f_mode  = ratio · k · f₀ · √(1 + 4e-4·k²)      every mode, both engines
-```
-
-**The follower** (`PitchFollower` in `dsp.js` — pure, chrome-free, tier-1
-tested like the onset detector) keeps a 2048-sample ring of the mono feed
-and every 1024 samples takes a Hann-windowed FFT, finds the strongest local
-peak between 55 and 1000 Hz and interpolates it on the log magnitude (a Hann
-main lobe is near-Gaussian, so the log-parabola is the accurate form). Two
-gates make it say *unsure* rather than guess: the peak must stand 8× over
-the band's median magnitude, and the window must be above −55 dBFS, the
-shell's presence floor. White noise never passes the first (0 confident
-blocks in 60 s measured); silence and a −83 dBFS tone never pass the second.
-When a voice's or a horn's 2nd or 3rd harmonic outweighs its fundamental,
-a subharmonic check takes the lowest of peak/3, peak/2 that is itself a
-peak at ≥ 0.1 of the main one. A harmonic product spectrum was the obvious
-alternative and was not used: it scores a plain sine no higher at its own
-pitch than an octave below, so it would fail the simplest case. The /2 case
-barely matters after the fold; the /3 case would put the chord a fifth off,
-so it does. The reading is smoothed with a one-pole on log2(Hz) (~300 ms)
-and the last confident value is held through ~1 s of unsure blocks before
-the follower lets go.
-
-**The fold** puts the source's pitch class on the chord's lowest note. Two
-side effects are deliberate: octave errors cost nothing (110 and 220 Hz land
-on the same ratio), and the chord moves at most an octave, so it stays in
-the register it was voiced for. The fold is *sticky*: a male voice lives
-around 110 Hz, exactly on the fold's edge, and a plain fold would throw the
-chord most of an octave (108 Hz → 1.96, 112 Hz → 1.02) every time the voice
-crossed it. With the previous octave remembered, the ratio may stray a
-semitone past either edge before it refolds.
-
-**Retuning** happens per block, never per sample, and only once the glided
-ratio has moved 0.2 % since the last retune (or to land exactly on 1, so the
-resting chord is the same doubles as ever). In the modal bank only the pole
-angles move: `a1 = 2r·cos(2π·f·ratio/sr)`; the radii `r`, and with them each
-mode's T60, the gains and the `y1/y2` state are untouched, so a ringing
-partial glides to its new pitch instead of clicking. `modeTable` takes the
-ratio as an optional third argument and computes the damping law on the
-untuned frequency, which is the same statement: following the source moves
-the pitches and nothing else. The comb (§3.3b) re-derives each line's delay
-and loop gain (`CombLine.setFreq`); its read is already fractional, so there
-is no whole-sample rounding, and its rings are allocated for half the base
-pitch so retuning can never read past them.
-
-**Why this is still a process, not a synth.** Nothing about the output sum
-changes: it is still `direct·x + bodyMix·resonant`, the source still passes
-through untouched, and with `bodyMix` 0 the apparatus is still a wire at
-follow 1 (harness-asserted, both engines). The source does become a control
-signal here — but for *where the body rings*, not for what is heard. That is
-the line between this and the rejected designs: `audio-v1` re-sorted the
-source's spectrum and `audio-bakeoff` re-read it in time; this leaves the
-signal alone and moves the object it passes through.
-
-**What it costs and buys.** At follow 0 the follower is never built and no
-retune runs, so the resting state costs nothing and is bit-identical to the
-fixed chord (verified sample for sample against the pre-follow worklet). At
-follow 1, two plucked sources a fifth apart (220 and 330 Hz) come out less
-alike: spectral correlation on the body alone 0.029 → 0.017 (modal) and
-0.178 → 0.151 (comb), energy on the moved chord's new 123.75 Hz string ×950
-(modal) — while each output keeps envelope correlation 0.94 with its own
-source. In the shipped mix the body is quiet beside the direct path, so the
-difference there is modest (0.171 → 0.159). And the pair is conservative:
-220 Hz folds to ratio 1, and 330 Hz to 1.5, whose root is the fixed chord's
-own 82.5 Hz string. The open question is the old one from §3.3's
-correction: whether eight hours still cohere as one apparatus when the
-apparatus retunes to every video. The fallback is unchanged — a fixed
-transmission colour, which adds identity without following anything.
-
-### 3.3b The comb engine
-
-Three recirculating lines on the same fundamentals, added as a peer 2026-08-13
-so the character question could be settled by ear rather than by argument:
-
-```
-v    = interpolated read at sr/f0        fractional delay, power-of-two ring
-v    = (1−d)·v + d·v_prev                loop damping: high partials die first
-fbk  = g·v                               g = 10^(−3·D_sec/t60), same T60 as modal
-line ← tanh(x + fbk)                     write-back bounds the line absolutely
-out  ← fbk·(1−g)                         level-normalised; the caller adds x
-```
-
-`step()` returns the resonant contribution *only*, exactly as the modal bank
-returns its summed resonator outputs, so `audioDirect`/`audioBodyMix` mean the
-same thing in both engines and the A/B stays level-matched. Exactly-harmonic
-partials read as tube/pipe/spring; it rings harder than the filtered modal bank
-(lattice salience ~12 against ~6.6) and costs roughly a tenth as much per
-sample. Because the lines hold seconds of ring, `reset()` clearing them is
-load-bearing for silence-in/silence-out, and the harness asserts it.
+disperses near Nyquist and does nothing across 55–1500 Hz. So a comb can only
+ever be exactly harmonic — a different character (tube/pipe/spring), not this
+object. Don't re-try allpass stretch on one.
 
 Each mode is a two-pole resonator, `y[n] = a₁y[n−1] − a₂y[n−2] + g·x[n]`, with
 `r = 10^(−3/(T60·fs))`, `a₁ = 2r·cos(ω)`, `a₂ = r²`.
 
-**Two exciter modes, two different normalizations** — and this distinction was
-found by the harness, not by theory:
-
-- **`gated`** — an onset detector (512-pt FFT, half-wave-rectified spectral
-  flux against an adaptive mean, 80 ms refractory) opens a ~60 ms envelope, so
-  the body is genuinely *struck* and then rings. Impulse-normalized: `g = amp`.
-- **`continuous`** *(the piece's chosen state)* — the stream drives the bank
-  continuously. This requires the constant-peak-gain **resonz** form: gain
-  `amp·(1−r²)/2` with a `(1 − z⁻²)` numerator, i.e. injecting `x[n] − x[n−2]`.
-  Without those zeros, a plain two-pole's low-frequency skirt lets a single
-  sustained tone pin all 48 modes at their limits and the sum rails the clip —
-  the harness caught exactly that (output flat at 0.498 RMS). The zeros kill
-  the skirt, so continuous input excites only its *sympathetic* partials.
+**The stream drives the bank continuously, and that needs its own
+normalization** — found by the harness, not by theory. Continuous drive
+requires the constant-peak-gain **resonz** form: gain `amp·(1−r²)/2` with a
+`(1 − z⁻²)` numerator, i.e. injecting `x[n] − x[n−2]`. Without those zeros, a
+plain two-pole's low-frequency skirt (an impulse-normalized `g = amp`, which
+suits a body that is only ever struck) lets a single sustained tone pin all 48
+modes at their limits and the sum rails the clip — the harness caught exactly
+that (output flat at 0.498 RMS). The zeros kill the skirt, so continuous input
+excites only its *sympathetic* partials.
 
 A per-sample amplitude cap (±0.35) is the hard backstop. It has to be
 per-sample: a resonantly driven mode grows several-fold within one 128-sample
@@ -804,7 +848,7 @@ echo  = interpolated read at 0.35 s · (1 + depth·sin(2π·0.1t))
 line ← tanh(in + loopGain · echo)   the TAIL; soft-clipped write-back bounds it
 out   = in + return · echo          the LEVEL, independent of the tail
 loopGain = 0.5 … 0.95   from fbDecay 0.8 … 0.999
-return   = loopGain · audioFbReturn  0.25 default; 1 = the pre-2026-08-13 layer
+return   = loopGain · audioFbReturn  0.75 default (0.25 until 2026-12-06); 1 = the pre-2026-08-13 layer
 depth    = audioFbWobble             its own knob (0–0.4) since 2026-08-12
 ```
 
@@ -833,9 +877,10 @@ visual sliders (`driftY` and `resetMinS`/`resetMaxS`, exactly as the first
 audio phase had them). That coupling was **detangled on John's request**
 (2026-08-12): `audioFbWobble` and `audioFbClearMinS`/`audioFbClearMaxS` own
 those behaviors now, and no visual parameter reaches the worklet at all —
-the harness asserts this structurally. At the default `audioFbWobble: 0`
-the smear is a static echo stack rather than a tape-warble, which is
-unchanged from the resting state the coupling produced.
+the harness asserts this structurally. At `audioFbWobble: 0` the smear is
+a static echo stack rather than a tape-warble; the default has been 0.01
+since 2026-12-06, John's gallery setting — a trace of warble, since more
+is hard to listen to for hours.
 
 ### 3.5 Silence in, silence out
 
@@ -880,9 +925,9 @@ source/
 │   ├── text-scramble.js   optional text mode: letters rearranged inside words, page-wide
 │   ├── overlay.js         sibling canvas, object-fit replication
 │   └── metrics.js         FrameGovernor
-├── gl/    context.js · pipeline.js · shaders/{common,passthrough,composite,sort}.js
-├── audio/ graph.js · worklet.js · dsp.js · fft.js
-└── panel/ panel.html · panel.js · panel.css · midi.js
+├── gl/    context.js · pipeline.js · shaders/{common,passthrough,composite,sort,field,edge,output}.js
+├── audio/ graph.js · worklet.js · dsp.js · fft.js (fft.js: the audio harness's measurements)
+└── panel/ panel.html · panel.js · panel.css
 ```
 
 Three rejected designs are preserved as tags and should not be resurrected:
