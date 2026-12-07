@@ -134,6 +134,11 @@ const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angl
 const MIRROR_KEYS = ['mirror', 'mirrorAngle'];
 const MIRRORS_ONLY = ['mirrorAngle'];
 
+// The colour column (round 10): hue · split. At output like the mirrors —
+// not feedback keys, and stills take them — so they answer to the mediums
+// and to nothing else: no gate of their own.
+const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY'];
+
 // The flow shape knobs only mean anything while flow amount is above zero
 // (data-gate="flow"). Scale and speed sit in the flow group, right under
 // the flow row that gates them (round 9); flow mode is in the folded
@@ -1282,6 +1287,7 @@ function syncVideoUI() {
   for (const key of MIRROR_KEYS) {
     setGated(key, !anyMedium ? GATE.medium : MIRRORS_ONLY.includes(key) && !mirrored ? GATE.mirrors : null);
   }
+  for (const key of COLOUR_KEYS) setGated(key, !anyMedium ? GATE.medium : null);
   // sort holds follow motion too (a feedback key, hidden row by row); the
   // group itself shows whenever either medium is on, as does flow.
   setGroupShown('video', 'sort', anyMedium);
@@ -1291,6 +1297,8 @@ function syncVideoUI() {
   // mirrors, which shape stills too: the group shows whenever either
   // medium is on, like sort.
   setGroupShown('video', 'transform', anyMedium);
+  // colour is at output and has no gate of its own: whole or gone.
+  setGroupShown('video', 'colour', anyMedium);
   setGroupShown('video', 'engine', anyMedium);
   setSectionOff('video', anyMedium ? null : SECTION_OFF.medium);
 }

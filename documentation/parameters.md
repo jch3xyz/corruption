@@ -21,7 +21,8 @@ rather than steers. **Round 9 (John's field data, 2026-12-06)** redrew the
 groups: Video is sort · flow · feedback · engine, and Audio is one effect —
 five handles with no group, then its engine. **Round 10** added
 **transform** between feedback and the engine: the drift pad, the
-zoom · twist pad, and beneath them the mirrors.
+zoom · twist pad, and beneath them the mirrors; and then **colour**: the
+hue and the channel split.
 
 | Param | Panel label | Default | Range | What it does |
 |---|---|---|---|---|
@@ -53,6 +54,10 @@ zoom · twist pad, and beneath them the mirrors.
 | `feedbackZoom` | zoom · twist (pad), y — *zoom* | **0** | ±0.05 | *Video feedback only.* **The loop transform** (round 10; John's "transform"). Each frame the trail grows by `1 + zoom` about the frame's centre: **positive = it comes outward** — you dive into it, the video-feedback tunnel — **negative = it sinks toward the centre**. A fraction of its size per frame: at trail 0.81 (a life of ~20 frames) the full ±0.05 carries a mark to ~2.6× or ~0.36× its radius before it fades; at a long trail small values go far. 0 with twist 0 = the composite before the transform existed, bit for bit. |
 | `mirror` | mirrors | **0** | 0–8 (whole) | **The output fold** (round 10; John: "Mirror -> Kaleidoscope"). How many mirror lines cross the frame's centre: **0 = off, 1 = a mirror, 2 = four-way, 3–8 = a kaleidoscope** of 2N wedges — one mechanism, so one slider sweeps from the first to the last. Applied **at output**, in the present pass, on the way to the canvas: the accumulator is only read, so the sort, the trail and the gates never see it, and taking it away leaves exactly the picture that was there. At 0 the present pass is the one before the fold existed, bit for bit. Not a feedback key: **shapes images too**, and stays with feedback off. |
 | `mirrorAngle` | mirror angle (a knob) | **0** | 0–359°, wrapping | *Mirrors only (hidden at 0).* Turns the mirror lines, degrees **clockwise from up** like `angle`. The source is the wedge that runs clockwise from it, so with one mirror **0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top** (tier 0 pins each); in a kaleidoscope it turns the whole figure, and which slice of the picture it is cut from. Shapes images too. |
+| **Video · colour** (round 10; at output, not feedback keys: they stay with feedback off and shape images too) | | | | |
+| `hueShift` | hue (a knob) | **0** | 0–359°, wrapping | **The colour column** (round 10; John: "the colour column", and "forget the invert"). Every colour turned about the grey axis of RGB — a 3 × 3 rotation built on the CPU. It stands in for a channel mixer, which would be nine knobs: **at 120 red becomes green, green blue and blue red — an exact channel swap; at 240 the other way round** (tier 0: 0/255 off a permutation). **Grey, black and white never move** (they sit on the axis), and R+G+B is kept; between the swaps a saturated colour can leave the cube and clamps. Applied **last, at output**, after the mirrors and the split: the accumulator is only read. 0 = off, bit for bit. Shapes images too. |
+| `splitX` | split (pad), x | **0** | ±0.05 | **The channel split** (round 10). The red image slides by (`splitX`, `splitY`) and the blue the opposite way; green stays. Fractions of the frame, as drift is. **The stored sense is the seen sense: positive = red to the right** (tier 0: +0.04 on a 100 px frame carries red 4 px right and blue 4 px left), so unlike `driftX` nothing is played mirrored. Applied at output to the picture **before the mirrors fold it** — each channel reads `fold(uv) ± offset` — so a kaleidoscope stays symmetric with the fringes inside it; a read that leaves the frame bounces back in. 0, 0 = off. Shapes images too. |
+| `splitY` | split (pad), y | **0** | ±0.05 | The split's vertical half: **positive = red upward**, blue downward. |
 | **Video · engine (folded)** | | | | |
 | `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob. A sort handle from the handles round (2026-10-12) until round 9, when John's field data (2026-12-06: he never plays it) filed it in the engine again. 1 = classic single-step odd-even. |
 | `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. |
@@ -233,8 +238,22 @@ recovers automatically when real content returns.
   used as it stands (what is kept comes through bit for bit; on the axis
   angles the reflections measure exact too); a fold that lands outside the
   frame bounces back in (a mirrored repeat computed in the shader — never
-  black, never the clamped edge). With `mirror` 0 the program is not used:
-  `present` draws with the passthrough exactly as before.
+  black, never the clamped edge). With `mirror` 0 the fold is skipped
+  (`uFold` 0).
+- `splitX`, `splitY` → the same output program, `uSplitOn` and
+  `uSplit = (−splitX, +splitY)`: red is read at `suv + uSplit` and blue at
+  `suv − uSplit`, where `suv` is the FOLDED position (the pixel's own uv
+  with no mirrors), each bounced back into the frame; green is the one
+  sample at `suv`. In the canvas's space (x right, y down) that puts the
+  red image +x right and +y up. Three samples while split, one otherwise.
+- `hueShift` → `uHueOn` and `uHue`, a `mat3` built by `hueMatrix` in
+  pipeline.js: `M = cos·I + (1 − cos)/3·J + sin/√3·K` (J all ones,
+  K = [0 −1 1; 1 0 −1; −1 1 0]), written as exact 0s and 1s at 0°, 120° and
+  240°. Applied last, to the assembled colour, clamped to [0, 1].
+- With `mirror` 0, `hueShift` 0 and the split at (0, 0) the output program
+  is not used at all: `present(bundle, mirrors, mirrorDeg, hueDeg, splitX,
+  splitY)` draws with the passthrough exactly as before. Each of the three
+  is its own uniform-flagged branch, so each keeps the others' guarantees.
 - `feedbackBlend` → `uBlend` (0 brighter, 1 mix, 2 screen, 3 add; the
   order of `FEEDBACK_BLENDS` in params.js), `feedbackMix` → `uMix`. The
   blend replaces the `max` in `kept`; for brighter, screen and add the
@@ -339,7 +358,11 @@ the groups around what he actually plays:
   feedback off; then **mirrors** and **mirror angle**, the output fold,
   which are not: they stay with feedback off and for images alone, so the
   group stays with them, and the angle hides while mirrors is 0, gate
-  `mirrors`), **engine** (ribbons; sort passes, max res, max
+  `mirrors`), **colour** (round 10: the finished picture's colour, at
+  output like the mirrors — **hue**, a knob, and the **split** pad; not
+  feedback keys and with no gate of their own, so the whole column stays
+  with feedback off and for images alone, and hides only with both mediums
+  off), **engine** (ribbons; sort passes, max res, max
   videos; flow mode, shown while flow is above 0 or the direction is off 0;
   the clear rhythm: clear min s, clear max s). What moved, and why: flow
   scale and flow speed came up from the engine (John: "impactful enough to
@@ -369,13 +392,16 @@ In the mixer the effect columns fit their eight lane cells: sort 7 (the
 Video header, the caption, five rows), flow 5, feedback 6 (caption, switch,
 trail, blend, blend amount, clear buffer), transform 6 (caption, two
 pads of two cells each, mirrors — 7 with mirror angle, while there are
-mirrors) and Audio 7 (its header takes two cells for the
+mirrors), colour 4 (caption, the hue's knob, the split pad's two cells) and
+Audio 7 (its header takes two cells for the
 status line, then the five handles). The Video engine is 7 rows, one column when
 unfolded; the Audio engine is 9 (6 with smear clear off, as at rest), so
-with smear clear on it spills two rows into a second column. **Five effect
-columns are in view with no sideways scroll from 1440 px up; at 1280 the
-lane scrolls sideways** (below; four fitted 1280 in round 9, before
-transform).
+with smear clear on it spills two rows into a second column. **Six effect
+columns are in view with no sideways scroll from 1634 px up (measured: the
+lane needs 1334 px and gets the frame's width less 300) — 1728 and 1920
+of the tested widths; at 1512, 1440 and 1280 the lane scrolls sideways**
+(below; four fitted 1280 in round 9, five fitted 1440 with transform, and
+colour is the sixth).
 
 Both **engine** groups start folded behind a disclosure (`engine ▸`; click
 for `engine ▾`). The folded rows still exist — presets and storage
@@ -426,9 +452,17 @@ panel furniture outside `DEFAULTS` like `tooltips`.
   66 px column and may run to two lines (*zoom ·* / *twist*) — the row is
   two cells tall — which is what fits the square and the fields into a
   204 px column.
-- **the knob** (`type: 'knob'`) — one value as a rotary; so far one,
-  `angle`, *direction*, because an angle is a direction to point rather
-  than an amount to push. The knob cell is a dial: a ring, a small tick at
+- **the split pad** (round 10) — the third pad, `PADS.split`, in the
+  colour group: **x = `splitX`, y = `splitY`**. Push the point and the red
+  image goes that way, the blue the other, green stays; at the cross the
+  three sit together. **Neither axis is played mirrored**: the output
+  shader was written so the stored sense is the seen sense (+x right, +y
+  up), and tier 0 pins it — `driftX` remains the only inverted pad axis.
+  Plain x and y fields; arrows, typing and double-click as the other pads.
+- **the knob** (`type: 'knob'`) — one value as a rotary; first `angle`,
+  *direction*, because an angle is a direction to point rather than an
+  amount to push, and since round 10 the two other angles: `mirrorAngle`
+  (*mirror angle*) and `hueShift` (*hue*, an angle on the colour wheel). The knob cell is a dial: a ring, a small tick at
   0 (the top) and a pointer at the value, turning clockwise (0 up, 90
   right — the way the sort climbs). **Drag up to turn it clockwise**, down
   to turn it back: 1° per 2 px, shift ×0.25 for fine. Focused, the arrows
@@ -653,12 +687,15 @@ talks to the strip (`toggle`, `ready`).
   - **The mixer (240 px).** The panel's mixer layout: the global block as a
     260 px cluster at the left (title, A/B, chips, presets and the prefs
     line, which wraps inside the cluster). Then the sections as columns in a lane — **sort ·
-    flow · feedback · transform · audio, all five in view with no sideways
-    scroll from 1440 px up; at 1280 the lane scrolls sideways** (round 10:
-    transform took a column. Round 9's four fitted 1280; John's ask —
-    video and audio controls at hand without horizontal scrolling — holds
-    from 1440, as it did in round 8 part 3; with feedback off the
-    transform column keeps only its mirrors). The Audio column
+    flow · feedback · transform · colour · audio, all six in view with no
+    sideways scroll from 1634 px up (1728 and 1920 of the tested widths);
+    at 1512, 1440 and 1280 the lane scrolls sideways** (round 10:
+    transform took a column, then colour. Round 9's four fitted 1280 and
+    five fitted 1440; John's ask — video and audio controls at hand
+    without horizontal scrolling — now holds from 1634, which his own
+    ~2000 px screen clears and a 1440 or 1512 laptop does not; with
+    feedback off the transform column keeps only its mirrors and the
+    colour column stays whole). The Audio column
     has no caption: its header and status line take the first two cells and
     the five handles fall beneath. The lane is eight rows of 28 px:
     12 px type, a 6 px slider track with a 16 px thumb, 58 px value fields
@@ -721,13 +758,15 @@ talks to the strip (`toggle`, `ready`).
 **Verified** (headless Chrome, `node test/headless.mjs panel strip text`,
 2026-10-12: panel 299/299, strip 52/52, text 35/35): the prefs row, its
 three options and its storage; the mixer at 240 px tall and 1280, 1440,
-1512, 1728 and 1920 wide (since round 10: five effect columns — sort · flow ·
-feedback · transform · audio — in view with no sideways scroll from 1440,
-all five laid out at 1280 with the lane scrolling to the last; each its own
+1512, 1728 and 1920 wide (since round 10: six effect columns — sort · flow ·
+feedback · transform · colour · audio — in view with no sideways scroll at
+1728 and 1920, all six laid out at 1280, 1440 and 1512 with the lane
+scrolling to the last; each its own
 column, rows fitting, the flow column its caption and four rows, the
 transform column its caption and two pads of two cells each with every
 part inside its row, then mirrors and — with mirrors up — the angle knob,
-seven cells of eight and the lane no wider, the Audio column its header and five rows with no
+seven cells of eight and the lane no wider, the colour column its caption,
+the hue's knob and the split pad between transform and Audio, the Audio column its header and five rows with no
 caption, clear buffer ending the feedback column, the sort column more than 40 px wider at
 1920 than at 1280 and never narrower as the width grows, the cluster in
 view, and **no descendant of the cluster crossing the lane's left edge** —

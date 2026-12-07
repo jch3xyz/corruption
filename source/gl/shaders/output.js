@@ -1,5 +1,9 @@
-// The output fold (round 10; John: "Mirror -> Kaleidoscope") — the present
-// pass's other program. A mirror and a kaleidoscope are one mechanism: N
+// The output program — the present pass's other program: what is done to
+// the finished picture on the way to the canvas. First the fold, then (the
+// colour column, further down) the channel split and the hue.
+//
+// The output fold (round 10; John: "Mirror -> Kaleidoscope"). A mirror and
+// a kaleidoscope are one mechanism: N
 // mirror lines through the frame's centre. One line is a mirror (two
 // halves), two are a four-way, three and more a kaleidoscope of 2N wedges,
 // so one handle sweeps from the first to the last.
@@ -38,34 +42,79 @@
 // and never smears the edge texel: every output pixel is a pixel of the
 // picture.
 //
-// At rest (no mirrors) this program is not used at all: present() draws
-// with the passthrough program exactly as before the fold existed, so the
-// resting picture is bit-identical.
+// The colour column (round 10; John: "the colour column", no invert) — two
+// more things done on the way to the canvas, in this order after the fold:
+//
+//   THE SPLIT (uSplit): the picture's three channels pulled apart. Red is
+//   read `uSplit` away from where green is read, blue the same distance the
+//   other way, green where it always was — so the red image slides one way
+//   and the blue the other. The offsets are added to the FOLDED position:
+//   each channel is `picture(fold(uv) ± offset)`, a function of fold(uv)
+//   alone, so the split lies inside the kaleidoscope and the figure stays
+//   exactly as symmetric as it was (split after the fold would fringe every
+//   wedge the same screen-way and break it). A displaced read that leaves
+//   the frame bounces back in like a folded one: never black, never the
+//   clamped edge. In the canvas's space (x right, y down) red is read at
+//   suv + (−splitX, +splitY), so a positive splitX carries the red image
+//   RIGHT and a positive splitY carries it UP — the stored sense is the
+//   seen sense, no mirrored view (tier 0 pins both).
+//
+//   THE HUE (uHue): every colour turned about the grey axis of RGB, by a
+//   3 × 3 matrix built on the CPU (pipeline.js hueMatrix: no trig here).
+//   Grey, black and white sit ON the axis and never move; the sum R+G+B is
+//   kept. At 120° and 240° the matrix is a pure channel permutation (red →
+//   green → blue → red at 120), snapped to 0s and 1s on the CPU so no float
+//   residue leaks: those two are exact. Between them a saturated colour can
+//   leave the cube; it clamps. Applied LAST, to the assembled colour, so
+//   the split's fringes turn with everything else.
+//
+// Each of the three is its own uniform-flagged branch, so each keeps the
+// others' guarantees: with no split and no hue the fold is exactly the
+// program it was; with no mirrors and no split the hue reads the pixel's
+// own uv (no resampling at all); with no split only one sample is taken.
+//
+// At rest (no mirrors, no split, hue 0) this program is not used at all:
+// present() draws with the passthrough program exactly as before any of
+// this existed, so the resting picture is bit-identical.
 export const FRAG_OUTPUT = `#version 300 es
 precision highp float;
 uniform sampler2D uTex;
+uniform float uFold;    // 1 while there are mirrors
 uniform float uAspect;  // w / h
 uniform float uTheta;   // the mirrors' angle, radians clockwise from up
 uniform float uWedge;   // pi / N
+uniform float uSplitOn; // 1 while the channels are split
+uniform vec2 uSplit;    // red's read offset, canvas space (blue's is the opposite)
+uniform float uHueOn;   // 1 while the hue is turned
+uniform mat3 uHue;
 in vec2 vUV;
 out vec4 outColor;
 const float TAU = 6.283185307179586;
+vec2 bounce(vec2 v) { return 1.0 - abs(mod(v, 2.0) - 1.0); }
 void main() {
   vec2 uv = vec2(vUV.x, 1.0 - vUV.y);          // upright: the canvas's space
-  vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
-  float r = length(p);
   vec2 suv = uv;
-  if (r > 1e-6) {
-    float phi = atan(p.x, -p.y);
-    float d = mod(phi - uTheta, TAU);          // [0, TAU): from the source ray
-    if (d > uWedge) {                          // outside the source wedge
-      float a = mod(d, 2.0 * uWedge);
-      if (a > uWedge) a = 2.0 * uWedge - a;
-      float psi = uTheta + a;
-      vec2 q = r * vec2(sin(psi), -cos(psi));
-      suv = q / vec2(uAspect, 1.0) + 0.5;
-      suv = 1.0 - abs(mod(suv, 2.0) - 1.0);    // bounce back into the frame
+  if (uFold > 0.5) {
+    vec2 p = (uv - 0.5) * vec2(uAspect, 1.0);
+    float r = length(p);
+    if (r > 1e-6) {
+      float phi = atan(p.x, -p.y);
+      float d = mod(phi - uTheta, TAU);        // [0, TAU): from the source ray
+      if (d > uWedge) {                        // outside the source wedge
+        float a = mod(d, 2.0 * uWedge);
+        if (a > uWedge) a = 2.0 * uWedge - a;
+        float psi = uTheta + a;
+        vec2 q = r * vec2(sin(psi), -cos(psi));
+        suv = q / vec2(uAspect, 1.0) + 0.5;
+        suv = bounce(suv);                     // back into the frame
+      }
     }
   }
-  outColor = texture(uTex, suv);               // one sample, outside the branches
+  vec4 c = texture(uTex, suv);                 // one sample, outside the per-pixel branches
+  if (uSplitOn > 0.5) {                        // uniform branches from here on
+    c.r = texture(uTex, bounce(suv + uSplit)).r;
+    c.b = texture(uTex, bounce(suv - uSplit)).b;
+  }
+  if (uHueOn > 0.5) c.rgb = clamp(uHue * c.rgb, 0.0, 1.0);
+  outColor = c;
 }`;

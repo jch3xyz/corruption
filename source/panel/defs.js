@@ -20,7 +20,7 @@ export const SECTIONS = [
   {
     id: 'video',
     title: 'Video',
-    tip: 'Videos, and the sorting they share with images. Sort is what you see and where it happens, Flow is which way it runs, Feedback is the trail it leaves, Transform is where that trail goes, Engine is setup and fine shape, folded away. Still images take the sort and flow knobs; feedback, transform, follow motion and max videos are video only.',
+    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the hue and the split, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
   },
   {
     id: 'audio',
@@ -36,7 +36,8 @@ export const SECTIONS = [
 // field data, 2026-12-06): Video is sort · flow · feedback · engine (where
 // dissolved into sort, the flow's size and pace came up beside the
 // direction) — and since round 10 transform, between feedback and the
-// engine: the two pads that move the trail — and Audio is ONE effect — its five handles carry no `group`
+// engine: the two pads that move the trail, and the mirrors; then colour,
+// the hue and the channel split — and Audio is ONE effect — its five handles carry no `group`
 // and sit directly under the section header, with only the engine as a
 // group. A row names its group with `group`; rows without one render above
 // any group. An `engine` group is folded away behind a disclosure; its open
@@ -65,6 +66,16 @@ export const GROUPS = [
     section: 'video',
     title: 'transform',
     tip: 'The picture’s geometry. Two pads move the trail each frame — slide it (drift), grow or shrink it about the centre (zoom), turn it (twist); push the point and the trail goes that way. They need feedback and are video only. Beneath them, the mirrors fold the finished picture, video and images alike.',
+  },
+  // colour (round 10; John: "the colour column", and no invert): what is
+  // done to the finished picture's colour on the way to the canvas — the hue
+  // turned, the channels pulled apart. Like the mirrors it is at output, so
+  // it needs no feedback and shapes stills too.
+  {
+    id: 'colour',
+    section: 'video',
+    title: 'colour',
+    tip: 'The finished picture’s colour. Hue turns every colour round the wheel; split pulls red and blue apart. Done last, on the way to the screen, so the sort and the trail are untouched underneath. Video and images alike.',
   },
   {
     id: 'engine',
@@ -378,6 +389,49 @@ export const DEFS = [
     tip: 'Turns the mirrors. With one mirror, 0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top. In a kaleidoscope it turns the whole figure. Shapes images too.',
   },
 
+  // --- Video · colour: the hue, then the split (round 10) ---
+  // Both at output, after the mirrors' fold: not feedback keys, and stills
+  // take them. The hue is a knob — an angle on the colour wheel — and
+  // stands in for a nine-knob channel mixer: 120 and 240 ARE the two channel
+  // rotations, exactly. No invert (John, 2026-12-06: "forget the invert").
+  {
+    key: 'hueShift',
+    label: 'hue',
+    type: 'knob',
+    wrap: true,
+    min: 0,
+    max: 359,
+    step: 1,
+    section: 'video',
+    group: 'colour',
+    tip: 'Turns every colour round the wheel. 120 = red becomes green, green blue, blue red, exactly; 240 = the other way round. Grey, black and white never move. Shapes images too.',
+  },
+  // The split is a pad (PADS.split): the stored sense is the seen sense —
+  // +x carries the red image right, +y carries it up — so neither axis is
+  // played mirrored (the drift's x had to be; tier 0 pins this one too).
+  {
+    key: 'splitX',
+    label: 'split',
+    pad: 'split', // x axis
+    min: -0.05,
+    max: 0.05,
+    step: 0.001,
+    section: 'video',
+    group: 'colour',
+    tip: 'Red slides sideways and blue the other way. Positive = red to the right. A fraction of the frame’s width.',
+  },
+  {
+    key: 'splitY',
+    label: 'split',
+    pad: 'split', // y axis
+    min: -0.05,
+    max: 0.05,
+    step: 0.001,
+    section: 'video',
+    group: 'colour',
+    tip: 'Red slides up or down and blue the other way. Positive = red upward. A fraction of the frame’s height.',
+  },
+
   // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---
   // Ribbons was a sort handle from the handles round until round 9: John
   // never plays it, so it is fine shape again.
@@ -632,6 +686,15 @@ export const PADS = {
     caps: { x: 't', y: 'z' },
     fields: ['y', 'x'],
     tip: 'The trail grows and turns about the centre. Up = it comes outward, a tunnel you dive into; down = it sinks inward. Right = clockwise, left = the other way. At the cross, neither.',
+  },
+  // split (round 10): the channels pulled apart. Push the point and the red
+  // image goes that way, the blue the opposite way, green stays where it is;
+  // at the cross the three sit together. Up on the pad is up on the picture.
+  split: {
+    x: 'splitX',
+    y: 'splitY',
+    label: 'split',
+    tip: 'Pulls the colours apart: red goes the way you push, blue the other way, green stays. At the cross they sit together. Inside a kaleidoscope the figure stays symmetric. Shapes images too.',
   },
 };
 

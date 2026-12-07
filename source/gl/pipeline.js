@@ -64,14 +64,23 @@ export function createPipeline(gl) {
     'uEdgeGate',
   ]);
   const edge = buildProgram(gl, VERT_FULLSCREEN, FRAG_EDGE, ['uFrame', 'uTexel']);
-  // The output fold (round 10): present()'s other program, used only while
-  // there are mirrors.
+  // The output program (round 10): present()'s other program, used only
+  // while something is done on the way to the canvas — the mirrors' fold,
+  // the channel split, the hue.
   const output = buildProgram(gl, VERT_FULLSCREEN, FRAG_OUTPUT, [
     'uTex',
+    'uFold',
     'uAspect',
     'uTheta',
     'uWedge',
+    'uSplitOn',
+    'uSplit',
+    'uHueOn',
+    'uHue',
   ]);
+  // The hue's matrix, column-major, rebuilt in place per present: no
+  // allocation in the frame path.
+  const hueMat = new Float32Array(9);
   const field = buildProgram(gl, VERT_FULLSCREEN, FRAG_FIELD, [
     'uProcSize',
     'uScale',
@@ -297,30 +306,50 @@ export function createPipeline(gl) {
     // Draw the current accumulator to the default framebuffer (bottom-left
     // region of the shared canvas), flipped upright for canvas display.
     //
-    // mirrors, mirrorDeg (round 10): the output fold — N mirror lines
-    // through the frame's centre (1 = a mirror, 2 = four-way, 3 and up = a
-    // kaleidoscope), turned `mirrorDeg` degrees clockwise from up. It is
-    // applied HERE, on the way to the canvas: the accumulator is only read,
-    // so the sort, the trail and the gates never see it (shaders/output.js).
-    // With no mirrors (the default) this is the passthrough draw it always
-    // was — same program, same uniforms: the resting picture is bit-identical.
-    // Two plain numbers, not an options object: nothing is allocated here.
-    present(bundle, mirrors = 0, mirrorDeg = 0) {
+    // What is done HERE, on the way to the canvas (round 10; shaders/
+    // output.js), reads the accumulator and never writes it, so the sort,
+    // the trail and the gates never see any of it:
+    //
+    //   mirrors, mirrorDeg — the output fold: N mirror lines through the
+    //   frame's centre (1 = a mirror, 2 = four-way, 3 and up = a
+    //   kaleidoscope), turned `mirrorDeg` degrees clockwise from up;
+    //   hueDeg — every colour turned about the grey axis, degrees (120 and
+    //   240 are exact channel swaps);
+    //   splitX, splitY — the channels pulled apart, fractions of the frame:
+    //   the red image goes (+x right, +y up), the blue the opposite way,
+    //   green stays.
+    //
+    // With all of them at rest (the defaults) this is the passthrough draw
+    // it always was — same program, same uniforms: the resting picture is
+    // bit-identical. Plain numbers, not an options object: nothing is
+    // allocated here.
+    present(bundle, mirrors = 0, mirrorDeg = 0, hueDeg = 0, splitX = 0, splitY = 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, bundle.w, bundle.h);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, bundle.accum[bundle.read].tex);
       const n = mirrorCount(mirrors);
-      if (n === 0) {
+      const hue = hueDegrees(hueDeg);
+      const sx = splitAmount(splitX);
+      const sy = splitAmount(splitY);
+      const split = sx !== 0 || sy !== 0;
+      if (n === 0 && hue === 0 && !split) {
         gl.useProgram(passthrough.handle);
         gl.uniform1i(passthrough.uniforms.uTex, 0);
         gl.uniform1f(passthrough.uniforms.uFlipY, 1);
       } else {
         gl.useProgram(output.handle);
         gl.uniform1i(output.uniforms.uTex, 0);
+        gl.uniform1f(output.uniforms.uFold, n > 0 ? 1 : 0);
         gl.uniform1f(output.uniforms.uAspect, bundle.w / bundle.h);
         gl.uniform1f(output.uniforms.uTheta, mirrorTheta(mirrorDeg));
-        gl.uniform1f(output.uniforms.uWedge, Math.PI / n);
+        gl.uniform1f(output.uniforms.uWedge, Math.PI / (n || 1));
+        // Red is READ at (−x, +y) from the pixel in the canvas's space (x
+        // right, y down), so its image lands +x to the right and +y up.
+        gl.uniform1f(output.uniforms.uSplitOn, split ? 1 : 0);
+        gl.uniform2f(output.uniforms.uSplit, -sx, sy);
+        gl.uniform1f(output.uniforms.uHueOn, hue !== 0 ? 1 : 0);
+        gl.uniformMatrix3fv(output.uniforms.uHue, false, hueMatrix(hue, hueMat));
       }
       drawQuad();
     },
@@ -340,6 +369,55 @@ export function mirrorCount(v) {
 export function mirrorTheta(deg) {
   const d = Number(deg) || 0;
   return ((((d % 360) + 360) % 360) * Math.PI) / 180;
+}
+
+// The stored `hueShift` (degrees) brought into [0, 360); anything that is
+// not a number is 0 (off).
+export function hueDegrees(deg) {
+  const d = Number(deg);
+  if (!Number.isFinite(d)) return 0;
+  const m = ((d % 360) + 360) % 360;
+  return m === 360 ? 0 : m;
+}
+
+// The hue's rotation about the grey axis (1, 1, 1) of RGB, written
+// column-major into `out` (a Float32Array(9)) for uniformMatrix3fv:
+//
+//   M = cos·I + (1 − cos)/3·J + sin/√3·K      J all ones, K = [0 −1 1; 1 0 −1; −1 1 0]
+//
+// Grey stays grey (rows sum to 1) and R+G+B is kept (columns sum to 1). At
+// 0°, 120° and 240° the three distinct entries are exactly 0 and 1 — the
+// identity and the two channel rotations (at 120: red → green → blue → red)
+// — and they are written as such, so no float residue from cos/sin leaks
+// into a channel swap.
+export function hueMatrix(deg, out) {
+  const d = hueDegrees(deg);
+  let diag, up, down; // diag; the entry that carries r → g; the one that carries g → r
+  if (d === 0) [diag, up, down] = [1, 0, 0];
+  else if (d === 120) [diag, up, down] = [0, 1, 0];
+  else if (d === 240) [diag, up, down] = [0, 0, 1];
+  else {
+    const c = Math.cos((d * Math.PI) / 180);
+    const s = Math.sin((d * Math.PI) / 180) / Math.sqrt(3);
+    const k = (1 - c) / 3;
+    diag = c + k;
+    up = k + s; // out.g ← in.r, out.b ← in.g, out.r ← in.b
+    down = k - s; // out.r ← in.g, out.g ← in.b, out.b ← in.r
+  }
+  // Row-major M = [diag down up; up diag down; down up diag]; columns:
+  out[0] = diag; out[1] = up; out[2] = down; // column 0: what in.r feeds
+  out[3] = down; out[4] = diag; out[5] = up; // column 1: what in.g feeds
+  out[6] = up; out[7] = down; out[8] = diag; // column 2: what in.b feeds
+  return out;
+}
+
+// A stored split axis onto the shader's offset: a fraction of the frame,
+// held to ±SPLIT_MAX; anything that is not a number is 0 (off).
+export const SPLIT_MAX = 0.05;
+export function splitAmount(v) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(SPLIT_MAX, Math.max(-SPLIT_MAX, n)) || 0;
 }
 
 // Per-job GPU resources. frameTex holds the upload at native video size;

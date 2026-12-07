@@ -140,8 +140,9 @@ runFieldPass(bundle, …)                only while flowAmount > 0: the flow fie
    │
 runSortPasses(bundle, passes, threshold, streak, opts)    K compare-exchange passes, ping-ponging
    │
-present(bundle, mirrors, angle)        → default framebuffer, bottom-left region, flipped;
-   │                                     with mirrors > 0, through the output fold (2.5a)
+present(bundle, mirrors, angle,        → default framebuffer, bottom-left region, flipped;
+        hue, splitX, splitY)             with mirrors, a split or a hue, through the output
+   │                                     program (2.5a): fold, then split, then hue
 ctx.drawImage(glc.canvas, …fitRect)    same-task copy into the overlay 2D canvas
 ```
 
@@ -152,10 +153,11 @@ happens in the same task as the `present` — nothing composites in between.
 accumulator, then sort *on* the accumulator, so sort progress genuinely
 accumulates across frames rather than restarting each frame.
 
-`present` is the only place the **output fold** (the mirrors, 2.5a) acts:
-it reads the accumulator and writes the canvas, so nothing above it in the
-sequence — the composite, the edge map, the flow field, the sort — ever
-sees a folded picture, and the next frame starts from the unfolded one.
+`present` is the only place the **output program** (2.5a: the mirrors'
+fold, the channel split, the hue) acts: it reads the accumulator and writes
+the canvas, so nothing above it in the sequence — the composite, the edge
+map, the flow field, the sort — ever sees a folded, split or hue-turned
+picture, and the next frame starts from the plain one.
 
 The edge pass reads `frameTex` — the raw upload, which both paths leave
 untouched (`runReset` copies it, `runComposite` reads it) — never the
@@ -444,9 +446,14 @@ the default 64 passes runs about 3.5 complete cycles per frame. Long strides
 move pixels far, fast; the stride-1 passes settle local order. This is the
 "partial bitonic" shape: locally sorted, globally streaky.
 
-### 2.5a The output fold (mirrors → kaleidoscope)
+### 2.5a The output program: the fold, the split, the hue
 
-`gl/shaders/output.js`, round 10. A mirror and a kaleidoscope are one
+`gl/shaders/output.js`, round 10. Three things are done to the finished
+picture on the way to the canvas, in this order: the **fold** (mirrors →
+kaleidoscope), the **channel split**, the **hue**. Each is its own
+uniform-flagged branch; with all three at rest the program is not used.
+
+**The fold.** A mirror and a kaleidoscope are one
 mechanism — **N mirror lines through the frame's centre** — so one
 parameter (`mirror`, 0–8) sweeps from a mirror (1) through a four-way (2)
 into a kaleidoscope of 2N wedges, and a second (`mirrorAngle`, degrees
@@ -489,10 +496,56 @@ Three decisions:
   never smears the edge texel: every output pixel is a pixel of the
   picture.
 
-With no mirrors the output program is not used at all: `present` draws
-with the passthrough program, same uniforms as ever, so the resting picture
-is bit-identical. Stills take the fold through the same `present`, and a
-change to either key re-renders them (`effectKeys` in the registry).
+**The split** (`splitX`, `splitY`; the colour column, round 10). The
+picture's channels pulled apart: red is read `uSplit` away from where green
+is read, blue the same distance the other way.
+
+```
+suv   = fold(uv)                       the pixel's own uv with no mirrors
+red   = picture(bounce(suv + uSplit)).r        uSplit = (−splitX, +splitY)
+green = picture(suv).g
+blue  = picture(bounce(suv − uSplit)).b
+```
+
+In the canvas's space (x right, y down) reading red at `(−splitX, +splitY)`
+from the pixel puts the red image `+splitX` to the right and `+splitY` up —
+the stored sense is the seen sense, and tier 0 pins it against a painted
+mark (unlike `driftX`, nothing has to be played mirrored). Two decisions:
+
+- **The split lies inside the fold.** The offsets are added to the
+  *folded* position, so each channel is a function of `fold(uv)` alone and
+  the kaleidoscope stays exactly as symmetric as it was, with the fringes
+  folded into it. Split after the fold would fringe every wedge the same
+  way on screen and break the figure. Tier 0: what is presented is the
+  pixel-space fold of the split picture (within 1.4/255), and one mirror on
+  an axis still reflects exactly.
+- **Past the edge it bounces back**, with the same mirrored repeat as the
+  fold: never black, never the clamped edge texel.
+
+**The hue** (`hueShift`). Every colour turned about the grey axis
+(1, 1, 1) of RGB, by a `mat3` built on the CPU (`hueMatrix` in
+pipeline.js — no trig in the shader):
+
+```
+M = cos·I + (1 − cos)/3·J + sin/√3·K        J all ones, K = [0 −1 1; 1 0 −1; −1 1 0]
+```
+
+Rows and columns each sum to 1, so grey stays grey and R+G+B is kept. At
+120° and 240° M is a pure channel permutation — at 120 red → green → blue →
+red — and the CPU writes it as exact 0s and 1s, so those two are channel
+swaps to the bit (tier 0: 0/255). This one knob is what stands in for a
+colour channel mixer, which would be nine. Between the swaps a saturated
+colour can leave the cube and clamps. It is applied **last**, to the
+assembled colour, so the split's fringes turn with everything else; and
+with no mirrors and no split it reads the pixel's own uv, so the hue alone
+resamples nothing.
+
+With no mirrors, no split and hue 0 the output program is not used at all:
+`present` draws with the passthrough program, same uniforms as ever, so the
+resting picture is bit-identical. With the hue on, the fold's kept wedge is
+still the pixel's own uv (tier 0: the hue-turned plain picture, bit for
+bit). Stills take all three through the same `present`, and a change to any
+of the five keys re-renders them (`effectKeys` in the registry).
 
 ### 2.6 The overlay
 

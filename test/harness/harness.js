@@ -9,7 +9,7 @@
 import { Registry } from '../../source/content/registry.js';
 import { DEFAULTS } from '../../source/content/params.js';
 import { acquireGL } from '../../source/gl/context.js';
-import { createBundle, destroyBundle } from '../../source/gl/pipeline.js';
+import { createBundle, destroyBundle, hueMatrix } from '../../source/gl/pipeline.js';
 
 const status = document.getElementById('status');
 let passCount = 0;
@@ -687,15 +687,16 @@ function tier0() {
     return c;
   };
   // What present() puts on the canvas for a clean copy of `source`, upright.
-  // `n` undefined = present(b) with no options at all.
-  const shown = (w, h, source, n, deg, withAccum = false) => {
+  // `n` undefined = present(b) with no options at all. hue, sx, sy: the
+  // colour column's hue (degrees) and split (fractions of the frame).
+  const shown = (w, h, source, n, deg, withAccum = false, hue = 0, sx = 0, sy = 0) => {
     const b = createBundle(gl, w, h, w, h);
     try {
       glc.pipeline.uploadFrame(b, source);
       glc.pipeline.runReset(b);
       glc.ensureSize(w, h);
       if (n === undefined) glc.pipeline.present(b);
-      else glc.pipeline.present(b, n, deg);
+      else glc.pipeline.present(b, n, deg, hue, sx, sy);
       const raw = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
       const px = new Uint8Array(w * h * 4);
@@ -999,6 +1000,220 @@ function tier0() {
   check(
     `pipeline: mirrors — nothing is invented: on flat blocks, every output pixel whose source sits clear of a block border is exactly the picture's own colour there (${inventReport.map((r) => `${r.n} at ${r.deg}°: ${r.checked} pixels, ${r.wrong} wrong`).join('; ')})`,
     inventReport.every((r) => r.checked > 800 && r.wrong === 0)
+  );
+
+  // --- The colour column: hue and channel split (round 10) -----------------
+  // Both in present()'s output program, after the fold: each channel reads
+  // the picture at fold(uv) ± the split's offset, then the hue's matrix
+  // turns the assembled colour. Read from the presented pixels, upright, as
+  // the mirror checks above (the readback was pinned there as the canvas).
+  const col = (w, h, source, { n = 0, deg = 0, hue = 0, sx = 0, sy = 0 } = {}, withAccum = false) =>
+    shown(w, h, source, n, deg, withAccum, hue, sx, sy);
+  const f1 = (v) => v.toFixed(1);
+
+  // (1) Rest: hue 0 and split 0, 0 with no mirrors is the passthrough, bit
+  // for bit, whatever nonsense arrives; and nothing here writes the
+  // accumulator.
+  const colourOn = col(S, S, noisy, { hue: 77, sx: 0.03, sy: -0.02 }, true);
+  check(
+    'pipeline: colour — hue 0 and split 0, 0 (no mirrors) is bit-identical to present() without the options (so are hue 360 and −360, NaN, a string, and a split of −0 or nonsense), and with the hue turned and the channels split the accumulator is untouched, alpha included',
+    bytesEqual(col(S, S, noisy, {}), noisyPlain) &&
+      [{ hue: 360 }, { hue: -360 }, { hue: NaN }, { hue: 'x' }, { sx: -0, sy: -0 }, { sx: NaN, sy: 'y' }, { hue: 720, sx: 'a' }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
+      !bytesEqual(colourOn.px, noisyPlain) &&
+      colourOn.acc.length === rest.acc.length && colourOn.acc.every((v, i) => Object.is(v, rest.acc[i]))
+  );
+
+  // (2) The hue at 120 and 240 is a channel swap, exactly; the direction is
+  // measured on flat red. Greys never move, at any angle.
+  const perm = (px0, order) => {
+    const out = new Uint8Array(px0.length);
+    for (let i = 0; i < px0.length; i += 4) {
+      out[i] = px0[i + order[0]];
+      out[i + 1] = px0[i + order[1]];
+      out[i + 2] = px0[i + order[2]];
+      out[i + 3] = px0[i + 3];
+    }
+    return out;
+  };
+  const worstGap = (a, b2) => {
+    let worst = 0;
+    for (let i = 0; i < a.length; i += 4) worst = Math.max(worst, Math.abs(a[i] - b2[i]), Math.abs(a[i + 1] - b2[i + 1]), Math.abs(a[i + 2] - b2[i + 2]));
+    return worst;
+  };
+  const flatRed = srcOf(S, S, () => [255, 0, 0]);
+  const red120 = at(col(S, S, flatRed, { hue: 120 }), S, 10, 10);
+  const red240 = at(col(S, S, flatRed, { hue: 240 }), S, 10, 10);
+  const h120 = col(S, S, pic, { hue: 120 });
+  const h240 = col(S, S, pic, { hue: 240 });
+  const greys = srcOf(S, S, (i, j) => { const g = Math.round(((i + j * S) / (S * S - 1)) * 255); return [g, g, g]; });
+  const greyPlain = shown(S, S, greys);
+  const greyWorst = Math.max(...[60, 120, 200, 240, 333].map((hue) => worstGap(col(S, S, greys, { hue }), greyPlain)));
+  check(
+    `pipeline: colour — the hue at 120° and 240° is an exact channel swap: at 120 red reads (${red120.join(', ')}) — red becomes green, so green becomes blue and blue red — and the whole picture is that permutation to ${worstGap(h120, perm(plain, [2, 0, 1]))}/255; at 240 red reads (${red240.join(', ')}), the other way round, to ${worstGap(h240, perm(plain, [1, 2, 0]))}/255; a ramp of greys, black to white, is unchanged at 60°, 120°, 200°, 240° and 333° (worst ${greyWorst}/255)`,
+    red120.join() === '0,255,0' && red240.join() === '0,0,255' &&
+      bytesEqual(h120, perm(plain, [2, 0, 1])) && bytesEqual(h240, perm(plain, [1, 2, 0])) && greyWorst === 0
+  );
+
+  // (3) Between the swaps: the hue is the rotation about the grey axis the
+  // CPU builds (hueMatrix), it keeps R+G+B wherever nothing clamps, and it
+  // changes the colour.
+  const hueRef = (px0, deg) => {
+    const m = hueMatrix(deg, new Float32Array(9)); // column-major
+    let worst = 0;
+    let worstSum = 0;
+    let unclamped = 0;
+    let moved = 0;
+    for (let i = 0; i < px0.plain.length; i += 4) {
+      const [r, g, b2] = [px0.plain[i], px0.plain[i + 1], px0.plain[i + 2]];
+      const want = [0, 1, 2].map((row) => m[row] * r + m[3 + row] * g + m[6 + row] * b2);
+      const got = [px0.out[i], px0.out[i + 1], px0.out[i + 2]];
+      const clamped = want.map((v) => Math.min(255, Math.max(0, v)));
+      worst = Math.max(worst, ...got.map((v, k) => Math.abs(v - clamped[k])));
+      if (want.every((v) => v >= 0.5 && v <= 254.5)) {
+        unclamped++;
+        worstSum = Math.max(worstSum, Math.abs(got[0] + got[1] + got[2] - (r + g + b2)));
+      }
+      moved = Math.max(moved, ...got.map((v, k) => Math.abs(v - [r, g, b2][k])));
+    }
+    return { worst, worstSum, unclamped, moved };
+  };
+  const h60 = hueRef({ plain, out: col(S, S, pic, { hue: 60 }) }, 60);
+  const h200 = hueRef({ plain, out: col(S, S, pic, { hue: 200 }) }, 200);
+  check(
+    `pipeline: colour — between the swaps the hue is the rotation about the grey axis: at 60° every pixel is the CPU's matrix of the plain one within ${h60.worst.toFixed(2)}/255 (clamped where it leaves the cube), R+G+B is kept on the ${h60.unclamped} pixels that do not clamp (worst ${h60.worstSum} in 765, three roundings), and the colour has moved by up to ${h60.moved}/255; at 200° within ${h200.worst.toFixed(2)}/255, sum ${h200.worstSum}`,
+    h60.worst <= 1 && h200.worst <= 1 && h60.unclamped > 500 && h60.worstSum <= 2 && h200.worstSum <= 2 && h60.moved > 40
+  );
+
+  // (4) The split's senses, against where a mark was painted: a white mark
+  // at the centre of a 100 × 100 frame; 0.04 of the frame is 4 px.
+  const Q = 100;
+  const dot100 = srcOf(Q, Q, (i, j) => (Math.abs(i + 0.5 - Q / 2) < 3 && Math.abs(j + 0.5 - Q / 2) < 3 ? [255, 255, 255] : [0, 0, 0]));
+  const chanCentroid = (px0, k) => {
+    let sum = 0;
+    let cx = 0;
+    let cy = 0;
+    for (let y = 0; y < Q; y++) {
+      for (let x = 0; x < Q; x++) {
+        const v = px0[(y * Q + x) * 4 + k];
+        sum += v;
+        cx += v * (x + 0.5);
+        cy += v * (y + 0.5);
+      }
+    }
+    return { x: cx / sum, y: cy / sum };
+  };
+  const spR = col(Q, Q, dot100, { sx: 0.04 });
+  const spU = col(Q, Q, dot100, { sy: 0.04 });
+  const cen = (px0) => [0, 1, 2].map((k) => chanCentroid(px0, k));
+  const [rR, gR, bR] = cen(spR);
+  const [rU, gU, bU] = cen(spU);
+  const near = (a, b2) => Math.abs(a - b2) < 0.5;
+  check(
+    `pipeline: colour — the split's senses are the stored ones (a mark painted at (50.0, 50.0) on 100 × 100; 0.04 = 4 px): splitX +0.04 carries the red image RIGHT to (${f1(rR.x)}, ${f1(rR.y)}) and the blue LEFT to (${f1(bR.x)}, ${f1(bR.y)}), green stays at (${f1(gR.x)}, ${f1(gR.y)}); splitY +0.04 carries red UP to (${f1(rU.x)}, ${f1(rU.y)}) and blue DOWN to (${f1(bU.x)}, ${f1(bU.y)}), green at (${f1(gU.x)}, ${f1(gU.y)})`,
+    near(rR.x, 54) && near(rR.y, 50) && near(bR.x, 46) && near(bR.y, 50) && near(gR.x, 50) && near(gR.y, 50) &&
+      near(rU.x, 50) && near(rU.y, 46) && near(bU.x, 50) && near(bU.y, 54) && near(gU.x, 50) && near(gU.y, 50)
+  );
+
+  // The split as the documentation states it, on the CPU: red is the plain
+  // picture read (sx·w to the left, sy·h below) of the pixel, blue the
+  // opposite, green the pixel's own — each read bounced back into the frame.
+  const bounceTo = (v, size) => (1 - Math.abs((((v / size) % 2) + 2) % 2 - 1)) * size;
+  const splitRef = (plainPx, w, h, sx, sy, fx, fy) => {
+    const r = sample(plainPx, w, h, bounceTo(fx - sx * w, w), bounceTo(fy + sy * h, h))[0];
+    const g = sample(plainPx, w, h, fx, fy)[1];
+    const b2 = sample(plainPx, w, h, bounceTo(fx + sx * w, w), bounceTo(fy - sy * h, h))[2];
+    return [r, g, b2];
+  };
+  const worstAgainstSplit = (out, plainPx, w, h, sx, sy) => {
+    let worst = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) worst = Math.max(worst, gap(at(out, w, x, y), splitRef(plainPx, w, h, sx, sy, x + 0.5, y + 0.5)));
+    }
+    return worst;
+  };
+
+  // (6) Past the edge a displaced read bounces back in: never black, never
+  // the clamped edge texel. Red reads 3.2 px to the left at +0.05, so the
+  // left edge's red comes from inside the frame, mirrored.
+  const edgeSplit = col(S, S, pic, { sx: 0.05, sy: -0.03 });
+  let splitDarkest = 255;
+  for (let i = 0; i < edgeSplit.length; i += 4) splitDarkest = Math.min(splitDarkest, edgeSplit[i] + edgeSplit[i + 1] + edgeSplit[i + 2]);
+  const edgeWorst = worstAgainstSplit(edgeSplit, plain, S, S, 0.05, -0.03);
+  const probe = { x: 0, y: 20 };
+  const bounced = sample(plain, S, S, bounceTo(probe.x + 0.5 - 0.05 * S, S), bounceTo(probe.y + 0.5 - 0.03 * S, S))[0];
+  const clampedEdge = at(plain, S, 0, probe.y)[0];
+  check(
+    `pipeline: colour — a split read that leaves the frame bounces back in: with the red image pushed right by 0.05 (and down by 0.03) on a picture with nothing near black, the darkest output pixel sums ${splitDarkest} (never black), the whole frame is the bounced split of the plain picture within ${edgeWorst.toFixed(1)}/255, and at the left edge red reads ${at(edgeSplit, S, probe.x, probe.y)[0]} — the bounced ${bounced.toFixed(1)}, not the clamped edge's ${clampedEdge}`,
+    splitDarkest > 100 && edgeWorst <= 1.5 && Math.abs(at(edgeSplit, S, probe.x, probe.y)[0] - bounced) <= 1.5 &&
+      Math.abs(bounced - clampedEdge) > 3
+  );
+
+  // (5) The split lies INSIDE the fold: with mirrors, each channel reads
+  // the picture at fold(uv) ± offset, so what is presented is the fold of
+  // the split picture and the figure is as symmetric as it was. Offsets of
+  // whole texels (2/64, 1/64; 3/96, 1/48) keep the split itself exact, so
+  // the comparison measures the fold alone.
+  const SX = 2 / S;
+  const SY = 1 / S;
+  const splitPlain = col(S, S, pic, { sx: SX, sy: SY });
+  const one = col(S, S, pic, { n: 1, deg: 0, sx: SX, sy: SY });
+  let oneKept = true;
+  let oneMirror = 0;
+  for (let y = 0; y < S; y++) {
+    for (let x = C2; x < S; x++) {
+      const k = at(one, S, x, y);
+      if (gap(k, at(splitPlain, S, x, y)) !== 0) oneKept = false;
+      oneMirror = Math.max(oneMirror, gap(k, at(one, S, S - 1 - x, y)));
+    }
+  }
+  const three = col(S, S, pic, { n: 3, deg: 20, sx: SX, sy: SY });
+  const threeSym = symmetry(three, S, S, 3, 20);
+  const threeFold = worstAgainstFold(three, splitPlain, S, S, 3, 20);
+  const wideSplitPlain = col(WW, HH, wide, { sx: 3 / WW, sy: 1 / HH });
+  const wideThree = col(WW, HH, wide, { n: 3, deg: 20, sx: 3 / WW, sy: 1 / HH });
+  const wideFold = worstAgainstFold(wideThree, wideSplitPlain, WW, HH, 3, 20);
+  check(
+    `pipeline: colour — the split lies inside the fold: one mirror at 0° over a split picture keeps the right half as the split picture itself (bit for bit: ${oneKept}) and the left is its mirror image to ${oneMirror}/255; 3 mirrors at 20° stay symmetric (a turn of 120° worst ${threeSym.turn.toFixed(0)}/255, a flip across 20° ${threeSym.flip.toFixed(0)}) and the frame is the pixel-space fold of the split picture within ${threeFold.toFixed(1)}/255 on 64 × 64 and ${wideFold.toFixed(1)}/255 on 96 × 48 — and it is not the fold without the split (${worstGap(three, shown(S, S, pic, 3, 20))}/255 apart)`,
+    oneKept && oneMirror <= 1 && threeSym.turn <= 16 && threeSym.flip <= 16 && threeFold <= 2 && wideFold <= 2 &&
+      worstGap(three, shown(S, S, pic, 3, 20)) > 10 && worstAgainstSplit(splitPlain, plain, S, S, SX, SY) <= 1
+  );
+
+  // (7) Each option keeps the others' guarantees. With the hue on, the
+  // mirrors' kept wedge is still the pixel's own uv: it equals the
+  // hue-turned plain picture bit for bit (and at 120 the plain picture's
+  // exact permutation); the split then hue is the hue of the split picture.
+  const hueOnly = col(S, S, pic, { hue: 77 });
+  const hueFold = col(S, S, pic, { n: 3, deg: 20, hue: 77 });
+  let keptN = 0;
+  let keptWrong = 0;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      if (!foldPoint(S, S, 3, 20, x + 0.5, y + 0.5).kept) continue;
+      // Pixels on the wedge's own edge are a float's breadth from either
+      // branch; judge those clear of it.
+      const a = ((Math.atan2(x + 0.5 - C2, -(y + 0.5 - C2)) - (20 * Math.PI) / 180) % TAU + TAU) % TAU;
+      if (a < 0.02 || a > Math.PI / 3 - 0.02) continue;
+      keptN++;
+      if (gap(at(hueFold, S, x, y), at(hueOnly, S, x, y)) !== 0) keptWrong++;
+    }
+  }
+  const fold120 = col(S, S, pic, { n: 1, deg: 0, hue: 120 });
+  const plain120 = perm(plain, [2, 0, 1]);
+  let half120 = true;
+  for (let y = 0; y < S; y++) for (let x = C2; x < S; x++) if (gap(at(fold120, S, x, y), at(plain120, S, x, y)) !== 0) half120 = false;
+  const splitHue = col(S, S, pic, { sx: SX, sy: SY, hue: 120 });
+  check(
+    `pipeline: colour — each option keeps the others' guarantees: with the hue at 77° under 3 mirrors at 20°, the kept wedge (${keptN} pixels clear of its edges) is the hue-turned plain picture bit for bit (${keptWrong} differ); one mirror at 0° with the hue at 120° keeps the right half as the plain picture's exact channel swap (${half120}); and split then hue is the hue of the split picture — at 120°, its exact swap (${worstGap(splitHue, perm(splitPlain, [2, 0, 1]))}/255)`,
+    keptN > 500 && keptWrong === 0 && half120 && bytesEqual(splitHue, perm(splitPlain, [2, 0, 1]))
+  );
+
+  // (8) Determinism.
+  const all = { n: 5, deg: 17, hue: 205, sx: 0.031, sy: -0.017 };
+  check(
+    'pipeline: colour — deterministic (the hue alone; the split alone; mirrors, split and hue together, on square and wide frames — each twice)',
+    bytesEqual(col(S, S, pic, { hue: 205 }), col(S, S, pic, { hue: 205 })) &&
+      bytesEqual(col(S, S, pic, { sx: 0.031, sy: -0.017 }), col(S, S, pic, { sx: 0.031, sy: -0.017 })) &&
+      bytesEqual(col(S, S, pic, all), col(S, S, pic, all)) && bytesEqual(col(WW, HH, wide, all), col(WW, HH, wide, all))
   );
   }
 

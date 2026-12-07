@@ -154,8 +154,9 @@ export class ImageJob {
       angle: angleRadians(params.angle),
     });
     glc.ensureSize(w, h);
-    // The output fold (round 10): stills take the mirrors too.
-    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0);
+    // On the way to the canvas (round 10): stills take the mirrors, the
+    // hue and the channel split too.
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0);
 
     const { x, y, w: dw, h: dh } = this.fitRect;
     this.ctx.drawImage(glc.canvas, 0, glc.canvas.height - h, w, h, x, y, dw, dh);
