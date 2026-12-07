@@ -553,7 +553,8 @@ select {
    presets, the prefs), then the five effect columns — sort · flow ·
    feedback · transform · audio (round 9: where dissolved into sort, the
    flow took a column, and Audio is one effect; round 10: transform, the
-   two pads that move the trail) — all in view from 1440 px with no
+   two pads that move the trail and the mirrors beneath them) — all in view
+   from 1440 px with no
    sideways scroll, each column spreading from 204 to 340 px as the width
    allows; at 1280 the lane scrolls sideways; an unfolded engine adds a
    column. In the strip at rest (the media query
@@ -639,7 +640,8 @@ select {
    below that, or when an engine is unfolded. 204 rather than 220 is what
    buys 1440 (as in round 8, when there were five columns before): the
    slider gives up the width, the label and value cells keep theirs. With
-   feedback off the transform column is gone and four are in view. */
+   feedback off the transform column keeps only its mirrors (the two pads
+   hide; the column stays, since the mirrors fold stills too). */
 :root[data-layout='mixer'] #controls {
   display: grid;
   grid-auto-flow: column;
@@ -709,7 +711,9 @@ select {
 :root[data-layout='mixer'] .row input[type='range'] { height: 6px; border-radius: 3px; }
 
 /* A pad takes two lane cells (the two rows it replaced): 56 px, its square
-   50 px, its fields stacked small. The transform column is two of them.
+   50 px, its fields stacked small. The transform column is two of them,
+   then the mirrors row and — while there are mirrors — their angle: seven
+   of its eight cells.
    A pad row is two cells tall, so its label may take two lines ("zoom ·
    twist") in a narrower label column — 66 px instead of 98 — which is what
    lets the 50 px square and the two fields fit a 204 px column without the

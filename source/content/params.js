@@ -68,6 +68,18 @@ export const DEFAULTS = {
                      // clock above takes). Jobs remember the value they were
                      // built with, so a counter stored last session never
                      // fires on load. Presets never capture or load it.
+  mirror: 0,         // the output fold (round 10; John: "Mirror ->
+                     // Kaleidoscope"): how many mirror lines cross the
+                     // frame's centre. 0 = off (the present pass as it always
+                     // was, bit for bit) · 1 = a mirror · 2 = four-way · 3–8
+                     // = a kaleidoscope of 2N wedges. Applied on the way to
+                     // the canvas only — the sort and the trail never see it.
+                     // Videos and images alike
+  mirrorAngle: 0,    // mirrors only: the mirror lines' angle, degrees
+                     // clockwise from up, 0–359 wrapping (a knob, like
+                     // `angle`). The source is the wedge clockwise from it:
+                     // with one mirror, 0 keeps the right half, 90 the
+                     // bottom, 180 the left, 270 the top
   maxRes: 1920,      // processing resolution cap, long axis
   maxVideos: 12,     // concurrent video jobs, biggest visible first
   textScramble: true, // letters rearranged inside each word, page-wide —

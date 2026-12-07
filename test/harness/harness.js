@@ -660,6 +660,348 @@ function tier0() {
   );
   }
 
+  // --- The output fold: mirrors (round 10) ---------------------------------
+  // N mirror lines through the frame's centre, applied in present() on the
+  // way to the canvas and nowhere else. Read from the presented pixels,
+  // turned upright (the GL readback runs bottom-up), so (x, y) below is the
+  // canvas's own: x right, y down. That is pinned first, against where a
+  // mark was painted, and every sense after it is measured, not assumed.
+  {
+  const srcOf = (w, h, rgb) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d');
+    const img = x.createImageData(w, h);
+    for (let j = 0; j < h; j++) {
+      for (let i = 0; i < w; i++) {
+        const [r, g, b2] = rgb(i, j);
+        const k = (j * w + i) * 4;
+        img.data[k] = r;
+        img.data[k + 1] = g;
+        img.data[k + 2] = b2;
+        img.data[k + 3] = 255;
+      }
+    }
+    x.putImageData(img, 0, 0);
+    return c;
+  };
+  // What present() puts on the canvas for a clean copy of `source`, upright.
+  // `n` undefined = present(b) with no options at all.
+  const shown = (w, h, source, n, deg, withAccum = false) => {
+    const b = createBundle(gl, w, h, w, h);
+    try {
+      glc.pipeline.uploadFrame(b, source);
+      glc.pipeline.runReset(b);
+      glc.ensureSize(w, h);
+      if (n === undefined) glc.pipeline.present(b);
+      else glc.pipeline.present(b, n, deg);
+      const raw = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
+      const px = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) px.set(raw.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+      if (!withAccum) return px;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const acc = new Float32Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, acc);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return { px, acc };
+    } finally {
+      destroyBundle(gl, b);
+    }
+  };
+  const bytesEqual = (a, b2) => a.length === b2.length && a.every((v, i) => v === b2[i]);
+  const at = (px, w, x, y) => [px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]];
+  const gap = (a, b2) => Math.max(Math.abs(a[0] - b2[0]), Math.abs(a[1] - b2[1]), Math.abs(a[2] - b2[2]));
+  // Bilinear sample of an upright readback at a point in pixels (texel
+  // centres at +0.5), clamped at the edges as the accumulator's sampler is.
+  const sample = (px, w, h, fx, fy) => {
+    const gx = Math.min(w - 1, Math.max(0, fx - 0.5));
+    const gy = Math.min(h - 1, Math.max(0, fy - 0.5));
+    const x0 = Math.floor(gx);
+    const y0 = Math.floor(gy);
+    const x1 = Math.min(w - 1, x0 + 1);
+    const y1 = Math.min(h - 1, y0 + 1);
+    const tx = gx - x0;
+    const ty = gy - y0;
+    const a = at(px, w, x0, y0);
+    const b2 = at(px, w, x1, y0);
+    const c = at(px, w, x0, y1);
+    const d = at(px, w, x1, y1);
+    return [0, 1, 2].map((k) => (a[k] * (1 - tx) + b2[k] * tx) * (1 - ty) + (c[k] * (1 - tx) + d[k] * tx) * ty);
+  };
+  // The fold as the documentation states it, on the CPU, in PIXELS: where
+  // the canvas pixel centred on (fx, fy) takes its colour from. `aspect`
+  // null = the frame's own (true angles); 1 = a fold in UV space, the
+  // mistake the non-square checks exist to catch.
+  const TAU = Math.PI * 2;
+  const foldPoint = (w, h, n, deg, fx, fy, aspect = null) => {
+    const asp = aspect ?? w / h;
+    const px0 = (fx / w - 0.5) * asp;
+    const py0 = fy / h - 0.5;
+    const r = Math.hypot(px0, py0);
+    const th = (deg * Math.PI) / 180;
+    const wedge = Math.PI / n;
+    const d = ((Math.atan2(px0, -py0) - th) % TAU + TAU) % TAU;
+    if (r < 1e-9 || d <= wedge) return { x: fx, y: fy, kept: true };
+    let a = d % (2 * wedge);
+    if (a > wedge) a = 2 * wedge - a;
+    const psi = th + a;
+    const bounce = (u) => 1 - Math.abs(((u % 2) + 2) % 2 - 1);
+    const u = (r * Math.sin(psi)) / asp + 0.5;
+    const v = -r * Math.cos(psi) + 0.5;
+    return { x: bounce(u) * w, y: bounce(v) * h, kept: false, outside: u < 0 || u > 1 || v < 0 || v > 1 };
+  };
+  // The worst difference, over the whole frame, between what was presented
+  // and the fold of the plain picture as the CPU works it out.
+  const worstAgainstFold = (out, plain, w, h, n, deg, aspect = null) => {
+    let worst = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const f = foldPoint(w, h, n, deg, x + 0.5, y + 0.5, aspect);
+        worst = Math.max(worst, gap(at(out, w, x, y), sample(plain, w, h, f.x, f.y)));
+      }
+    }
+    return worst;
+  };
+  // A smooth picture with no symmetry of its own and nothing near black.
+  const smooth = (w, h) => srcOf(w, h, (i, j) => {
+    const u = i / w;
+    const v = j / h;
+    return [
+      Math.round(140 + 90 * Math.sin(u * 7.1 + 0.7) * Math.cos(v * 4.3 + 0.2)),
+      Math.round(130 + 80 * Math.sin(u * 3.3 - v * 5.9 + 1.1)),
+      Math.round(60 + 150 * u * (1 - 0.6 * v)),
+    ];
+  });
+  const S = 64;
+  const C2 = S / 2;
+  const pic = smooth(S, S);
+  const plain = shown(S, S, pic);
+
+  // (0) The readback is the canvas: marks painted right of and above centre.
+  const markPx = (cx, cy) => srcOf(S, S, (i, j) => (Math.abs(i + 0.5 - cx) < 2 && Math.abs(j + 0.5 - cy) < 2 ? [255, 255, 255] : [0, 0, 0]));
+  const brightAt = (px, x, y) => at(px, S, x, y)[0] > 200;
+  const markR = shown(S, S, markPx(C2 + 16, C2));
+  const markU = shown(S, S, markPx(C2, C2 - 16));
+  const upright = brightAt(markR, C2 + 16, C2) && !brightAt(markR, C2 - 16, C2) && brightAt(markU, C2, C2 - 16) && !brightAt(markU, C2, C2 + 16);
+  check(
+    'pipeline: mirrors — the presented readback, turned upright, is the canvas (a mark painted right of centre reads at +x, one painted above centre at −y)',
+    upright
+  );
+
+  // (1) Rest: no mirrors is the present pass as it always was, and the fold
+  // never writes the accumulator.
+  const rest = shown(S, S, noisy, 0, 0, true);
+  const folded = shown(S, S, noisy, 3, 20, true);
+  const noisyPlain = shown(S, S, noisy);
+  check(
+    'pipeline: mirrors — 0 is bit-identical to present() without the options (whatever the angle; NaN, a negative and nonsense are off too), and with mirrors on the accumulator is untouched, alpha included',
+    bytesEqual(rest.px, noisyPlain) &&
+      [[0, 123], [NaN, 0], [-2, 45], ['x', 0], [0.4, 90]].every(([n, d]) => bytesEqual(shown(S, S, noisy, n, d), noisyPlain)) &&
+      !bytesEqual(folded.px, noisyPlain) &&
+      folded.acc.length === rest.acc.length && folded.acc.every((v, i) => Object.is(v, rest.acc[i]))
+  );
+
+  // (2) One mirror, the four axis angles: which half is kept, and that the
+  // other is its mirror image. `keep(x, y)` says whether a canvas pixel is
+  // in the kept half; `twin` is its reflection. On the per-pixel noise
+  // picture, so a one-texel slip would show.
+  const halves = [
+    [0, 'right', (x) => x >= C2, (x, y) => [S - 1 - x, y]],
+    [90, 'bottom', (x, y) => y >= C2, (x, y) => [x, S - 1 - y]],
+    [180, 'left', (x) => x < C2, (x, y) => [S - 1 - x, y]],
+    [270, 'top', (x, y) => y < C2, (x, y) => [x, S - 1 - y]],
+  ];
+  const halfReport = halves.map(([deg, name, keep, twin]) => {
+    const out = shown(S, S, noisy, 1, deg);
+    let keptExact = true;
+    let worst = 0;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        if (keep(x, y)) {
+          if (gap(at(out, S, x, y), at(noisyPlain, S, x, y)) !== 0) keptExact = false;
+        } else {
+          const [tx, ty] = twin(x, y);
+          worst = Math.max(worst, gap(at(out, S, x, y), at(noisyPlain, S, tx, ty)));
+        }
+      }
+    }
+    return { deg, name, keptExact, worst };
+  });
+  check(
+    `pipeline: mirrors — one mirror keeps the half clockwise from its angle and shows it on both sides: ${halfReport.map((r) => `${r.deg}° keeps the ${r.name} half (kept bit for bit: ${r.keptExact}; its mirror image off by at most ${r.worst}/255)`).join('; ')}`,
+    upright && halfReport.every((r) => r.keptExact && r.worst <= 1)
+  );
+
+  // (3) Two mirrors at 0: the top-right quarter, four ways.
+  const four = shown(S, S, noisy, 2, 0);
+  let fourWorst = 0;
+  let fourKept = true;
+  for (let y = 0; y < S; y++) {
+    for (let x = 0; x < S; x++) {
+      const sx = Math.max(x, S - 1 - x);
+      const sy = Math.min(y, S - 1 - y);
+      const g = gap(at(four, S, x, y), at(noisyPlain, S, sx, sy));
+      fourWorst = Math.max(fourWorst, g);
+      if (x >= C2 && y < C2 && g !== 0) fourKept = false;
+    }
+  }
+  check(
+    `pipeline: mirrors — two mirrors are a four-way: every quarter is the top-right one, reflected (kept quarter bit for bit: ${fourKept}; the three reflections off by at most ${fourWorst}/255)`,
+    fourKept && fourWorst <= 1
+  );
+
+  // (4) The kaleidoscope: against the pixel-space fold over the whole frame,
+  // square and not; then its symmetries read off the picture itself.
+  const WW = 96;
+  const HH = 48;
+  const wide = smooth(WW, HH);
+  const widePlain = shown(WW, HH, wide);
+  const foldCases = [3, 8].map((n) => {
+    const sq = worstAgainstFold(shown(S, S, pic, n, 0), plain, S, S, n, 0);
+    const wd = shown(WW, HH, wide, n, 0);
+    return { n, sq, wd: worstAgainstFold(wd, widePlain, WW, HH, n, 0), uv: worstAgainstFold(wd, widePlain, WW, HH, n, 0, 1) };
+  });
+  check(
+    `pipeline: mirrors — the kaleidoscope is the fold in pixels, over the whole frame: ${foldCases.map((c) => `${c.n} mirrors within ${c.sq.toFixed(1)}/255 on 64 × 64 and ${c.wd.toFixed(1)}/255 on 96 × 48 (a fold in UV space would be ${c.uv.toFixed(0)}/255 out there)`).join('; ')}`,
+    foldCases.every((c) => c.sq <= 2 && c.wd <= 2 && c.uv > 30)
+  );
+  // Symmetry, measured on the output: probe points on rings inside the
+  // inscribed circle, each compared with itself turned by 2π/N about the
+  // centre and with itself reflected across the mirror line at `lineDeg`
+  // (clockwise from up). Angles are angles in PIXELS.
+  const symmetry = (px, w, h, n, lineDeg) => {
+    const cx = w / 2;
+    const cy = h / 2;
+    const rMax = Math.min(w, h) / 2 - 2;
+    const lt = (lineDeg * Math.PI) / 180;
+    const dx = Math.sin(lt);
+    const dy = -Math.cos(lt);
+    const step = TAU / n;
+    let turn = 0;
+    let flip = 0;
+    for (let ri = 1; ri <= 5; ri++) {
+      const r = (rMax * ri) / 5;
+      for (let k = 0; k < 40; k++) {
+        const ang = (k / 40) * TAU + 0.013;
+        const x = r * Math.sin(ang);
+        const y = -r * Math.cos(ang);
+        const here = sample(px, w, h, cx + x, cy + y);
+        const tx = r * Math.sin(ang + step);
+        const ty = -r * Math.cos(ang + step);
+        turn = Math.max(turn, gap(here, sample(px, w, h, cx + tx, cy + ty)));
+        const dot = x * dx + y * dy;
+        flip = Math.max(flip, gap(here, sample(px, w, h, cx + 2 * dot * dx - x, cy + 2 * dot * dy - y)));
+      }
+    }
+    return { turn, flip };
+  };
+  const symCases = [3, 8].flatMap((n) => [
+    { n, shape: '64 × 64', got: symmetry(shown(S, S, pic, n, 0), S, S, n, 0), bare: symmetry(plain, S, S, n, 0) },
+    { n, shape: '96 × 48', got: symmetry(shown(WW, HH, wide, n, 0), WW, HH, n, 0), bare: symmetry(widePlain, WW, HH, n, 0) },
+  ]);
+  check(
+    `pipeline: mirrors — ${symCases.map((c) => `${c.n} mirrors on ${c.shape}: unchanged by a turn of 360°/${c.n} (worst ${c.got.turn.toFixed(0)}/255; the bare picture ${c.bare.turn.toFixed(0)}) and by a flip across the line at 0° (${c.got.flip.toFixed(0)}; bare ${c.bare.flip.toFixed(0)})`).join('; ')} — true angles, on a frame that is not square too`,
+    symCases.every((c) => c.got.turn <= 16 && c.got.flip <= 16 && c.bare.turn > 50 && c.bare.flip > 50)
+  );
+
+  // (5) The angle turns the figure clockwise on screen. With 3 mirrors at
+  // 20° the mirror lines stand at 20°, 80°, 140°…; had the turn gone the
+  // other way they would stand at 340°, 40°, 100°… — so the picture must be
+  // unchanged by a flip across 20° and changed by one across 340°. (30°
+  // could not tell: with 3 mirrors +30° and −30° are the same lines.)
+  const turned = shown(S, S, pic, 3, 20);
+  const on20 = symmetry(turned, S, S, 3, 20);
+  const on340 = symmetry(turned, S, S, 3, 340);
+  const unturned = symmetry(shown(S, S, pic, 3, 0), S, S, 3, 20);
+  check(
+    `pipeline: mirrors — the angle turns the figure clockwise on screen: 3 mirrors at 20° are unchanged by a flip across the line 20° clockwise of up (worst ${on20.flip.toFixed(0)}/255) and not by one across 340° (${on340.flip.toFixed(0)}); at 0° the 20° line is no mirror line (${unturned.flip.toFixed(0)}); the whole frame is the pixel-space fold at 20° within ${worstAgainstFold(turned, plain, S, S, 3, 20).toFixed(1)}/255`,
+    on20.flip <= 16 && on340.flip > 50 && unturned.flip > 50 && worstAgainstFold(turned, plain, S, S, 3, 20) <= 2
+  );
+
+  // (6) Past the edge the fold bounces back in: a diagonal mirror on the
+  // wide frame reaches further across than the frame is tall.
+  const diag = shown(WW, HH, wide, 1, 45);
+  let darkest = 255;
+  let outsideN = 0;
+  let outsideWorst = 0;
+  for (let y = 0; y < HH; y++) {
+    for (let x = 0; x < WW; x++) {
+      const c = at(diag, WW, x, y);
+      darkest = Math.min(darkest, Math.max(c[0], c[1], c[2]));
+      const f = foldPoint(WW, HH, 1, 45, x + 0.5, y + 0.5);
+      if (f.outside) {
+        outsideN++;
+        outsideWorst = Math.max(outsideWorst, gap(c, sample(widePlain, WW, HH, f.x, f.y)));
+      }
+    }
+  }
+  let plainDarkest = 255;
+  for (let i = 0; i < widePlain.length; i += 4) plainDarkest = Math.min(plainDarkest, Math.max(widePlain[i], widePlain[i + 1], widePlain[i + 2]));
+  // What a clamped sampler would have shown at one such pixel, for contrast.
+  const clampGap = (() => {
+    let worst = 0;
+    for (let y = 0; y < HH; y++) {
+      for (let x = 0; x < WW; x++) {
+        const f = foldPoint(WW, HH, 1, 45, x + 0.5, y + 0.5);
+        if (!f.outside) continue;
+        const asp = WW / HH;
+        const px0 = ((x + 0.5) / WW - 0.5) * asp;
+        const py0 = (y + 0.5) / HH - 0.5;
+        const dx = Math.SQRT1_2;
+        const dy = -Math.SQRT1_2;
+        const dot = px0 * dx + py0 * dy;
+        const u = Math.min(1, Math.max(0, (2 * dot * dx - px0) / asp + 0.5));
+        const v = Math.min(1, Math.max(0, 2 * dot * dy - py0 + 0.5));
+        worst = Math.max(worst, gap(at(diag, WW, x, y), sample(widePlain, WW, HH, u * WW, v * HH)));
+      }
+    }
+    return worst;
+  })();
+  check(
+    `pipeline: mirrors — a fold that lands outside the frame bounces back in: one mirror at 45° on 96 × 48 sends ${outsideN} pixels past an edge; each shows the mirrored-repeat point (worst ${outsideWorst.toFixed(1)}/255; the clamped edge would be up to ${clampGap.toFixed(0)} off), nothing is black (darkest pixel ${darkest}; the picture's own darkest ${plainDarkest}), and the whole frame is the fold within ${worstAgainstFold(diag, widePlain, WW, HH, 1, 45).toFixed(1)}/255`,
+    outsideN > 100 && outsideWorst <= 2 && clampGap > 20 && darkest >= plainDarkest - 2 && worstAgainstFold(diag, widePlain, WW, HH, 1, 45) <= 2
+  );
+
+  // (7) Determinism.
+  check(
+    'pipeline: mirrors — deterministic (5 mirrors at 17°, twice; 1 at 45° on the wide frame, twice)',
+    bytesEqual(shown(S, S, noisy, 5, 17), shown(S, S, noisy, 5, 17)) && bytesEqual(diag, shown(WW, HH, wide, 1, 45))
+  );
+
+  // (8) Nothing invented: on a picture of flat blocks, every output pixel
+  // whose source point sits clear of a block border is exactly one of the
+  // picture's own colours — the one the fold says.
+  const PAL = [[230, 60, 60], [60, 200, 90], [70, 110, 240], [240, 210, 70], [200, 80, 220], [70, 220, 220], [250, 140, 50], [150, 150, 150]];
+  const BLOCK = 8;
+  const blockOf = (fx, fy) => PAL[(Math.floor(fx / BLOCK) * 3 + Math.floor(fy / BLOCK) * 5) % PAL.length];
+  const blocks = srcOf(S, S, (i, j) => blockOf(i, j));
+  const clear = (f) => {
+    const mx = ((f.x % BLOCK) + BLOCK) % BLOCK;
+    const my = ((f.y % BLOCK) + BLOCK) % BLOCK;
+    return mx > 1.25 && mx < BLOCK - 1.25 && my > 1.25 && my < BLOCK - 1.25;
+  };
+  const inventReport = [[5, 17], [8, 0], [1, 33], [3, 271]].map(([n, deg]) => {
+    const out = shown(S, S, blocks, n, deg);
+    let checked = 0;
+    let wrong = 0;
+    for (let y = 0; y < S; y++) {
+      for (let x = 0; x < S; x++) {
+        const f = foldPoint(S, S, n, deg, x + 0.5, y + 0.5);
+        if (!clear(f)) continue;
+        checked++;
+        if (gap(at(out, S, x, y), blockOf(f.x, f.y)) > 1) wrong++;
+      }
+    }
+    return { n, deg, checked, wrong };
+  });
+  check(
+    `pipeline: mirrors — nothing is invented: on flat blocks, every output pixel whose source sits clear of a block border is exactly the picture's own colour there (${inventReport.map((r) => `${r.n} at ${r.deg}°: ${r.checked} pixels, ${r.wrong} wrong`).join('; ')})`,
+    inventReport.every((r) => r.checked > 800 && r.wrong === 0)
+  );
+  }
+
   // The flow field: sorting along curl-noise streamlines. Time is a fixed
   // uniform here, so every render is exactly reproducible.
   const flowSteps = (amount, time, facets = false, seed = 7) => (p, b) => {

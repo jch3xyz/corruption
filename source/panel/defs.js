@@ -64,7 +64,7 @@ export const GROUPS = [
     id: 'transform',
     section: 'video',
     title: 'transform',
-    tip: 'Where the trail goes each frame: slide it (drift), grow or shrink it about the centre (zoom), turn it (twist). Two pads — push the point and the trail goes that way; at the cross it holds still. Needs feedback. Video only.',
+    tip: 'The picture’s geometry. Two pads move the trail each frame — slide it (drift), grow or shrink it about the centre (zoom), turn it (twist); push the point and the trail goes that way. They need feedback and are video only. Beneath them, the mirrors fold the finished picture, video and images alike.',
   },
   {
     id: 'engine',
@@ -286,9 +286,10 @@ export const DEFS = [
     tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs.',
   },
 
-  // --- Video · transform: where the trail goes each frame (round 10) ---
-  // Two pads, both feedback keys (they hide with feedback off, and the
-  // group with them). drift moved here from feedback: it is the translation
+  // --- Video · transform: the picture's geometry (round 10) ---
+  // Two pads, both feedback keys (they hide with feedback off), then the
+  // mirrors, which are neither (they stay, and shape images too — so the
+  // group no longer hides whole). drift moved here from feedback: it is the translation
   // of the same per-frame transform that zoom and twist complete. The
   // zoom · twist pad is John's "transform" (2026-12-06): each frame the
   // trail grows or shrinks about the frame's centre and turns — the
@@ -345,6 +346,36 @@ export const DEFS = [
     section: 'video',
     group: 'transform',
     tip: 'The trail grows or shrinks about the centre, every frame. Positive = it comes outward and you dive into it, a tunnel; negative = it sinks toward the centre. 0 = neither. A fraction of its size per frame. Video only.',
+  },
+  // The output fold (round 10; John: "Mirror -> Kaleidoscope"). One
+  // mechanism — N mirror lines through the frame's centre — so one slider
+  // sweeps from a mirror into a kaleidoscope. Applied on the way to the
+  // canvas only (gl/shaders/output.js): the sort and the trail underneath
+  // never see it. Not feedback keys: they answer to the mediums like the
+  // sort keys, and the angle to the mirrors (GATE.mirrors: hidden at 0,
+  // right under the row that brings it back).
+  {
+    key: 'mirror',
+    label: 'mirrors',
+    min: 0,
+    max: 8,
+    step: 1,
+    section: 'video',
+    group: 'transform',
+    tip: 'Folds the finished picture across lines through its centre. 0 = off, 1 = a mirror, 2 = four-way, 3 and up = a kaleidoscope. Done last, so the sort and the trail are untouched underneath. Shapes images too.',
+  },
+  // A knob, like direction: an angle is something to point. 0–359, wrapping.
+  {
+    key: 'mirrorAngle',
+    label: 'mirror angle',
+    type: 'knob',
+    wrap: true,
+    min: 0,
+    max: 359,
+    step: 1,
+    section: 'video',
+    group: 'transform',
+    tip: 'Turns the mirrors. With one mirror, 0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top. In a kaleidoscope it turns the whole figure. Shapes images too.',
   },
 
   // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---

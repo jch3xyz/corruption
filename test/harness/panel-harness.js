@@ -82,7 +82,8 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 // in the engine; round 9, John's field data 2026-12-06: Video is sort ·
 // flow · feedback · engine, and Audio is one effect — five handles with no
 // group, then the engine; round 10: transform, the two pads that move the
-// trail, between feedback and the engine), in render order: rows that sit above the groups,
+// trail and the mirrors that fold the output, between feedback and the
+// engine), in render order: rows that sit above the groups,
 // then each group's rows. Key → the player's label.
 const LAYOUT = {
   video: {
@@ -91,7 +92,7 @@ const LAYOUT = {
       ['sort', ['threshold', 'sortKey', 'temperature', 'edgeGate', 'motionGate']],
       ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
       ['feedback', ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix', 'keyframe']],
-      ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom']],
+      ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom', 'mirror', 'mirrorAngle']],
       ['engine', ['streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'resetMinS', 'resetMaxS']],
     ],
   },
@@ -112,7 +113,7 @@ const LABELS = {
   threshold: 'amount', sortKey: 'sort by', angle: 'direction', flowAmount: 'flow', temperature: 'jitter', streak: 'ribbons',
   feedbackVideo: 'feedback', decay: 'trail', driftX: 'drift', driftY: 'drift', motionGate: 'follow motion',
   feedbackBlend: 'blend', feedbackMix: 'blend amount',
-  edgeGate: 'edges',
+  edgeGate: 'edges', mirror: 'mirrors', mirrorAngle: 'mirror angle',
   keyframe: 'clear buffer', passes: 'sort passes', maxRes: 'max res', maxVideos: 'max videos',
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
@@ -1507,10 +1508,10 @@ async function tier2() {
     const group = doc.querySelector('#controls .group[data-section="video"][data-group="transform"]');
     const caps = [...padRow.querySelectorAll('.pad-field')];
     check(
-      'feedbackTwist and feedbackZoom render as ONE row, labelled zoom · twist, after the drift pad and last in the transform group',
+      'feedbackTwist and feedbackZoom render as ONE row, labelled zoom · twist, after the drift pad in the transform group, with mirrors next',
       padRow === row('feedbackZoom') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'spin' &&
         text(padRow.querySelector('label')) === 'zoom · twist' && padRow.closest('.group') === group &&
-        padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === null &&
+        padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === row('mirror') &&
         doc.querySelectorAll('#controls .row.pad-row').length === 2
     );
     check(
@@ -1579,17 +1580,17 @@ async function tier2() {
     fb.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
     check(
-      'feedback off: both pads hide, their holders and fields disabled, and the transform group goes with them — no bare caption over nothing; the feedback switch’s tip says it folds them away',
+      'feedback off: both pads hide, their holders and fields disabled, and the transform group stays for the mirrors — its caption over the mirrors row, not over nothing; the feedback switch’s tip says it folds the pads away',
       padRow.hidden && padRow.dataset.gate === 'feedback' && row('driftX').hidden &&
         slider('feedbackZoom').disabled && slider('feedbackTwist').disabled && field('feedbackZoom').disabled && field('feedbackTwist').disabled &&
-        !shown(group) && !shown(group.querySelector('.group-head')) &&
+        shown(group) && shown(group.querySelector('.group-head')) && shown(row('mirror')) && !row('mirror').hidden && !slider('mirror').disabled &&
         /transform pads/.test(byKey.feedbackVideo.tip)
     );
     fb.checked = true;
     fb.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
     check(
-      'feedback on brings the transform group and both pads back, live',
+      'feedback on brings both pads back, live, above the mirrors',
       shown(group) && shown(group.querySelector('.group-head')) && shown(padRow) && shown(row('driftX')) &&
         !slider('feedbackZoom').disabled && !field('feedbackTwist').disabled
     );
@@ -2195,6 +2196,40 @@ async function tier2() {
     ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && ungated('flowMode') &&
       row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed')
   );
+  // The output fold (round 10): mirror angle answers to the mirrors — with
+  // none there is nothing to turn — and neither answers to feedback. (Left
+  // at 8 mirrors through the medium checks below, then put back.)
+  check(
+    'mirrors at 0 (the rest): the mirrors row is live and mirror angle is hidden right under it, gated "mirrors"',
+    Number(slider('mirror').value) === 0 && shown(row('mirror')) && !('gate' in row('mirror').dataset) &&
+      gateSays('mirrorAngle', 'mirrors') && row('mirror').nextElementSibling === row('mirrorAngle')
+  );
+  type('mirror', '1');
+  field('mirror').blur();
+  await sleep(60);
+  check(
+    'mirrors at 1: mirror angle appears beneath it — a knob, 0–359, wrapping, like the direction',
+    store.mirror === 1 && shown(row('mirrorAngle')) && ungated('mirrorAngle') &&
+      !!row('mirrorAngle').querySelector('.dial') && byKey.mirrorAngle.type === 'knob' && byKey.mirrorAngle.wrap === true &&
+      byKey.mirrorAngle.min === 0 && byKey.mirrorAngle.max === 359 && !field('mirrorAngle').disabled
+  );
+  type('mirrorAngle', '450');
+  field('mirrorAngle').blur();
+  await sleep(60);
+  check('a typed mirror angle wraps (450 → 90) and stores as mirrorAngle', store.mirrorAngle === 90 && field('mirrorAngle').value === '90');
+  type('mirror', '99');
+  field('mirror').blur();
+  await sleep(60);
+  check(
+    'mirrors clamps at 8 and counts in whole numbers from 0',
+    store.mirror === 8 && field('mirror').value === '8' && byKey.mirror.step === 1 && byKey.mirror.max === 8 && byKey.mirror.min === 0 && DEFAULTS.mirror === 0 && DEFAULTS.mirrorAngle === 0
+  );
+  await setToggle('feedbackVideo', false);
+  check(
+    'feedback off: the mirrors and their angle stay (the fold is not a feedback effect) while the two pads above them hide, and the transform group stays with them',
+    shown(row('mirror')) && shown(row('mirrorAngle')) && gateSays('driftX', 'feedback') && gateSays('feedbackZoom', 'feedback') && groupShown('video', 'transform')
+  );
+  await setToggle('feedbackVideo', true);
   await setToggle('audioFeedback', false);
   check(
     'smear off (its switch is in the engine): tail, level, wobble and smear clear hide; mix and dry stay; the smear switch stays',
@@ -2233,12 +2268,16 @@ async function tier2() {
     'video off (images on): the sort and flow columns stay for the stills — edges shown, follow motion hidden by the video gate',
     groupShown('video', 'sort') && shown(row('edgeGate')) && gateSays('motionGate', 'video')
   );
+  check(
+    'video off (images on): the transform column stays for the mirrors, which fold stills too — mirrors and mirror angle shown, both pads hidden by the video gate',
+    groupShown('video', 'transform') && shown(row('mirror')) && shown(row('mirrorAngle')) && gateSays('driftX', 'video') && gateSays('feedbackTwist', 'video')
+  );
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video and images both off: every Video group hides and the section says which chips bring it back',
-    [...SORT, ...SORT_ENGINE].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
-      ['sort', 'flow', 'feedback', 'engine'].every((g) => !groupShown('video', g)) &&
+    [...SORT, ...SORT_ENGINE, 'mirror', 'mirrorAngle'].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
+      ['sort', 'flow', 'feedback', 'transform', 'engine'].every((g) => !groupShown('video', g)) &&
       shown(offNote('video')) && text(offNote('video')) === 'off — switch video or images on above' &&
       shown($('#section-video h2'))
   );
@@ -2252,6 +2291,14 @@ async function tier2() {
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
   check('the medium gates hand every row back', store.video === true && store.images === true && shown(row('threshold')) && !row('threshold').hidden);
+  // Put the mirrors back to rest (angle first, while its row is in reach).
+  fire(row('mirrorAngle'), 'dblclick');
+  fire(row('mirror'), 'dblclick');
+  await sleep(60);
+  check(
+    'double-click puts the mirrors and their angle back to 0, and the angle folds away again',
+    store.mirror === 0 && store.mirrorAngle === 0 && gateSays('mirrorAngle', 'mirrors')
+  );
 
   // -- the panel never invents parameters --
   const strays = Object.keys(store).filter(
@@ -2426,7 +2473,8 @@ async function tier3() {
       );
       // The transform column (round 10): its caption, then two pads, drift
       // above zoom · twist, each spanning two lane rows with a 50 px square
-      // — five of the eight cells, and nothing after them in the column.
+      // — five of the eight cells; the mirrors take the sixth and, while
+      // there are any, their angle the seventh (checked just below).
       const pads = [...c.querySelectorAll('.row.pad-row')];
       const tcap = groupHead('video', 'transform');
       const [pd, ps] = pads.map(rect);
@@ -2464,6 +2512,29 @@ async function tier3() {
         `at ${width} px each effect column fits its eight lane cells: no row spills into the next column (${spilled.join(', ') || 'none spill'})`,
         spilled.length === 0
       );
+      // The mirrors under the pads (round 10): one row at rest, and with
+      // mirrors up a second — the angle knob — seven of the column's eight
+      // cells, so nothing spills and the lane grows no wider.
+      const mr = q('.row[data-key="mirror"]');
+      const ma = q('.row[data-key="mirrorAngle"]');
+      const inCol = (el) => Math.abs(rect(el).left + 4 - rect(tcap).left) <= 6;
+      const atRest = vis(mr) && !vis(ma) && inCol(mr) && rect(mr).top >= ps.bottom - 1 && rect(mr).bottom <= cr.bottom + 1;
+      const laneWas = c.scrollWidth;
+      w.chrome.storage.local.set({ mirror: 3 });
+      await sleep(80);
+      const dial = ma.querySelector('.dial');
+      check(
+        `at ${width} px the mirrors sit under the two pads in the transform column — one row at rest (mirror angle folded away), two with mirrors up (the angle a ${vis(dial) ? Math.round(rect(dial).width) : 0} px knob beneath) — the column’s seventh cell of eight, nothing spilled, the lane no wider (${c.scrollWidth} px, ${laneWas} at rest)`,
+        atRest && vis(ma) && inCol(ma) && rect(ma).top >= rect(mr).bottom - 1 && rect(ma).bottom <= cr.bottom + 1 &&
+          vis(dial) && rect(dial).top >= rect(ma).top - 0.5 && rect(dial).bottom <= rect(ma).bottom + 0.5 &&
+          c.scrollWidth === laneWas && c.scrollHeight <= c.clientHeight + 1 &&
+          [mr, ma].every((el) => {
+            const l = el.querySelector('label');
+            return l.scrollWidth <= l.clientWidth + 1;
+          })
+      );
+      w.chrome.storage.local.set({ mirror: 0 });
+      await sleep(80);
     }
     {
       // The sort column since round 9: the Video header, the sort caption

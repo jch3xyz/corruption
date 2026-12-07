@@ -365,7 +365,8 @@ export class VideoJob {
     );
 
     glc.ensureSize(procW, procH);
-    p.present(b);
+    // The output fold (round 10): mirrors on the way to the canvas only.
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0);
 
     // Black-output net: the EME gate catches declared DRM, but some
     // protected or broken pipelines upload as pure black while the element

@@ -20,8 +20,8 @@ group holds only its handles, and the engines hold setup plus what shapes
 rather than steers. **Round 9 (John's field data, 2026-12-06)** redrew the
 groups: Video is sort · flow · feedback · engine, and Audio is one effect —
 five handles with no group, then its engine. **Round 10** added
-**transform** between feedback and the engine: the drift pad and the
-zoom · twist pad.
+**transform** between feedback and the engine: the drift pad, the
+zoom · twist pad, and beneath them the mirrors.
 
 | Param | Panel label | Default | Range | What it does |
 |---|---|---|---|---|
@@ -46,11 +46,13 @@ zoom · twist pad.
 | `feedbackBlend` | blend | **brighter** | brighter · mix · screen · add | *Video feedback only.* How the trail meets the new frame (design review M5). **brighter** = `max(history·decay, incoming)`, the codec-faithful rule and the resting state: the trail shows only where it outshines the frame, so it hides over bright moving footage. **mix** = a straight crossfade with history (blend amount *is* the crossfade; at 1 the picture freezes, fades and snaps back where the trail drops under the barrier). **screen** = the trail lightens the frame, visible over light material without clipping. **add** = the trail piles on and burns out: on still footage at trail 0.81 any channel above ~0.19 saturates to white. True black still holds as a barrier in every rule. |
 | `feedbackMix` | blend amount | **1** | 0–1 | *Video feedback only.* How much of the trail survives against the new frame: for brighter, screen and add, the composite lerps from the incoming frame (0, every frame fresh) to the full rule (1); for mix it is the crossfade itself. At brighter and 1 the composite is the pre-blend shader bit for bit. |
 | `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: "a clear buffer button under the feedback tab"). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, and *default* and a double-click leave it alone. **The feedback group's last row since round 9**: it sat first in the engine only because the feedback column was full when it came, and follow motion has since left that column; the feedback switch's tip points down to it. |
-| **Video · transform** (round 10; both pads hide with feedback off) | | | | |
+| **Video · transform** (round 10; both pads hide with feedback off, the mirrors stay) | | | | |
 | `driftX` | drift (pad), x | **−0.0025** | ±0.01 | *Video feedback only; in transform since round 10.* Horizontal smear, UV units per frame. **Stored sense: positive = the trail moves left** (the composite samples history at `vUV + uDrift`; tier 0 pins it: +0.01 for 5 frames carries a mark 3.2 px left on a 64 px frame), so the resting −0.0025 drifts gently right. **Played mirrored** (round 10, `invert: true`, as amount is to `threshold`): the pad's x and its typed field show −driftX, so right on the pad is right on the picture (+0.0025 at rest). Storage, presets and `DEFAULTS` keep the stored sense. |
 | `driftY` | drift (pad), y | **0.0020** | ±0.01 | *Video feedback only.* Vertical smear; **positive = upward** — the resting state climbs gently. Purely visual — the audio wobble it used to drive is now `audioFbWobble`. |
 | `feedbackTwist` | zoom · twist (pad), x — *twist* | **0** | ±5 (degrees) | *Video feedback only.* Degrees per frame the trail turns about the centre, **clockwise positive**; rigid on any frame shape. With zoom, a spiral. At trail 0.81 the full 5° turns a mark about a quarter turn before it fades. Drift composes with both. |
 | `feedbackZoom` | zoom · twist (pad), y — *zoom* | **0** | ±0.05 | *Video feedback only.* **The loop transform** (round 10; John's "transform"). Each frame the trail grows by `1 + zoom` about the frame's centre: **positive = it comes outward** — you dive into it, the video-feedback tunnel — **negative = it sinks toward the centre**. A fraction of its size per frame: at trail 0.81 (a life of ~20 frames) the full ±0.05 carries a mark to ~2.6× or ~0.36× its radius before it fades; at a long trail small values go far. 0 with twist 0 = the composite before the transform existed, bit for bit. |
+| `mirror` | mirrors | **0** | 0–8 (whole) | **The output fold** (round 10; John: "Mirror -> Kaleidoscope"). How many mirror lines cross the frame's centre: **0 = off, 1 = a mirror, 2 = four-way, 3–8 = a kaleidoscope** of 2N wedges — one mechanism, so one slider sweeps from the first to the last. Applied **at output**, in the present pass, on the way to the canvas: the accumulator is only read, so the sort, the trail and the gates never see it, and taking it away leaves exactly the picture that was there. At 0 the present pass is the one before the fold existed, bit for bit. Not a feedback key: **shapes images too**, and stays with feedback off. |
+| `mirrorAngle` | mirror angle (a knob) | **0** | 0–359°, wrapping | *Mirrors only (hidden at 0).* Turns the mirror lines, degrees **clockwise from up** like `angle`. The source is the wedge that runs clockwise from it, so with one mirror **0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top** (tier 0 pins each); in a kaleidoscope it turns the whole figure, and which slice of the picture it is cut from. Shapes images too. |
 | **Video · engine (folded)** | | | | |
 | `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob. A sort handle from the handles round (2026-10-12) until round 9, when John's field data (2026-12-06: he never plays it) filed it in the engine again. 1 = classic single-step odd-even. |
 | `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. |
@@ -222,6 +224,17 @@ recovers automatically when real content returns.
   outside the frame has **no history**: the incoming frame shows there and
   the motion trail starts from the incoming motion alone (the rest path
   still clamps to the edge texel, as it always did).
+- `mirror`, `mirrorAngle` → the **output program** (`gl/shaders/output.js`)
+  in `present(bundle, mirrors, mirrorDeg)`: `uWedge = π / N`, `uTheta` (the
+  angle in radians), `uAspect = width / height`. In the canvas's own space
+  and in pixels: `p = (uv − ½)·(aspect, 1)`, `φ` = p's angle clockwise from
+  up, `a = mod(φ − θ, 2·wedge)`, mirrored where `a > wedge`, sampled at
+  radius `|p|`, angle `θ + a`. Inside the source wedge the pixel's own uv is
+  used as it stands (what is kept comes through bit for bit; on the axis
+  angles the reflections measure exact too); a fold that lands outside the
+  frame bounces back in (a mirrored repeat computed in the shader — never
+  black, never the clamped edge). With `mirror` 0 the program is not used:
+  `present` draws with the passthrough exactly as before.
 - `feedbackBlend` → `uBlend` (0 brighter, 1 mix, 2 screen, 3 add; the
   order of `FEEDBACK_BLENDS` in params.js), `feedbackMix` → `uMix`. The
   blend replaces the `max` in `kept`; for brighter, screen and add the
@@ -320,10 +333,13 @@ the groups around what he actually plays:
   flow scale and flow speed; scale and speed hide at flow 0, directly under
   the row that brings them back), **feedback** (its own switch, then trail,
   blend and blend amount, and **clear buffer**, a button that wipes the
-  trail now), **transform** (round 10: where the trail goes each frame —
-  the **drift** pad, moved here from feedback, and the **zoom · twist**
-  pad; both are feedback keys, so with feedback off the whole group folds
-  away, caption included), **engine** (ribbons; sort passes, max res, max
+  trail now), **transform** (round 10: the picture's geometry — the
+  **drift** pad, moved here from feedback, and the **zoom · twist** pad,
+  which move the trail each frame and are feedback keys, so they hide with
+  feedback off; then **mirrors** and **mirror angle**, the output fold,
+  which are not: they stay with feedback off and for images alone, so the
+  group stays with them, and the angle hides while mirrors is 0, gate
+  `mirrors`), **engine** (ribbons; sort passes, max res, max
   videos; flow mode, shown while flow is above 0 or the direction is off 0;
   the clear rhythm: clear min s, clear max s). What moved, and why: flow
   scale and flow speed came up from the engine (John: "impactful enough to
@@ -351,8 +367,9 @@ for.
 
 In the mixer the effect columns fit their eight lane cells: sort 7 (the
 Video header, the caption, five rows), flow 5, feedback 6 (caption, switch,
-trail, blend, blend amount, clear buffer), transform 5 (caption and two
-pads of two cells each) and Audio 7 (its header takes two cells for the
+trail, blend, blend amount, clear buffer), transform 6 (caption, two
+pads of two cells each, mirrors — 7 with mirror angle, while there are
+mirrors) and Audio 7 (its header takes two cells for the
 status line, then the five handles). The Video engine is 7 rows, one column when
 unfolded; the Audio engine is 9 (6 with smear clear off, as at rest), so
 with smear clear on it spills two rows into a second column. **Five effect
@@ -640,8 +657,8 @@ talks to the strip (`toggle`, `ready`).
     scroll from 1440 px up; at 1280 the lane scrolls sideways** (round 10:
     transform took a column. Round 9's four fitted 1280; John's ask —
     video and audio controls at hand without horizontal scrolling — holds
-    from 1440, as it did in round 8 part 3, and with feedback off the
-    transform column folds away and four are in view again). The Audio column
+    from 1440, as it did in round 8 part 3; with feedback off the
+    transform column keeps only its mirrors). The Audio column
     has no caption: its header and status line take the first two cells and
     the five handles fall beneath. The lane is eight rows of 28 px:
     12 px type, a 6 px slider track with a 16 px thumb, 58 px value fields
@@ -709,7 +726,8 @@ feedback · transform · audio — in view with no sideways scroll from 1440,
 all five laid out at 1280 with the lane scrolling to the last; each its own
 column, rows fitting, the flow column its caption and four rows, the
 transform column its caption and two pads of two cells each with every
-part inside its row, the Audio column its header and five rows with no
+part inside its row, then mirrors and — with mirrors up — the angle knob,
+seven cells of eight and the lane no wider, the Audio column its header and five rows with no
 caption, clear buffer ending the feedback column, the sort column more than 40 px wider at
 1920 than at 1280 and never narrower as the width grows, the cluster in
 view, and **no descendant of the cluster crossing the lane's left edge** —

@@ -13,6 +13,7 @@ import { FRAG_COMPOSITE } from './shaders/composite.js';
 import { FRAG_SORT } from './shaders/sort.js';
 import { FRAG_FIELD } from './shaders/field.js';
 import { FRAG_EDGE } from './shaders/edge.js';
+import { FRAG_OUTPUT } from './shaders/output.js';
 
 export function createPipeline(gl) {
   // Fullscreen triangle.
@@ -63,6 +64,14 @@ export function createPipeline(gl) {
     'uEdgeGate',
   ]);
   const edge = buildProgram(gl, VERT_FULLSCREEN, FRAG_EDGE, ['uFrame', 'uTexel']);
+  // The output fold (round 10): present()'s other program, used only while
+  // there are mirrors.
+  const output = buildProgram(gl, VERT_FULLSCREEN, FRAG_OUTPUT, [
+    'uTex',
+    'uAspect',
+    'uTheta',
+    'uWedge',
+  ]);
   const field = buildProgram(gl, VERT_FULLSCREEN, FRAG_FIELD, [
     'uProcSize',
     'uScale',
@@ -287,17 +296,50 @@ export function createPipeline(gl) {
 
     // Draw the current accumulator to the default framebuffer (bottom-left
     // region of the shared canvas), flipped upright for canvas display.
-    present(bundle) {
+    //
+    // mirrors, mirrorDeg (round 10): the output fold — N mirror lines
+    // through the frame's centre (1 = a mirror, 2 = four-way, 3 and up = a
+    // kaleidoscope), turned `mirrorDeg` degrees clockwise from up. It is
+    // applied HERE, on the way to the canvas: the accumulator is only read,
+    // so the sort, the trail and the gates never see it (shaders/output.js).
+    // With no mirrors (the default) this is the passthrough draw it always
+    // was — same program, same uniforms: the resting picture is bit-identical.
+    // Two plain numbers, not an options object: nothing is allocated here.
+    present(bundle, mirrors = 0, mirrorDeg = 0) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, bundle.w, bundle.h);
-      gl.useProgram(passthrough.handle);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, bundle.accum[bundle.read].tex);
-      gl.uniform1i(passthrough.uniforms.uTex, 0);
-      gl.uniform1f(passthrough.uniforms.uFlipY, 1);
+      const n = mirrorCount(mirrors);
+      if (n === 0) {
+        gl.useProgram(passthrough.handle);
+        gl.uniform1i(passthrough.uniforms.uTex, 0);
+        gl.uniform1f(passthrough.uniforms.uFlipY, 1);
+      } else {
+        gl.useProgram(output.handle);
+        gl.uniform1i(output.uniforms.uTex, 0);
+        gl.uniform1f(output.uniforms.uAspect, bundle.w / bundle.h);
+        gl.uniform1f(output.uniforms.uTheta, mirrorTheta(mirrorDeg));
+        gl.uniform1f(output.uniforms.uWedge, Math.PI / n);
+      }
       drawQuad();
     },
   };
+}
+
+// The stored `mirror` onto a count of mirror lines: a whole number, 0 (off)
+// to 8; anything else (NaN, a negative, a string) is off.
+export const MIRRORS_MAX = 8;
+export function mirrorCount(v) {
+  const n = Math.round(Number(v));
+  return n >= 1 ? Math.min(MIRRORS_MAX, n) : 0;
+}
+
+// The stored `mirrorAngle` (degrees clockwise from up) onto the shader's
+// radians, brought into [0, 2π) so the shader's own wrap starts near zero.
+export function mirrorTheta(deg) {
+  const d = Number(deg) || 0;
+  return ((((d % 360) + 360) % 360) * Math.PI) / 180;
 }
 
 // Per-job GPU resources. frameTex holds the upload at native video size;

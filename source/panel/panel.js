@@ -124,7 +124,15 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // sits in the sort group but is a feedback key (FEEDBACK_SHARED).
 const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'flowMode'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
-const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle'];
+const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle', 'mirror'];
+
+// The output fold (round 10): mirrors · mirror angle, in the transform
+// group under the two pads. Not feedback keys — the fold is applied on the
+// way to the canvas, to videos and stills alike — so they answer to the
+// mediums as the sort keys do, and the angle to the mirrors themselves
+// (data-gate="mirrors": with none there is nothing to turn).
+const MIRROR_KEYS = ['mirror', 'mirrorAngle'];
+const MIRRORS_ONLY = ['mirrorAngle'];
 
 // The flow shape knobs only mean anything while flow amount is above zero
 // (data-gate="flow"). Scale and speed sit in the flow group, right under
@@ -150,6 +158,7 @@ const GATE = {
   medium: 'video or images',
   feedback: 'feedback',
   flow: 'flow',
+  mirrors: 'mirrors',
   audio: 'audio',
   smear: 'smear',
   clear: 'clear',
@@ -1269,14 +1278,19 @@ function syncVideoUI() {
   for (const key of FEEDBACK_KEYS) {
     setGated(key, !video ? GATE.video : key !== 'feedbackVideo' && !fbOn ? GATE.feedback : null);
   }
+  const mirrored = storedOf('mirror') > 0;
+  for (const key of MIRROR_KEYS) {
+    setGated(key, !anyMedium ? GATE.medium : MIRRORS_ONLY.includes(key) && !mirrored ? GATE.mirrors : null);
+  }
   // sort holds follow motion too (a feedback key, hidden row by row); the
   // group itself shows whenever either medium is on, as does flow.
   setGroupShown('video', 'sort', anyMedium);
   setGroupShown('video', 'flow', anyMedium);
   setGroupShown('video', 'feedback', video);
-  // transform is the two pads, both feedback keys: with feedback off there
-  // is nothing under its caption, so the group goes with them.
-  setGroupShown('video', 'transform', video && fbOn);
+  // transform is the two pads (feedback keys, hidden row by row) and the
+  // mirrors, which shape stills too: the group shows whenever either
+  // medium is on, like sort.
+  setGroupShown('video', 'transform', anyMedium);
   setGroupShown('video', 'engine', anyMedium);
   setSectionOff('video', anyMedium ? null : SECTION_OFF.medium);
 }

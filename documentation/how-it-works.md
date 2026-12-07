@@ -140,8 +140,8 @@ runFieldPass(bundle, …)                only while flowAmount > 0: the flow fie
    │
 runSortPasses(bundle, passes, threshold, streak, opts)    K compare-exchange passes, ping-ponging
    │
-present(bundle)                        → default framebuffer, bottom-left region, flipped
-   │
+present(bundle, mirrors, angle)        → default framebuffer, bottom-left region, flipped;
+   │                                     with mirrors > 0, through the output fold (2.5a)
 ctx.drawImage(glc.canvas, …fitRect)    same-task copy into the overlay 2D canvas
 ```
 
@@ -151,6 +151,11 @@ happens in the same task as the `present` — nothing composites in between.
 **Order matters and was a hard-won correction:** composite *into* the
 accumulator, then sort *on* the accumulator, so sort progress genuinely
 accumulates across frames rather than restarting each frame.
+
+`present` is the only place the **output fold** (the mirrors, 2.5a) acts:
+it reads the accumulator and writes the canvas, so nothing above it in the
+sequence — the composite, the edge map, the flow field, the sort — ever
+sees a folded picture, and the next frame starts from the unfolded one.
 
 The edge pass reads `frameTex` — the raw upload, which both paths leave
 untouched (`runReset` copies it, `runComposite` reads it) — never the
@@ -438,6 +443,56 @@ At `streak: 256` that's 9 levels × 2 parities = 18 passes per full ladder, and
 the default 64 passes runs about 3.5 complete cycles per frame. Long strides
 move pixels far, fast; the stride-1 passes settle local order. This is the
 "partial bitonic" shape: locally sorted, globally streaky.
+
+### 2.5a The output fold (mirrors → kaleidoscope)
+
+`gl/shaders/output.js`, round 10. A mirror and a kaleidoscope are one
+mechanism — **N mirror lines through the frame's centre** — so one
+parameter (`mirror`, 0–8) sweeps from a mirror (1) through a four-way (2)
+into a kaleidoscope of 2N wedges, and a second (`mirrorAngle`, degrees
+clockwise from up) turns the lines.
+
+```
+p = (uv − ½) · (aspect, 1)            the canvas's own space, in pixels
+φ = angle of p, clockwise from up      atan(p.x, −p.y)
+a = mod(φ − θ, 2·wedge)                wedge = π / N, θ = the angle
+a > wedge → a = 2·wedge − a            the mirror
+sample at radius |p|, angle θ + a
+```
+
+The source is the wedge that runs clockwise from the ray at θ: with one
+mirror, 0° shows the right half on both sides, 90° the bottom, 180° the
+left, 270° the top. Working in pixels rather than UV is what makes the
+wedges true angles on a wide frame (a UV-space fold is off by more than half
+the range of a pixel's value on a 2:1 test frame; tier 0 measures it).
+
+Three decisions:
+
+- **At output, not in the loop.** The fold lives in `present`, which only
+  reads the accumulator. Folded inside the loop it would compound every
+  frame, and the sort — which is not symmetric: the bright climbs one way —
+  would break the symmetry it had just been handed. At output it is a way
+  of *looking* at the finished picture: perfectly symmetric, playable hard
+  without disturbing the sort and the trail building underneath, and gone
+  without a trace when the mirrors go. Tier 0 pins that the accumulator,
+  alpha included, is bit-identical with the mirrors on.
+- **What is kept is not resampled.** Inside the source wedge the shader
+  uses the pixel's own uv as it stands instead of taking it through the
+  polar round trip, so the kept part comes through bit for bit and only
+  its reflections are computed. (On the four axis angles with one or two
+  mirrors the reflections measure exact as well: a reflected texel centre
+  lands on a texel centre.)
+- **Past the edge the fold bounces back.** A diagonal mirror on a wide
+  frame reaches further across than the frame is tall. The shader brings
+  such a point back in with a mirrored repeat (`1 − |mod(uv, 2) − 1|`; the
+  accumulator's own sampler clamps), so the fold never shows black and
+  never smears the edge texel: every output pixel is a pixel of the
+  picture.
+
+With no mirrors the output program is not used at all: `present` draws
+with the passthrough program, same uniforms as ever, so the resting picture
+is bit-identical. Stills take the fold through the same `present`, and a
+change to either key re-renders them (`effectKeys` in the registry).
 
 ### 2.6 The overlay
 
@@ -817,7 +872,7 @@ source/
 │   ├── text-scramble.js   optional text mode: letters rearranged inside words, page-wide
 │   ├── overlay.js         sibling canvas, object-fit replication
 │   └── metrics.js         FrameGovernor
-├── gl/    context.js · pipeline.js · shaders/{common,passthrough,composite,sort}.js
+├── gl/    context.js · pipeline.js · shaders/{common,passthrough,composite,sort,field,edge,output}.js
 ├── audio/ graph.js · worklet.js · dsp.js · fft.js (fft.js: the audio harness's measurements)
 └── panel/ panel.html · panel.js · panel.css
 ```
