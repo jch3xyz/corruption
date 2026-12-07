@@ -90,14 +90,23 @@ export const DEFAULTS = {
                      // the grey axis, degrees, 0–359 wrapping (a knob).
                      // 120 and 240 are exact channel swaps (120: red →
                      // green → blue → red); grey, black and white never
-                     // move. Applied last, on the way to the canvas; 0 =
-                     // off, bit for bit. Videos and images alike
+                     // move. Applied on the way to the canvas, before
+                     // only the levels; 0 = off, bit for bit. Videos and
+                     // images alike
   splitX: 0,         // the channel split (round 10): the red image slides
   splitY: 0,         // by (splitX, splitY) — fractions of the frame, +x
                      // right, +y up, as seen — the blue image the opposite
                      // way, green stays. ±0.05. Applied to the picture
                      // before the mirrors fold it, so a kaleidoscope stays
                      // symmetric. 0, 0 = off. Videos and images alike
+  gainR: 1,          // the levels (round 11, 2026-12-07; John, on the one
+  gainG: 1,          // hue knob: "I'd rather have access to the RGB",
+  gainB: 1,          // "Beside hue"): how much red, green and blue reaches
+                     // the screen, 0–2 each. 1 = the channel as it is; 0
+                     // takes it out (the picture goes cyan, magenta,
+                     // yellow); 2 burns it out. Done LAST, after the hue,
+                     // so each is the channel you see. 1, 1, 1 = off, bit
+                     // for bit. Videos and images alike
   maxRes: 1920,      // processing resolution cap, long axis
   maxVideos: 12,     // concurrent video jobs, biggest visible first
   textScramble: true, // letters rearranged inside each word, page-wide —

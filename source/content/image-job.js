@@ -155,8 +155,8 @@ export class ImageJob {
     });
     glc.ensureSize(w, h);
     // On the way to the canvas (round 10): stills take the mirrors, the
-    // hue and the channel split too.
-    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0);
+    // hue and the channel split too, and (round 11) the three levels.
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0, params.gainR ?? 1, params.gainG ?? 1, params.gainB ?? 1);
 
     const { x, y, w: dw, h: dh } = this.fitRect;
     this.ctx.drawImage(glc.canvas, 0, glc.canvas.height - h, w, h, x, y, dw, dh);

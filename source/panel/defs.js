@@ -20,7 +20,7 @@ export const SECTIONS = [
   {
     id: 'video',
     title: 'Video',
-    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the hue and the split, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
+    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the hue, the split and three levels, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
   },
   {
     id: 'audio',
@@ -37,7 +37,7 @@ export const SECTIONS = [
 // dissolved into sort, the flow's size and pace came up beside the
 // direction) — and since round 10 transform, between feedback and the
 // engine: the two pads that move the trail, and the mirrors; then colour,
-// the hue and the channel split — and Audio is ONE effect — its handles carry no `group`
+// the hue, the channel split and (round 11) the red, green and blue levels — and Audio is ONE effect — its handles carry no `group`
 // and sit directly under the section header, with only the engine as a
 // group. Round 11 (John's notes, 2026-12-07) filed three more rows he does
 // not play — sort by, clear buffer, the smear's tail — in the engines, so
@@ -77,7 +77,7 @@ export const GROUPS = [
     id: 'colour',
     section: 'video',
     title: 'colour',
-    tip: 'The finished picture’s colour. Hue turns every colour round the wheel; split pulls red and blue apart. Done last, on the way to the screen, so the sort and the trail are untouched underneath. Video and images alike.',
+    tip: 'The finished picture’s colour. Hue turns every colour round the wheel; split pulls red and blue apart; red, green and blue set how much of each reaches the screen. Done last, on the way to the screen, so the sort and the trail are untouched underneath. Video and images alike.',
   },
   {
     id: 'engine',
@@ -371,7 +371,7 @@ export const DEFS = [
     tip: 'Turns the mirrors. With one mirror, 0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top. In a kaleidoscope it turns the whole figure. Shapes images too.',
   },
 
-  // --- Video · colour: the hue, then the split (round 10) ---
+  // --- Video · colour: the hue, then the split (round 10), then the levels (round 11) ---
   // Both at output, after the mirrors' fold: not feedback keys, and stills
   // take them. The hue is a knob — an angle on the colour wheel — and
   // stands in for a nine-knob channel mixer: 120 and 240 ARE the two channel
@@ -412,6 +412,41 @@ export const DEFS = [
     section: 'video',
     group: 'colour',
     tip: 'Red slides up or down and blue the other way. Positive = red upward. A fraction of the frame’s height.',
+  },
+  // The levels (round 11, 2026-12-07; John, on the one hue knob: "I'd
+  // rather have access to the RGB in some way" — three faders, "Beside
+  // hue"). Plain sliders, 0–2, 1 at rest. Applied LAST, after the hue, so
+  // each fader is the red, green or blue that reaches the screen. Each row's
+  // thumb is tinted its own colour (panel.css, by data-key).
+  {
+    key: 'gainR',
+    label: 'red',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    section: 'video',
+    group: 'colour',
+    tip: 'How much red reaches the screen. 1 = as it is; down = the picture goes cyan; up = red burns out. Done last, after hue, so it is the red you see. Shapes images too.',
+  },
+  {
+    key: 'gainG',
+    label: 'green',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    section: 'video',
+    group: 'colour',
+    tip: 'How much green reaches the screen. 1 = as it is; down = the picture goes magenta; up = green burns out. Done last, after hue, so it is the green you see. Shapes images too.',
+  },
+  {
+    key: 'gainB',
+    label: 'blue',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    section: 'video',
+    group: 'colour',
+    tip: 'How much blue reaches the screen. 1 = as it is; down = the picture goes yellow; up = blue burns out. Done last, after hue, so it is the blue you see. Shapes images too.',
   },
 
   // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---

@@ -66,7 +66,7 @@ export function createPipeline(gl) {
   const edge = buildProgram(gl, VERT_FULLSCREEN, FRAG_EDGE, ['uFrame', 'uTexel']);
   // The output program (round 10): present()'s other program, used only
   // while something is done on the way to the canvas — the mirrors' fold,
-  // the channel split, the hue.
+  // the channel split, the hue, the three levels (round 11).
   const output = buildProgram(gl, VERT_FULLSCREEN, FRAG_OUTPUT, [
     'uTex',
     'uFold',
@@ -77,6 +77,8 @@ export function createPipeline(gl) {
     'uSplit',
     'uHueOn',
     'uHue',
+    'uGainOn',
+    'uGain',
   ]);
   // The hue's matrix, column-major, rebuilt in place per present: no
   // allocation in the frame path.
@@ -319,13 +321,16 @@ export function createPipeline(gl) {
     //   240 are exact channel swaps);
     //   splitX, splitY — the channels pulled apart, fractions of the frame:
     //   the red image goes (+x right, +y up), the blue the opposite way,
-    //   green stays.
+    //   green stays;
+    //   gainR, gainG, gainB (round 11) — how much red, green and blue
+    //   reaches the screen, 0–2, 1 = as it is. Last, after the hue, so each
+    //   is the channel you see.
     //
     // With all of them at rest (the defaults) this is the passthrough draw
     // it always was — same program, same uniforms: the resting picture is
     // bit-identical. Plain numbers, not an options object: nothing is
     // allocated here.
-    present(bundle, mirrors = 0, mirrorDeg = 0, hueDeg = 0, splitX = 0, splitY = 0) {
+    present(bundle, mirrors = 0, mirrorDeg = 0, hueDeg = 0, splitX = 0, splitY = 0, gainR = 1, gainG = 1, gainB = 1) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, bundle.w, bundle.h);
       gl.activeTexture(gl.TEXTURE0);
@@ -335,7 +340,11 @@ export function createPipeline(gl) {
       const sx = splitAmount(splitX);
       const sy = splitAmount(splitY);
       const split = sx !== 0 || sy !== 0;
-      if (n === 0 && hue === 0 && !split) {
+      const gr = gainLevel(gainR);
+      const gg = gainLevel(gainG);
+      const gb = gainLevel(gainB);
+      const gain = gr !== 1 || gg !== 1 || gb !== 1;
+      if (n === 0 && hue === 0 && !split && !gain) {
         gl.useProgram(passthrough.handle);
         gl.uniform1i(passthrough.uniforms.uTex, 0);
         gl.uniform1f(passthrough.uniforms.uFlipY, 1);
@@ -352,6 +361,8 @@ export function createPipeline(gl) {
         gl.uniform2f(output.uniforms.uSplit, -sx, sy);
         gl.uniform1f(output.uniforms.uHueOn, hue !== 0 ? 1 : 0);
         gl.uniformMatrix3fv(output.uniforms.uHue, false, hueMatrix(hue, hueMat));
+        gl.uniform1f(output.uniforms.uGainOn, gain ? 1 : 0);
+        gl.uniform3f(output.uniforms.uGain, gr, gg, gb);
       }
       drawQuad();
     },
@@ -450,6 +461,16 @@ export function splitAmount(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
   return Math.min(SPLIT_MAX, Math.max(-SPLIT_MAX, n)) || 0;
+}
+
+// A stored channel level (`gainR`/`gainG`/`gainB`, round 11) onto the
+// shader's multiplier: held to 0…GAIN_MAX; anything that is not a number is
+// 1 (as it is — at rest).
+export const GAIN_MAX = 2;
+export function gainLevel(v) {
+  const n = Number(v);
+  if (v == null || v === '' || !Number.isFinite(n)) return 1;
+  return Math.min(GAIN_MAX, Math.max(0, n));
 }
 
 // Per-job GPU resources. frameTex holds the upload at native video size;

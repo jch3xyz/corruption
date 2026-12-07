@@ -90,7 +90,8 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 // group, then the engine; round 10: transform, the two pads that move the
 // trail and the mirrors that fold the output, then colour, the hue and the
 // channel split, between feedback and the engine; round 11, John's notes
-// 2026-12-07: sort by, clear buffer and tail filed in the engines), in
+// 2026-12-07: sort by, clear buffer and tail filed in the engines, and the
+// red, green and blue levels under the split), in
 // render order: rows
 // that sit above the groups,
 // then each group's rows. Key → the player's label.
@@ -102,7 +103,7 @@ const LAYOUT = {
       ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
       ['feedback', ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix']],
       ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom', 'mirror', 'mirrorAngle']],
-      ['colour', ['hueShift', 'splitX', 'splitY']],
+      ['colour', ['hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB']],
       ['engine', ['sortKey', 'streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'keyframe', 'resetMinS', 'resetMaxS']],
     ],
   },
@@ -124,7 +125,7 @@ const LABELS = {
   feedbackVideo: 'feedback', decay: 'trail', driftX: 'drift', driftY: 'drift', motionGate: 'follow motion',
   feedbackBlend: 'blend', feedbackMix: 'blend amount',
   edgeGate: 'edges', mirror: 'mirrors', mirrorAngle: 'mirror angle',
-  hueShift: 'hue', splitX: 'split', splitY: 'split',
+  hueShift: 'hue', splitX: 'split', splitY: 'split', gainR: 'red', gainG: 'green', gainB: 'blue',
   keyframe: 'clear buffer', passes: 'sort passes', maxRes: 'max res', maxVideos: 'max videos',
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
@@ -1677,10 +1678,11 @@ async function tier2() {
       };
     };
     check(
-      'the colour group renders after transform and before the engine: its caption, then the hue — a dial — then splitX and splitY as ONE pad row labelled split, and nothing else',
+      'the colour group renders after transform and before the engine: its caption, then the hue — a dial — then splitX and splitY as ONE pad row labelled split, then the three levels red · green · blue (round 11), and nothing else',
       !!group && group.previousElementSibling === doc.querySelector('#controls .group[data-section="video"][data-group="transform"]') &&
         group.nextElementSibling?.classList.contains('engine') && text(group.querySelector('.group-head')) === 'colour' &&
-        [...group.querySelectorAll('.row')].length === 2 && group.querySelectorAll('.row')[0] === hueRow && group.querySelectorAll('.row')[1] === padRow &&
+        [...group.querySelectorAll('.row')].length === 5 && group.querySelectorAll('.row')[0] === hueRow && group.querySelectorAll('.row')[1] === padRow &&
+        [...group.querySelectorAll('.row')].slice(2).map((r) => r.dataset.key).join() === 'gainR,gainG,gainB' &&
         !!hueRow.querySelector('.dial') && padRow === row('splitY') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'split' &&
         text(padRow.querySelector('label')) === 'split' && hueRow.nextElementSibling === padRow
     );
@@ -1744,6 +1746,63 @@ async function tier2() {
     check(
       'double-click puts the split (both axes) and the hue back to 0, the dot home on the cross',
       store.splitX === 0 && store.splitY === 0 && store.hueShift === 0 && dotIs(0, 0) && field('hueShift').value === '0'
+    );
+
+    // The levels (round 11; John: "Beside hue"): three plain sliders under
+    // the split, 0–2 by 0.01, 1 at rest — each the red, green or blue that
+    // reaches the screen.
+    const LEVELS = [['gainR', 'red'], ['gainG', 'green'], ['gainB', 'blue']];
+    check(
+      'the levels are three plain slider rows labelled red, green and blue, 0–2 by 0.01, at 1 with nothing stored, in colour right under the split pad',
+      LEVELS.every(([k, label]) => {
+        const d = byKey[k];
+        const r = row(k);
+        const s = slider(k);
+        return d && !d.type && !d.pad && !d.invert && d.min === 0 && d.max === 2 && d.step === 0.01 && d.group === 'colour' && d.section === 'video' &&
+          DEFAULTS[k] === 1 && !(k in store) && text(r.querySelector('label')) === label && !r.classList.contains('pad-row') &&
+          !!s && s.min === '0' && s.max === '2' && s.step === '0.01' && Number(s.value) === 1 && field(k).value === '1.00';
+      }) && padRow.nextElementSibling === row('gainR') && row('gainR').nextElementSibling === row('gainG') && row('gainG').nextElementSibling === row('gainB')
+    );
+    const s = slider('gainR');
+    s.value = '0.5';
+    s.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    const slid = store.gainR === 0.5 && field('gainR').value === '0.50';
+    type('gainG', '5');
+    await sleep(60);
+    press(field('gainG'), 'Enter');
+    await sleep(60);
+    const clamped = store.gainG === 2 && field('gainG').value === '2.00';
+    field('gainG').blur();
+    await sleep(600); // let the clamp flash finish
+    type('gainB', '-1');
+    field('gainB').blur();
+    await sleep(90);
+    check(
+      'the red slider stores gainR (0.5), a typed green clamps to its range (5 → 2.00), a typed blue to the other end (−1 → 0.00)',
+      slid && clamped && store.gainB === 0 && field('gainB').value === '0.00'
+    );
+    fire(row('gainG').querySelector('label'), 'dblclick');
+    fire(row('gainB'), 'dblclick');
+    await sleep(90);
+    check(
+      'double-click puts a level back to 1 (green and blue; red is left at 0.5 for the presets below)',
+      store.gainG === 1 && store.gainB === 1 && field('gainG').value === '1.00' && Number(slider('gainB').value) === 1 && store.gainR === 0.5
+    );
+    // The thumbs (panel.css): each its own channel's colour, chosen by the
+    // row's key, and only the fill — the size, border and focus are the
+    // yellow thumb's.
+    const thumbRules = [];
+    for (const sheet of doc.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch { continue; }
+      for (const rule of rules) if (rule.selectorText && /slider-thumb/.test(rule.selectorText) && /data-key="gain[RGB]"/.test(rule.selectorText)) thumbRules.push(rule);
+    }
+    const tint = (k) => thumbRules.find((rule) => rule.selectorText.includes(`data-key="${k}"`))?.style.backgroundColor;
+    check(
+      `the three level thumbs are tinted by key — red ${tint('gainR')}, green ${tint('gainG')}, blue ${tint('gainB')} — and those rules set the fill and nothing else`,
+      tint('gainR') === 'rgb(224, 106, 106)' && tint('gainG') === 'rgb(106, 208, 122)' && tint('gainB') === 'rgb(106, 148, 224)' &&
+        thumbRules.length === 3 && thumbRules.every((rule) => [...rule.style].every((p) => p.startsWith('background')))
     );
   }
 
@@ -1966,6 +2025,10 @@ async function tier2() {
       store.presets.A.angle === 135 &&
       Object.keys(store.presets.A).length === DEFS.length - PRESET_EXCLUDED.length &&
       store.presets.B === null
+  );
+  check(
+    'presets capture the three levels (red left at 0.5 above; green and blue at 1)',
+    store.presets.A.gainR === 0.5 && store.presets.A.gainG === 1 && store.presets.A.gainB === 1
   );
   check(
     'a preset stores threshold in the stored sense, never an amount key',
@@ -2431,14 +2494,15 @@ async function tier2() {
     groupShown('video', 'transform') && shown(row('mirror')) && shown(row('mirrorAngle')) && gateSays('driftX', 'video') && gateSays('feedbackTwist', 'video')
   );
   check(
-    'video off (images on): the colour column stays whole for the stills — the hue and the split shown, live and ungated',
-    groupShown('video', 'colour') && shown(row('hueShift')) && shown(row('splitX')) && ungated('hueShift') && ungated('splitX') && ungated('splitY')
+    'video off (images on): the colour column stays whole for the stills — the hue, the split and the three levels shown, live and ungated',
+    groupShown('video', 'colour') && shown(row('hueShift')) && shown(row('splitX')) && ungated('hueShift') && ungated('splitX') && ungated('splitY') &&
+      ['gainR', 'gainG', 'gainB'].every((k) => shown(row(k)) && ungated(k))
   );
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video and images both off: every Video group hides and the section says which chips bring it back',
-    [...SORT, ...SORT_ENGINE, 'mirror', 'mirrorAngle', 'hueShift', 'splitX', 'splitY'].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
+    [...SORT, ...SORT_ENGINE, 'mirror', 'mirrorAngle', 'hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB'].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
       ['sort', 'flow', 'feedback', 'transform', 'colour', 'engine'].every((g) => !groupShown('video', g)) &&
       shown(offNote('video')) && text(offNote('video')) === 'off — switch video or images on above' &&
       shown($('#section-video h2'))
@@ -2710,13 +2774,15 @@ async function tier3() {
       await sleep(80);
       // The colour column (round 10): its caption, the hue — a 24 px dial in
       // its 28 px row — and one pad, the split, two lane rows with a 50 px
-      // square: four of the eight cells, right of transform, left of Audio.
+      // square, then (round 11) the red, green and blue levels, a row each:
+      // seven of the eight cells, right of transform, left of Audio.
       const ccap = groupHead('video', 'colour');
       const hr = q('.row[data-key="hueShift"]');
       const sr = q('.row[data-key="splitX"]');
       const hdial = hr.querySelector('.dial');
       const ssq = rect(sr.querySelector('.pad'));
       const inC = (el) => Math.abs(rect(el).left + 4 - rect(ccap).left) <= 6;
+      const lv = ['gainR', 'gainG', 'gainB'].map((k) => q(`.row[data-key="${k}"]`));
       check(
         `at ${width} px the colour column is its caption, the hue (a ${vis(hdial) ? Math.round(rect(hdial).width) : 0} px knob) and the split pad (${Math.round(rect(sr).height)} px, square ${Math.round(ssq.width)} px), in one column between transform and Audio, every part of the pad inside its row`,
         vis(ccap) && ccap.textContent === 'colour' && vis(hr) && vis(sr) && inC(hr) && inC(sr) &&
@@ -2725,7 +2791,17 @@ async function tier3() {
           Math.abs(rect(sr).height - 56) < 1 && Math.abs(ssq.width - 50) < 1 && Math.abs(ssq.height - 50) < 1 &&
           [...sr.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(sr).left - 0.5 && rect(x).right <= rect(sr).right + 0.5) &&
           rect(ccap).left > rect(tcap).right && rect(q('#section-audio')).left > rect(ccap).right &&
-          sr.dataset.pad === 'split' && [...q('#controls .group[data-section="video"][data-group="colour"]').querySelectorAll('.row')].filter(vis).length === 2
+          sr.dataset.pad === 'split' && [...q('#controls .group[data-section="video"][data-group="colour"]').querySelectorAll('.row')].filter(vis).length === 5
+      );
+      check(
+        `at ${width} px the three levels sit under the split pad in the colour column, red · green · blue top to bottom, inside the lane, each label whole and each slider inside its row (${lv.map((el) => Math.round(rect(el).bottom)).join(', ')} ≤ ${Math.round(cr.bottom)})`,
+        lv.every((el) => vis(el) && inC(el) && rect(el).bottom <= cr.bottom + 1) &&
+          rect(lv[0]).top >= rect(sr).bottom - 1 && rect(lv[1]).top >= rect(lv[0]).bottom - 1 && rect(lv[2]).top >= rect(lv[1]).bottom - 1 &&
+          lv.every((el) => {
+            const l = el.querySelector('label');
+            const s = rect(el.querySelector('input[type=range]'));
+            return l.scrollWidth <= l.clientWidth + 1 && s.left >= rect(el).left - 0.5 && s.right <= rect(el).right + 0.5;
+          })
       );
     }
     {

@@ -135,10 +135,11 @@ const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angl
 const MIRROR_KEYS = ['mirror', 'mirrorAngle'];
 const MIRRORS_ONLY = ['mirrorAngle'];
 
-// The colour column (round 10): hue · split. At output like the mirrors —
+// The colour column (round 10): hue · split · (round 11) red, green, blue,
+// the levels. At output like the mirrors —
 // not feedback keys, and stills take them — so they answer to the mediums
 // and to nothing else: no gate of their own.
-const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY'];
+const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 
 // The flow shape knobs only mean anything while curl (`flowAmount`) is
 // above zero (data-gate="flow": the gate keeps the group's name). Scale and

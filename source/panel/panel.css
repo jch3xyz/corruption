@@ -371,6 +371,13 @@ input[type='range']::-webkit-slider-thumb {
   border: none;
 }
 
+/* The three levels (round 11): each thumb its own channel's colour, muted to
+   sit with the palette, so the block reads at a glance on a shared screen.
+   Only the fill changes — size, border and focus are the yellow thumb's. */
+.row[data-key='gainR'] input[type='range']::-webkit-slider-thumb { background: #e06a6a; }
+.row[data-key='gainG'] input[type='range']::-webkit-slider-thumb { background: #6ad07a; }
+.row[data-key='gainB'] input[type='range']::-webkit-slider-thumb { background: #6a94e0; }
+
 /* A pad (handles round): two keys as one 2-D surface — push the point and
    the trail goes that way. The square is the knob cell; faint axes cross at
    zero (--zx/--zy, set by panel.js), the dot is the current pair, the two
@@ -555,7 +562,8 @@ select {
    feedback · transform · colour · audio (round 9: where dissolved into
    sort, the flow took a column, and Audio is one effect; round 10:
    transform, the two pads that move the trail and the mirrors beneath
-   them, then colour, the hue and the split) — all in view from 1634 px
+   them, then colour, the hue, the split and — round 11 — the red, green
+   and blue levels) — all in view from 1634 px
    with no sideways scroll (1728 and 1920 of the tested widths), each
    column spreading from 204 to 340 px as the width allows; at 1512, 1440
    and 1280 the lane scrolls sideways; an unfolded engine adds a
@@ -717,8 +725,8 @@ select {
 /* A pad takes two lane cells (the two rows it replaced): 56 px, its square
    50 px, its fields stacked small. The transform column is two of them,
    then the mirrors row and — while there are mirrors — their angle: seven
-   of its eight cells. The colour column is the hue's knob and one pad, the
-   split: four of its eight.
+   of its eight cells. The colour column is the hue's knob, one pad, the
+   split, and (round 11) the red, green and blue levels: seven of its eight.
    A pad row is two cells tall, so its label may take two lines ("zoom ·
    twist") in a narrower label column — 66 px instead of 98 — which is what
    lets the 50 px square and the two fields fit a 204 px column without the
