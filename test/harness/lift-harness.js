@@ -44,6 +44,8 @@ const PAGES = [
   ['shell height:100% chain', 'shell.html?pct=1'],
   ['sticky + scroll listener', 'sticky.html'],
   ['page-owned inline root styles', 'inline.html'],
+  // Round 11: the YouTube watch page's layout, measured on the live site.
+  ['absolute app, 0 px root (YouTube)', 'abs.html'],
 ];
 
 // A technique sets inline !important declarations on the roots and returns
@@ -79,7 +81,12 @@ const TECHNIQUES = [
   ['…plus transform on <html>', (d, H) => { const s = styler(); const r = d.documentElement; s.set(r, 'height', `calc(100vh - ${H}px)`); s.set(r, 'overflow', 'hidden'); s.set(r, 'transform', 'translateZ(0)'); s.set(d.body, 'height', '100%'); s.set(d.body, 'overflow', 'auto'); return s.undo; }],
   ['transform on <html> + pad', (d, H) => { const s = styler(); const r = d.documentElement; s.set(r, 'transform', 'translateZ(0)'); s.set(r, 'padding-bottom', `${px(r, 'paddingBottom') + H}px`); return s.undo; }],
   ['contain:layout <html> + shrink', (d, H) => { const s = styler(); const r = d.documentElement; s.set(r, 'contain', 'layout'); s.set(r, 'height', `calc(100vh - ${H}px)`); return s.undo; }],
-  ['SHIPPED: guarded pad + scroll-padding', (d, H) => { const l = createLift(d); l.sync(H); return () => l.clear(); }],
+  // Round 11: scrollable overflow added directly — an empty element just past
+  // the document's end. Unguarded here (it lengthens ANY document it is
+  // given, shells included); the shipped lift uses it only where the root
+  // already scrolls and padding did not lengthen the page.
+  ['spacer past the end, unguarded', (d, H) => { const r = d.documentElement; const e = d.createElement('deflection-lift'); e.style.cssText = `all:initial;position:absolute;left:0;top:${r.scrollHeight}px;width:1px;height:${H}px;visibility:hidden;pointer-events:none;display:block`; r.appendChild(e); return () => e.remove(); }],
+  ['SHIPPED: guarded pad, else spacer, + scroll-padding', (d, H) => { const l = createLift(d); l.sync(H); return () => l.clear(); }],
 ];
 
 const KEYS = ['shift', 'noscrl', 'scrollY', 'hdr', 'sticky', 'end', 'view', 'ftr', 'back', 'page'];

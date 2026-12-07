@@ -80,8 +80,10 @@ function setVisibility(state) {
 // strip can do about that was measured in lift.html; these checks pin what
 // shipped: a document that scrolls gets its END padded clear of the strip
 // and scroll-into-view lands above it; everything else — shells, fixed
-// footers, a root pinned at height:100% — stays covered and UNTOUCHED; and
-// every way out puts the page's root back byte for byte. Each fixture
+// footers — stays covered and UNTOUCHED; and every way out puts the page's
+// root back byte for byte. Since round 11 a scrolling document that padding
+// cannot lengthen (YouTube's 0 px root; a root pinned at height:100%) is
+// lifted the second way, by a spacer past its end. Each fixture
 // (test/fixtures/lift/) loads in a same-origin frame and takes the real
 // mountStrip on its own document.
 const LIFT_VIEW = 600;
@@ -209,16 +211,164 @@ async function tierLift() {
     strip.destroy();
   }
 
+  // --- the second way: the spacer (round 11) -------------------------------
+  // John, 2026-12-07, on YouTube: "it's still not lifting the page". Measured
+  // on the live watch page: <html> and <body> are 0 px tall, the app is one
+  // absolutely positioned child, and the root's padding lengthens nothing.
+  const spacers = (w) => [...w.document.documentElement.children].filter((e) => e.tagName === 'DEFLECTION-LIFT');
   {
-    const w = await liftStage('flow.html?pct=1');
+    const w = await liftStage('abs.html');
+    const root = w.document.documentElement;
     const before = rootState(w);
-    const strip = mount(w);
+    const height = root.scrollHeight;
+    await toEnd(w);
+    const coveredEnd = bottomOf(w, 'end');
+    w.scrollTo(0, 0);
+    // The premise, pinned: padding cannot lengthen this page.
+    root.style.setProperty('padding-bottom', '40px', 'important');
+    const padGrew = root.scrollHeight - height;
+    root.style.removeProperty('padding-bottom');
+    // Read before removing: Chrome serialises the style attribute lazily,
+    // and removing it unread leaves an empty one behind.
+    if (root.getAttribute('style') === '') root.removeAttribute('style');
+    check(
+      `the YouTube layout (0 px root, an absolutely positioned app) scrolls, and bottom padding on its root lengthens it by ${padGrew} px: the first way cannot lift it`,
+      root.clientHeight === LIFT_VIEW && height > LIFT_VIEW && w.getComputedStyle(root).height === '0px' && padGrew === 0 && rootState(w) === before
+    );
+    const strip = mount(w, { liftPollMs: 80 });
+    await sleep(60);
+    const sp = spacers(w)[0];
+    check(
+      `it is lifted the second way: one invisible element past the document's end, the document exactly ${RAIL_HEIGHT} px longer, and the root carries scroll padding only`,
+      strip.lifted === RAIL_HEIGHT &&
+        strip.liftMode === 'spacer' &&
+        spacers(w).length === 1 &&
+        sp.style.getPropertyValue('top') === `${height}px` &&
+        w.getComputedStyle(sp).visibility === 'hidden' &&
+        w.getComputedStyle(sp).pointerEvents === 'none' &&
+        root.scrollHeight === height + RAIL_HEIGHT &&
+        root.style.length === 1 &&
+        root.style.getPropertyValue('scroll-padding-bottom') === `${RAIL_HEIGHT}px`
+    );
+    await toEnd(w);
+    check(
+      `its last line ends above the rail (bottom ${Math.round(bottomOf(w, 'end'))} ≤ ${LIFT_VIEW - RAIL_HEIGHT}; covered, it stopped at ${Math.round(coveredEnd)})`,
+      bottomOf(w, 'end') <= LIFT_VIEW - RAIL_HEIGHT + 0.5 && coveredEnd > LIFT_VIEW - RAIL_HEIGHT
+    );
+    w.scrollTo(0, 300);
     await sleep(60);
     check(
-      'a root pinned at height:100% with overflowing content cannot be lifted by padding: the try is taken back at once and the root is as it was',
-      strip.lifted === 0 && rootState(w) === before
+      'window.scrollY still drives the page and the fixed header stays at the top',
+      w.scrollY === 300 && Math.abs(w.document.getElementById('hdr').getBoundingClientRect().top) < 0.5
+    );
+    w.scrollTo(0, 0);
+    w.document.getElementById('mid').scrollIntoView({ block: 'end' });
+    await sleep(60);
+    check('scrollIntoView lands above the rail there too', bottomOf(w, 'mid') <= LIFT_VIEW - RAIL_HEIGHT + 0.5);
+    strip.setOpen(true, false);
+    await toEnd(w);
+    check(
+      `unfolded, the spacer follows the mixer (${STRIP_HEIGHT} px) and the last line clears it`,
+      strip.lifted === STRIP_HEIGHT && spacers(w).length === 1 && root.scrollHeight === height + STRIP_HEIGHT && bottomOf(w, 'end') <= LIFT_VIEW - STRIP_HEIGHT + 0.5
+    );
+    strip.setOpen(false, false);
+    w.scrollTo(0, 0);
+    await sleep(60);
+
+    // The page changes length under the spacer. Nothing announces it (a
+    // 0 px root never resizes): the strip's slow clock finds it.
+    const app = w.document.getElementById('app');
+    const more = w.document.createElement('div');
+    more.style.height = '700px';
+    app.appendChild(more);
+    const grew = await until(() => root.scrollHeight === height + 700 + RAIL_HEIGHT, 3000);
+    check(
+      `the page grows by 700 px (more comments load) and the spacer moves to the new end: ${root.scrollHeight} = ${height} + 700 + ${RAIL_HEIGHT}`,
+      grew && spacers(w).length === 1 && spacers(w)[0].style.getPropertyValue('top') === `${height + 700}px`
+    );
+    more.remove();
+    const shrank = await until(() => root.scrollHeight === height + RAIL_HEIGHT, 3000);
+    check(
+      'it shrinks back and the spacer comes back with it: no blank scroll is left under a shorter page',
+      shrank && spacers(w)[0]?.style.getPropertyValue('top') === `${height}px`
+    );
+
+    // A reader at the very end is never pulled back up by the re-measure.
+    await toEnd(w);
+    const atEnd = w.scrollY;
+    let moved = 0;
+    const onScroll = () => moved++;
+    w.addEventListener('scroll', onScroll);
+    await sleep(400); // five ticks of the clock
+    w.removeEventListener('scroll', onScroll);
+    check(
+      `resting at the very end, the clock leaves the scroll alone (scrollY ${w.scrollY}, ${moved} scroll events)`,
+      w.scrollY === atEnd && moved === 0 && atEnd === height + RAIL_HEIGHT - LIFT_VIEW
+    );
+    w.scrollTo(0, 0);
+
+    // The page throws the element out (a framework re-rendering <html>'s
+    // children): the lift is rebuilt, not left half-standing.
+    spacers(w)[0].remove();
+    const rebuilt = await until(() => spacers(w).length === 1 && root.scrollHeight === height + RAIL_HEIGHT, 3000);
+    check('a spacer the page removes is put back on the next tick, once', rebuilt && strip.lifted === RAIL_HEIGHT);
+
+    Object.defineProperty(w.document, 'fullscreenElement', { configurable: true, get: () => w.document.body });
+    w.document.dispatchEvent(new w.Event('fullscreenchange'));
+    check('fullscreen takes the spacer away with the strip (the page is as it was)', strip.lifted === 0 && spacers(w).length === 0 && rootState(w) === before);
+    delete w.document.fullscreenElement;
+    w.document.dispatchEvent(new w.Event('fullscreenchange'));
+    check('and leaving fullscreen lifts again', strip.lifted === RAIL_HEIGHT && spacers(w).length === 1);
+    strip.destroy();
+    await sleep(200); // past two ticks: the clock died with the strip
+    check(
+      'destroy removes the spacer and puts the root back exactly; the clock is gone with it',
+      spacers(w).length === 0 && rootState(w) === before && !root.hasAttribute('style') && w.document.querySelectorAll('deflection-strip').length === 0
+    );
+  }
+
+  {
+    // The same layout, shorter than the viewport when the strip mounts —
+    // YouTube before its app has rendered. No resize will ever announce the
+    // growth, so the clock has to.
+    const w = await liftStage('abs.html?short=1');
+    const root = w.document.documentElement;
+    const before = rootState(w);
+    const strip = mount(w, { liftPollMs: 80 });
+    await sleep(60);
+    const covered = strip.lifted === 0 && spacers(w).length === 0 && rootState(w) === before;
+    const more = w.document.createElement('div');
+    more.style.height = '900px';
+    w.document.getElementById('app').appendChild(more);
+    const lifted = await until(() => strip.lifted === RAIL_HEIGHT && strip.liftMode === 'spacer', 3000);
+    more.remove();
+    const back = await until(() => strip.lifted === 0 && spacers(w).length === 0, 3000);
+    check(
+      'a 0 px-root page that is short at mount is left alone, gains the lift when its app grows past the viewport, and gives it back when it shrinks (page as it was)',
+      covered && lifted && back && rootState(w) === before
     );
     strip.destroy();
+  }
+
+  {
+    const w = await liftStage('flow.html?pct=1');
+    const root = w.document.documentElement;
+    const before = rootState(w);
+    const height = root.scrollHeight;
+    const strip = mount(w);
+    await sleep(60);
+    await toEnd(w);
+    check(
+      'a root pinned at height:100% with overflowing content cannot be lifted by padding: that try is taken back and the spacer lifts it instead (no padding of ours on the root, the last line above the rail)',
+      strip.lifted === RAIL_HEIGHT &&
+        strip.liftMode === 'spacer' &&
+        root.style.getPropertyValue('padding-bottom') === '' &&
+        root.scrollHeight === height + RAIL_HEIGHT &&
+        bottomOf(w, 'end') <= LIFT_VIEW - RAIL_HEIGHT + 0.5
+    );
+    w.scrollTo(0, 0);
+    strip.destroy();
+    check('and destroy leaves that root exactly as it was', rootState(w) === before && spacers(w).length === 0);
   }
 
   {

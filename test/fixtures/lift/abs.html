@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- Lift fixture: the YouTube watch page's layout (measured on the live
+     site, 2026-12-07). <html> and <body> are 0 px tall — everything in flow
+     is taken out of it — and the whole app is one absolutely positioned
+     child of <body>, min-height 100%. The document still scrolls: the
+     root's scroll extent is the app's overflow. Bottom padding on the root
+     cannot lengthen such a page (it sits unseen at the top), which is what
+     the lift's second way, the spacer, is for.
+     ?short=1 keeps the app shorter than the viewport (root does not scroll).
+     The fixed header is the masthead: it must stay at the viewport top. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>lift fixture: absolutely positioned app, 0 px root</title>
+<style>
+  html { font-size: 62.5%; }
+  body { margin: 0; overflow-y: scroll; font: 14px/1.5 system-ui, sans-serif; background: #fff; color: #111; }
+  #app { position: absolute; left: 0; right: 0; top: 0; min-height: 100%; padding-top: 48px; box-sizing: border-box; }
+  p { margin: 0; padding: 6px 16px; height: 28px; box-sizing: border-box; }
+  #hdr { position: fixed; top: 0; left: 0; right: 0; height: 48px; background: #224; color: #fff; }
+</style>
+</head>
+<body>
+<div id="app">
+<div id="hdr">fixed header</div>
+<p id="top">first line</p>
+<script>
+  const n = new URLSearchParams(location.search).get('short') === '1' ? 6 : 60;
+  for (let i = 1; i < n; i++) document.write(`<p${i === 30 ? ' id="mid"' : ''}>line ${i}</p>`);
+</script>
+<p id="end">last line</p>
+</div>
+</body>
+</html>
