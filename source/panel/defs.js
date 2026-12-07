@@ -48,7 +48,8 @@ export const SECTIONS = [
 // Then, after trying the panel (John, 2026-12-07): "Take 'Ribbons' and 'Sort
 // Passes' out of the engine and put them back in the sort column underneath
 // Jitter", jitter below follow motion, and flow mode "out of the engine back
-// to the flow column at the top of it" — so the Video engine is setup alone
+// to the flow column at the top of it" (then, the same day, "below 'flow
+// speed'", its foot) — so the Video engine is setup alone
 // again: sort by, max res, max videos, clear buffer and the clear rhythm. A
 // row names its group with `group`; rows
 // without one render above any group. An `engine` group is folded away behind a disclosure; its open
@@ -64,7 +65,7 @@ export const GROUPS = [
     id: 'flow',
     section: 'video',
     title: 'flow',
-    tip: 'The shape of the current, facets or paths; then which way the sort runs and how much the ribbons curl along that current; then the size of its swirls and how fast they change. Every image takes these too.',
+    tip: 'Which way the sort runs and how much the ribbons curl along a slowly changing current; then the size of its swirls and how fast they change; then the shape of the current, facets or paths. Every image takes these too.',
   },
   {
     id: 'feedback',
@@ -233,26 +234,7 @@ export const DEFS = [
     tip: 'How settled the ribbons get each frame. Fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
   },
 
-  // --- Video · flow: the shape of the current, then which way the sort runs ---
-  // Flow mode was filed in the engine in the handles round as the flow's
-  // fine shape; in round 11 (John, 2026-12-07, after trying the panel):
-  // "Bring 'flow mode' out of the engine back to the flow column at the top
-  // of it." In the engine it hid while curl was 0 unless the direction was
-  // off 0 (it is also the direction's quantizer: facets turns the sort in
-  // 45° steps, paths glides). At the top of the column, above the pad that
-  // sets curl and direction, a row that came and went would shift the pad
-  // under the player's hand, so it now stays whenever video or images are
-  // on — like the direction itself — and its tip says when it changes
-  // nothing instead.
-  {
-    key: 'flowMode',
-    label: 'flow mode',
-    type: 'select',
-    options: ['paths', 'facets'],
-    section: 'video',
-    group: 'flow',
-    tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. 8 fixed directions, or 16 dithered. At curl 0 with the direction on a multiple of 45° it changes nothing.',
-  },
+  // --- Video · flow: which way the sort runs, then the current's size, pace and shape ---
   // The direction (round 8 part 2) was the panel's first KNOB — a rotary,
   // since an angle is a direction to point, not an amount to push. Since
   // round 11 (John's notes, 2026-12-07: "it would be better as an XY pad")
@@ -308,6 +290,28 @@ export const DEFS = [
     section: 'video',
     group: 'flow',
     tip: 'How fast the current changes. 0 = frozen shapes. The field re-forms in place rather than marching across the frame.',
+  },
+  // Flow mode was filed in the engine in the handles round as the flow's
+  // fine shape. In round 11 (John, 2026-12-07, after trying the panel) it
+  // came out to the top of the flow column ("Bring 'flow mode' out of the
+  // engine back to the flow column at the top of it", b052503), and later
+  // the same day, after playing that build, to its foot: "And move 'flow
+  // mode' below 'flow speed'." In the engine it hid while curl was 0 unless
+  // the direction was off 0 (it is also the direction's quantizer: facets
+  // turns the sort in 45° steps, paths glides). It stays ungated, as it was
+  // at the top: it is reachable at every pad position, curl 0 included,
+  // where it still sets the direction's steps; and the rows above it that
+  // hide (flow scale and flow speed, at curl 0) sit below the pad, so they
+  // never move the pad under the hand — flow mode just rises to sit right
+  // under it. Its tip says when it changes nothing instead.
+  {
+    key: 'flowMode',
+    label: 'flow mode',
+    type: 'select',
+    options: ['paths', 'facets'],
+    section: 'video',
+    group: 'flow',
+    tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. 8 fixed directions, or 16 dithered. At curl 0 with the direction on a multiple of 45° it changes nothing.',
   },
 
   // --- Video · feedback: the switch, then the handles (the clear button is in the engine since round 11) ---
@@ -510,8 +514,8 @@ export const DEFS = [
 
   // --- Video · engine: setup and the clear rhythm ---
   // Round 11 (John, 2026-12-07, after trying the panel): ribbons and sort
-  // passes went back to the sort column and flow mode to the top of the
-  // flow column (their comments there say why), so the engine is six rows —
+  // passes went back to the sort column and flow mode to the flow column
+  // (its top, then its foot; their comments there say why), so the engine is six rows —
   // one mixer column again when it is open.
   // The comparison key (round 8 part 2; John: "visually impactful", and the
   // name is his pick — "sort by" over "sort mode"). Ordering only: the dark

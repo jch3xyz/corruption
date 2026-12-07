@@ -125,8 +125,8 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // have nothing to act on. The feedback group is video only (round 3, item 7).
 // These gate by key, not by group: the sort and flow groups' rows (round
 // 11, after John tried the panel on 2026-12-07: sort = amount · edges ·
-// jitter · ribbons · sort passes, flow = flow mode · direction · curl ·
-// flow scale · flow speed) and one engine row, `sortKey` (sort by), each
+// jitter · ribbons · sort passes, flow = direction · curl · flow scale ·
+// flow speed · flow mode) and one engine row, `sortKey` (sort by), each
 // answer to the medium (and the flow's size and pace to curl, FLOW_ONLY).
 // Sort passes joined the list when it came back from the engine with
 // ribbons: in the engine it was not gated row by row, since the engine
@@ -165,11 +165,15 @@ const COLOUR_KEYS = ['splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 // (ANGLE_TOO: it is also the direction's quantizer, facets turning the sort
 // in 45° steps, paths gliding). Since round 11 (John, 2026-12-07: "Bring
 // 'flow mode' out of the engine back to the flow column at the top of it")
-// it heads the flow column, ABOVE the pad that sets curl and direction; a
-// row that came and went there would shift the pad under the player's hand
-// and leave a hole in the mixer, so it answers to the mediums alone, like
-// the direction, and its tip says when it changes nothing. ANGLE_TOO went
-// with it.
+// it headed the flow column, ABOVE the pad that sets curl and direction,
+// where a row that came and went would have shifted the pad under the
+// player's hand, so it answered to the mediums alone, like the direction,
+// and ANGLE_TOO went. Later the same day (John: "And move 'flow mode' below
+// 'flow speed'") it went to the column's foot, under scale and speed. It
+// stays ungated there: it is reachable at every pad position (at curl 0 it
+// still picks the direction's 45° steps or the glide), and scale and speed
+// hiding above it never move the pad — flow mode just rises to sit right
+// under it. Its tip says when it changes nothing.
 const FLOW_ONLY = ['flowScale', 'flowSpeed'];
 
 // A gated row is HIDDEN, not greyed (John, 2026-10-11: "if controls are
