@@ -40,8 +40,35 @@ float vnoise(vec2 x) {
 }
 // Two octaves scrolling against each other: the field morphs in place
 // rather than translating, so streamlines re-carve instead of marching.
+//
+// Value noise puts one swirl per lattice cell, and both octaves used to sit
+// on lattices square to the frame, so at a high flow scale the swirls stood
+// in rows and columns (John, round 11: "a uniform almost tiled flow field").
+// Two fixes, neither of which moves anything: each octave samples its own
+// rotated domain (31° and -22°: off the frame's axes, and 53° apart, so the
+// two lattices don't line up with each other either), and both read through
+// a slow domain warp — static, about four and a half cells to a wave,
+// displacing up to ±0.9 cell — so cell size and spacing drift across the
+// frame and no row holds its phase for long. At the resting scale (2.5) the
+// frame spans about half a warp wave, so the swirls keep their size and
+// smoothness. The warp's slope stays well under one (WARP·WARP_F·1.5 ≈ 0.6
+// per axis), so it squeezes cells but does not fold them: the curl's weak
+// spots are as rare as before (round 11, measured over 16 seeds at scale
+// 12). The curl's finite differences stay in the unwarped domain — still
+// the curl of one scalar field, still divergence-free. The counter-scroll
+// is still the only motion. Harness-pinned: "no grid at flow scale 12".
+const float WARP = 1.8;     // displacement, in cells (vnoise − 0.5 → ±0.9)
+const float WARP_F = 0.22;  // warp frequency, in waves per cell
+const float ANG_W = 1.274;  //  73°
+const float ANG_1 = 0.541;  //  31°
+const float ANG_2 = -0.384; // -22°
+const mat2 ROT_W = mat2(cos(ANG_W), sin(ANG_W), -sin(ANG_W), cos(ANG_W));
+const mat2 ROT_1 = mat2(cos(ANG_1), sin(ANG_1), -sin(ANG_1), cos(ANG_1));
+const mat2 ROT_2 = mat2(cos(ANG_2), sin(ANG_2), -sin(ANG_2), cos(ANG_2));
 float n2(vec2 p, float t) {
-  return vnoise(p + vec2(t, 0.0)) + 0.5 * vnoise(p * 1.7 - vec2(0.0, t * 0.7));
+  vec2 pw = ROT_W * p * WARP_F;
+  vec2 w = p + WARP * (vec2(vnoise(pw + vec2(17.3, 4.1)), vnoise(pw + vec2(-8.7, 31.9))) - 0.5);
+  return vnoise(ROT_1 * w + vec2(t, 0.0)) + 0.5 * vnoise(ROT_2 * w * 1.7 - vec2(0.0, t * 0.7));
 }
 void main() {
   // Five characters drawn from the element's seed (John, 2026-08-12:

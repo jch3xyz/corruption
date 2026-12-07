@@ -1473,6 +1473,80 @@ function tier0() {
     globalKey(otherSeed) === globalKey(unsorted)
   );
 
+  // No grid at a high flow scale (round 11, John: "a uniform almost tiled
+  // flow field"). The swirl centres — texels where the direction winds once
+  // around a 2×2 quad, the same way as a vortex — are located in the field
+  // texture of a 16:9 frame at scale 12, and their structure factor
+  // |Σ exp(2πi k·x)|² / N (x in uv, so the old square lattice is square
+  // here) is taken at its peak over every wave vector of 7.2–19.5 cycles a
+  // frame: the old lattice's pitch at scale 12 for any seed's size. Points
+  // on a lattice give a tall peak; scattered points stay near the floor
+  // (uniform random points of the same count: ~7–9). Measured 2026-12-07
+  // by running this check against the round-10 field shader (axis-aligned
+  // octaves, no warp): seed 7 — 106 centres, peak 22.9; seed 400 — 74
+  // centres, peak 22.1. The rotated, warped field measured 9.8 (107) and
+  // 10.0 (75). The bound is 13. The centre count is held too, so
+  // the check cannot pass by losing the swirls.
+  {
+    const FW = 1280;
+    const FH = 720;
+    const centres = (seed) => {
+      const b = createBundle(gl, FW, FH, FW, FH);
+      try {
+        glc.pipeline.runFieldPass(b, { amount: 1, scale: 12, speed: 0.05, time: 12.5, seed });
+        const fw = b.fieldW;
+        const fh = b.fieldH;
+        const px = new Uint8Array(fw * fh * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.field.fbo);
+        gl.readPixels(0, 0, fw, fh, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const ang = (x, y) => {
+          const i = (y * fw + x) * 4;
+          return Math.atan2(px[i + 1] / 127.5 - 1, px[i] / 127.5 - 1);
+        };
+        const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+        const pts = [];
+        for (let y = 0; y < fh - 1; y++) {
+          for (let x = 0; x < fw - 1; x++) {
+            const a = [ang(x, y), ang(x + 1, y), ang(x + 1, y + 1), ang(x, y + 1)];
+            let wind = 0;
+            for (let k = 0; k < 4; k++) wind += wrap(a[(k + 1) % 4] - a[k]);
+            if (wind > Math.PI) pts.push([(x + 1) / fw, (y + 1) / fh]);
+          }
+        }
+        return pts;
+      } finally {
+        destroyBundle(gl, b);
+      }
+    };
+    const peak = (pts) => {
+      let best = 0;
+      for (let kx = -19.5; kx <= 19.5; kx += 0.2) {
+        for (let ky = 0; ky <= 19.5; ky += 0.2) {
+          const r = Math.hypot(kx, ky);
+          if (r < 7.2 || r > 19.5) continue;
+          let re = 0;
+          let im = 0;
+          for (const [x, y] of pts) {
+            const ph = 2 * Math.PI * (kx * x + ky * y);
+            re += Math.cos(ph);
+            im += Math.sin(ph);
+          }
+          best = Math.max(best, (re * re + im * im) / pts.length);
+        }
+      }
+      return best;
+    };
+    const grid = [7, 400].map((seed) => {
+      const pts = centres(seed);
+      return { seed, n: pts.length, s: pts.length ? peak(pts) : 0 };
+    });
+    check(
+      `pipeline: no grid at flow scale 12 — swirl centres hold no lattice (structure-factor peak ${grid.map((g) => `seed ${g.seed}: ${g.s.toFixed(1)} over ${g.n} centres`).join('; ')}; the old axis-aligned field measured 22.9 and 22.1; bound 13, and 50–160 centres)`,
+      grid.every((g) => g.s < 13 && g.n >= 50 && g.n <= 160)
+    );
+  }
+
   // --- Sort by (round 8 part 2): the comparison key -------------------------
   // key 0 luma (the classic), 1 hue, 2 saturation, 3/4/5 red/green/blue. Only
   // the ordering reads the key; the barrier stays on luma.
