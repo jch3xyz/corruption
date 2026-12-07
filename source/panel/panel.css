@@ -241,8 +241,9 @@ h2 {
 .section .status:empty { display: none; }
 
 /* Groups inside a section (M4/M8; round 9; transform and colour, round 10):
-   sort · flow · feedback · transform · colour · engine in Video; in Audio the five handles sit straight under the header
-   with no group, then the engine. A small caption, then the rows; engine
+   sort · flow · feedback · transform · colour · engine in Video; in Audio
+   the handles sit straight under the header with no group, then the
+   engine. A small caption, then the rows; engine
    folds away. */
 .group { margin: 12px 0 0; }
 
@@ -632,8 +633,8 @@ select {
    is a cell. A section header starts a column (row 1); the group that
    follows it starts beneath it (row 2); every later group starts a fresh
    column (row 1). Audio's header carries the status line, so it takes rows
-   1–2, and its five handles — rows with no group (round 9) — fall straight
-   beneath it, rows 3–7. A folded engine costs no column: its disclosure
+   1–2, and its handles — rows with no group (round 9) — fall straight
+   beneath it, rows 3–6 (3–7 until tail went to the engine, round 11). A folded engine costs no column: its disclosure
    sits in the section header line (panel.js moves it there), and its rows,
    when unfolded, head a column of their own under the .group-cap caption.
    With the engines folded the six effect columns fit 1634 px, measured:
