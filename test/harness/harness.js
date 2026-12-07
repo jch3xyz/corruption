@@ -545,6 +545,23 @@ function tier0() {
     Math.abs(radiusOf(still0) - 16) < 0.01 && Math.abs(rIn - 16 * 1.05 ** 5) < 0.75 && Math.abs(rOut - 16 * 0.95 ** 5) < 0.75 &&
       Math.abs(zIn.y - C) < 0.5 && Math.abs(zOut.y - C) < 0.5
   );
+  // The drift's own sense (round 10). The composite samples history at
+  // vUV + uDrift, so a POSITIVE stored driftX carries the trail LEFT, and a
+  // positive driftY carries it UP (smaller canvas y). The panel's drift pad
+  // plays driftX mirrored (defs.js invert) and driftY as stored, on this.
+  // Each axis moves 0.01 × 64 px × 5 frames = 3.2 px and the other stays,
+  // on the rest path and with the transform on (zoom 1e-4: ~0.006 px).
+  const DRIFT_PX = 0.01 * W * 5;
+  const dyUp = centroid(carried(W, H, ...right16, 5, { driftY: 0.01 }), W, H);
+  const dxOn = centroid(carried(W, H, ...right16, 5, { driftX: 0.01, zoom: 1e-4 }), W, H);
+  const dyOn = centroid(carried(W, H, ...right16, 5, { driftY: 0.01, zoom: 1e-4 }), W, H);
+  const driftSense = (c, wantX, wantY) => Math.abs(c.x - wantX) < 1 && Math.abs(c.y - wantY) < 1;
+  check(
+    `pipeline: drift's own sense — positive stored driftX carries a mark LEFT, positive driftY carries it UP (readback is the canvas, y down: a mark painted at (${f1(still0.x)}, ${f1(still0.y)}); after 5 frames at driftX +0.01 it is at (${f1(drifted.x)}, ${f1(drifted.y)}), want (${f1(C + 16 - DRIFT_PX)}, ${f1(C)}); at driftY +0.01 at (${f1(dyUp.x)}, ${f1(dyUp.y)}), want (${f1(C + 16)}, ${f1(C - DRIFT_PX)}); with the transform on, (${f1(dxOn.x)}, ${f1(dxOn.y)}) and (${f1(dyOn.x)}, ${f1(dyOn.y)}))`,
+    asPainted &&
+      driftSense(drifted, C + 16 - DRIFT_PX, C) && driftSense(dyUp, C + 16, C - DRIFT_PX) &&
+      driftSense(dxOn, C + 16 - DRIFT_PX, C) && driftSense(dyOn, C + 16, C - DRIFT_PX)
+  );
   // Clockwise on screen: a mark to the RIGHT of centre goes DOWN, a mark
   // ABOVE centre goes RIGHT.
   const tw = centroid(carried(W, H, ...right16, 6, { twist: 5 }), W, H); // 30°

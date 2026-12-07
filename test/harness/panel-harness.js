@@ -439,7 +439,16 @@ function tier1() {
   // -- the view mapping (amount = 1 − threshold): a def flag, not a special case --
   {
     const inverted = numeric.filter((d) => d.invert);
-    check('threshold is the inverted row, shown as amount', inverted.map((d) => d.key).join() === 'threshold' && byKey.threshold.label === 'amount');
+    // Round 10: driftX is played mirrored too — a positive stored driftX
+    // carries the trail LEFT (tier 0 in the visual suite pins it), so the
+    // pad's x shows −driftX and right on the pad is right on the picture.
+    check(
+      'exactly two rows are inverted: threshold, shown as amount, and driftX, whose view is −stored (positive stored = the trail moves left); no other def, the zoom · twist pad included',
+      inverted.map((d) => d.key).sort().join() === 'driftX,threshold' && byKey.threshold.label === 'amount' &&
+        byKey.driftX.min === -byKey.driftX.max &&
+        toView(byKey.driftX, -0.0025) === 0.0025 && toView(byKey.driftX, 0.01) === -0.01 && fromView(byKey.driftX, 0.004) === -0.004 &&
+        !byKey.driftY.invert
+    );
     check(
       'toView/fromView round-trip every numeric def across its grid (and are the identity unless inverted)',
       numeric.every((d) => {
@@ -1199,8 +1208,8 @@ async function tier2() {
   type('driftX', '-99');
   await sleep(90);
   check(
-    'typing below the range clamps to min (negative ranges included)',
-    Number(slider('driftX').value) === -0.01 && store.driftX === -0.01
+    'typing below the range clamps to min (negative ranges included): driftX’s field and holder take the view, so −99 clamps to view −0.01, stored +0.01',
+    Number(slider('driftX').value) === -0.01 && store.driftX === 0.01
   );
 
   type('flowScale', '2.4');
@@ -1298,6 +1307,11 @@ async function tier2() {
     const dX = byKey.driftX;
     const dY = byKey.driftY;
     const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    // The pad plays the VIEW: x is −driftX (driftX is inverted, round 10 —
+    // a positive stored driftX carries the trail left), y is driftY as
+    // stored. dotIs takes view values; the checks below write −stored
+    // literally rather than through toView, so a lost flag cannot agree
+    // with itself.
     // Where the dot's centre sits, as fractions of the pad's inner box: x
     // from the left, y from the BOTTOM (up is up).
     const dotAt = () => {
@@ -1308,10 +1322,10 @@ async function tier2() {
         fy: 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight,
       };
     };
-    const dotIs = (x, y) => {
+    const dotIs = (viewX, viewY) => {
       const { fx, fy } = dotAt();
       const tol = 1.5 / pad.clientWidth; // within a pixel and a half
-      return Math.abs(fx - frac(dX, x)) <= tol && Math.abs(fy - frac(dY, y)) <= tol;
+      return Math.abs(fx - frac(dX, viewX)) <= tol && Math.abs(fy - frac(dY, viewY)) <= tol;
     };
     // A point on the pad's inner box, by fraction (fy from the bottom).
     const at = (fx, fy) => {
@@ -1360,8 +1374,9 @@ async function tier2() {
     fire(padRow.querySelector('label'), 'dblclick'); // from the clamp test above: back to the defaults
     await sleep(90);
     check(
-      'at the defaults the dot sits where they put it: x a fraction (−0.0025 − min)/(max − min) across, y measured up from the bottom',
-      store.driftX === DEFAULTS.driftX && store.driftY === DEFAULTS.driftY && dotIs(DEFAULTS.driftX, DEFAULTS.driftY)
+      'at the defaults the dot sits where the trail goes: stored driftX −0.0025 is view +0.0025, so x a fraction (+0.0025 − min)/(max − min) across, right of centre; y measured up from the bottom',
+      store.driftX === DEFAULTS.driftX && DEFAULTS.driftX === -0.0025 && store.driftY === DEFAULTS.driftY &&
+        dotIs(0.0025, DEFAULTS.driftY) && dotAt().fx > 0.5
     );
     check(
       'the cross marks (0, 0): the middle of a symmetric pad',
@@ -1374,8 +1389,8 @@ async function tier2() {
     pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
     await sleep(90);
     check(
-      'a press at the pad’s top-right corner stores driftX 0.01 and driftY 0.01, and the dot and both fields follow',
-      store.driftX === 0.01 && store.driftY === 0.01 && dotIs(0.01, 0.01) &&
+      'a press at the pad’s top-right corner is view (+0.01, +0.01): it stores driftX −0.01 (the trail goes right) and driftY +0.01, and the dot and both fields (the view) follow',
+      store.driftX === -0.01 && store.driftY === 0.01 && dotIs(0.01, 0.01) &&
         field('driftX').value === '0.0100' && field('driftY').value === '0.0100'
     );
     pointer(pad, 'pointerdown', at(0.5, 0.5));
@@ -1383,45 +1398,48 @@ async function tier2() {
     const atCross = store.driftX === 0 && store.driftY === 0;
     pointer(pad, 'pointermove', at(0.25, 0.25));
     await sleep(60);
-    const dragged = store.driftX === -0.005 && store.driftY === -0.005 && dotIs(-0.005, -0.005);
+    const dragged = store.driftX === 0.005 && store.driftY === -0.005 && dotIs(-0.005, -0.005);
     pointer(pad, 'pointerup', at(0.25, 0.25));
     pointer(pad, 'pointermove', at(0.9, 0.9));
     await sleep(60);
     check(
-      'a drag follows the pointer (down at the cross = 0, 0; to the lower-left quarter = −0.005, −0.005), and stops at release',
-      atCross && dragged && store.driftX === -0.005 && store.driftY === -0.005
+      'a drag follows the pointer (down at the cross = 0, 0; to the lower-left quarter = view −0.005, −0.005, stored driftX +0.005, driftY −0.005), and stops at release',
+      atCross && dragged && store.driftX === 0.005 && store.driftY === -0.005
     );
 
     pad.focus();
     press(pad, 'ArrowRight');
     await sleep(60);
-    const right = store.driftX === -0.0045 && store.driftY === -0.005;
+    const right = store.driftX === 0.0045 && store.driftY === -0.005;
     press(pad, 'ArrowUp', { shiftKey: true });
     await sleep(60);
     check(
-      'arrows on the focused pad nudge their own axis one step (→ moves x only; shift+↑ moves y ten steps)',
-      right && store.driftX === -0.0045 && store.driftY === 0 && dotIs(-0.0045, 0)
+      'arrows on the focused pad nudge their own axis one step in the view (→ moves x only: view −0.005 → −0.0045, stored +0.0045; shift+↑ moves y ten steps)',
+      right && store.driftX === 0.0045 && store.driftY === 0 && dotIs(-0.0045, 0)
     );
     pad.blur();
 
     type('driftY', '-0.008');
     await sleep(60);
-    check('typing in the y field moves the dot (x stays)', store.driftY === -0.008 && store.driftX === -0.0045 && dotIs(-0.0045, -0.008));
+    check(
+      'typing in the y field moves the dot (x stays: view −0.0045, stored +0.0045)',
+      store.driftY === -0.008 && store.driftX === 0.0045 && dotIs(-0.0045, -0.008)
+    );
     field('driftY').blur();
 
     win.chrome.storage.local.set({ driftX: 0.004 });
     await sleep(60);
     check(
-      'a drift change from elsewhere (the other window) moves the dot and the x field',
-      dotIs(0.004, -0.008) && field('driftX').value === '0.0040'
+      'a drift change from elsewhere (the other window) moves the dot and the x field: stored driftX +0.004 shows as view −0.004',
+      dotIs(-0.004, -0.008) && field('driftX').value === '-0.0040'
     );
 
     await sleep(600); // let any flash finish
     fire(padRow.querySelector('label'), 'dblclick');
     await sleep(90);
     check(
-      'double-clicking the name restores BOTH keys to the marked preset, and the dot goes home',
-      store.driftX === DEFAULTS.driftX && store.driftY === DEFAULTS.driftY && dotIs(DEFAULTS.driftX, DEFAULTS.driftY) &&
+      'double-clicking the name restores BOTH keys to the marked preset (stored), and the dot goes home (view x = −stored)',
+      store.driftX === DEFAULTS.driftX && store.driftY === DEFAULTS.driftY && dotIs(-DEFAULTS.driftX, DEFAULTS.driftY) &&
         padRow.classList.contains('flash')
     );
     type('driftY', '0.005');
@@ -1451,7 +1469,10 @@ async function tier2() {
     await sleep(60);
     check('feedback on brings the pad back, live', shown(padRow) && !slider('driftX').disabled && !field('driftY').disabled);
 
-    // Leave a non-default pair for the presets below to capture.
+    // Leave a non-default pair for the presets below to capture: shift+←
+    // takes view x +0.0025 → −0.0025 (stored driftX +0.0025, the default's
+    // mirror, so a preset that saved the view would read −0.0025), ↑ takes
+    // driftY 0.002 → 0.0025.
     pad.focus();
     press(pad, 'ArrowLeft', { shiftKey: true });
     press(pad, 'ArrowUp');
@@ -1779,13 +1800,13 @@ async function tier2() {
   slot('A').click();
   await sleep(60);
   check(
-    'save mode then a slot writes presets.A with every parameter but the A/B',
+    'save mode then a slot writes presets.A with every parameter but the A/B (drift in the stored sense: the pad left view x −0.0025, so driftX +0.0025, not the view)',
     !!store.presets?.A &&
       store.presets.A.threshold === 0.58 &&
       store.presets.A.passes === 30 &&
       !('enabled' in store.presets.A) &&
       !('keyframe' in store.presets.A) &&
-      store.presets.A.driftX === -0.0075 &&
+      store.presets.A.driftX === 0.0025 &&
       store.presets.A.driftY === 0.0025 &&
       store.presets.A.sortKey === 'hue' &&
       store.presets.A.angle === 135 &&

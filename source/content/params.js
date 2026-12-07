@@ -43,7 +43,7 @@ export const DEFAULTS = {
   flowScale: 2.5,    // flow only: noise cells across the frame — bigger = tighter swirls
   flowSpeed: 0.045,  // flow only: how fast the field morphs; 0 = frozen streamlines
   decay: 0.81,       // feedback modes: accumulator retention per frame
-  driftX: -0.0025,   // feedback modes: smear direction, UV units per frame
+  driftX: -0.0025,   // feedback modes: smear direction, UV units per frame; positive = the trail moves left (the panel shows it mirrored)
   driftY: 0.0020,    // feedback modes: positive = upward smear
   feedbackBlend: 'brighter', // feedback modes: how the trail meets the new
                      // frame (design review M5) · 'brighter' = max, the

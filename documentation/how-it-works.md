@@ -275,7 +275,10 @@ The mask reads `kept` after the blend, so true black stays a barrier in every
 rule.
 
 Because texture *v* grows toward the video's bottom, **positive `driftY` makes
-trails climb upward**.
+trails climb upward**. On x the same reading runs the other way: sampling
+history to the *right* of each pixel pulls it left, so **positive `driftX`
+carries trails leftward** (tier 0 pins both senses). The panel's drift pad
+plays `driftX` mirrored so that right on the pad is right on the picture.
 
 The alpha channel carries a **motion trail** for the sort pass's motion gate:
 `|incoming − previous frame|`, amplified, decaying at ~0.90 per frame. The

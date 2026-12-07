@@ -301,9 +301,17 @@ export const DEFS = [
     min: -0.01,
     max: 0.01,
     step: 0.0005,
+    // Played mirrored (round 10): the composite samples history at
+    // vUV + uDrift, so a POSITIVE stored driftX carries the trail LEFT
+    // (tier 0 pins it), while the pad promises the trail follows the point.
+    // The view is −driftX, as amount is 1 − threshold: right on the pad is
+    // right on the picture, and the stored key, presets and the resting
+    // look are untouched. (y needs none: texture v grows downward, so a
+    // positive driftY already climbs.)
+    invert: true,
     section: 'video',
     group: 'transform',
-    tip: 'The trail slides sideways. Negative = left, positive = right. Measured in fractions of the frame per frame.',
+    tip: 'The trail slides sideways. Negative = left, positive = right. Measured in fractions of the frame per frame. Stored mirrored, as driftX (−value).',
   },
   {
     key: 'driftY',

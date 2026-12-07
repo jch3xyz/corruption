@@ -47,7 +47,7 @@ zoom · twist pad.
 | `feedbackMix` | blend amount | **1** | 0–1 | *Video feedback only.* How much of the trail survives against the new frame: for brighter, screen and add, the composite lerps from the incoming frame (0, every frame fresh) to the full rule (1); for mix it is the crossfade itself. At brighter and 1 the composite is the pre-blend shader bit for bit. |
 | `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: "a clear buffer button under the feedback tab"). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, and *default* and a double-click leave it alone. **The feedback group's last row since round 9**: it sat first in the engine only because the feedback column was full when it came, and follow motion has since left that column; the feedback switch's tip points down to it. |
 | **Video · transform** (round 10; both pads hide with feedback off) | | | | |
-| `driftX` | drift (pad), x | **−0.0025** | ±0.01 | *Video feedback only; in transform since round 10.* Horizontal smear, UV units per frame (negative = leftward). |
+| `driftX` | drift (pad), x | **−0.0025** | ±0.01 | *Video feedback only; in transform since round 10.* Horizontal smear, UV units per frame. **Stored sense: positive = the trail moves left** (the composite samples history at `vUV + uDrift`; tier 0 pins it: +0.01 for 5 frames carries a mark 3.2 px left on a 64 px frame), so the resting −0.0025 drifts gently right. **Played mirrored** (round 10, `invert: true`, as amount is to `threshold`): the pad's x and its typed field show −driftX, so right on the pad is right on the picture (+0.0025 at rest). Storage, presets and `DEFAULTS` keep the stored sense. |
 | `driftY` | drift (pad), y | **0.0020** | ±0.01 | *Video feedback only.* Vertical smear; **positive = upward** — the resting state climbs gently. Purely visual — the audio wobble it used to drive is now `audioFbWobble`. |
 | `feedbackTwist` | zoom · twist (pad), x — *twist* | **0** | ±5 (degrees) | *Video feedback only.* Degrees per frame the trail turns about the centre, **clockwise positive**; rigid on any frame shape. With zoom, a spiral. At trail 0.81 the full 5° turns a mark about a quarter turn before it fades. Drift composes with both. |
 | `feedbackZoom` | zoom · twist (pad), y — *zoom* | **0** | ±0.05 | *Video feedback only.* **The loop transform** (round 10; John's "transform"). Each frame the trail grows by `1 + zoom` about the frame's centre: **positive = it comes outward** — you dive into it, the video-feedback tunnel — **negative = it sinks toward the centre**. A fraction of its size per frame: at trail 0.81 (a life of ~20 frames) the full ±0.05 carries a mark to ~2.6× or ~0.36× its radius before it fades; at a long trail small values go far. 0 with twist 0 = the composite before the transform existed, bit for bit. |
@@ -383,7 +383,12 @@ panel furniture outside `DEFAULTS` like `tooltips`.
   names its pad (`pad: 'drift'`) and `PADS.drift` names the x and y keys;
   the panel builds one row where the first key sits. Push the point and
   the trail slides that way, faster the further out; the cross marks
-  (0, 0), and **up on the pad is up on the picture**. Drag it, or focus it
+  (0, 0), **up on the pad is up on the picture**, and right is right. The
+  x axis is played mirrored: a positive stored `driftX` carries the trail
+  left, so `driftX` carries `invert: true` and the pad's x, its typed
+  field and its arrows speak the view, −driftX (the dot rests right of
+  centre, where the resting trail goes); y is `driftY` as stored, since a
+  positive `driftY` already climbs. Drag it, or focus it
   and nudge with the arrow keys (shift ×10, each arrow on its own axis);
   two small typed fields (x above y) take exact values; double-click the
   name or the pad to restore both.
