@@ -19,7 +19,9 @@ motion, level). The table is in panel order, group by group: each effect
 group holds only its handles, and the engines hold setup plus what shapes
 rather than steers. **Round 9 (John's field data, 2026-12-06)** redrew the
 groups: Video is sort · flow · feedback · engine, and Audio is one effect —
-five handles with no group, then its engine.
+five handles with no group, then its engine. **Round 10** added
+**transform** between feedback and the engine: the drift pad and the
+zoom · twist pad.
 
 | Param | Panel label | Default | Range | What it does |
 |---|---|---|---|---|
@@ -41,11 +43,14 @@ five handles with no group, then its engine.
 | **Video · feedback** | | | | |
 | `feedbackVideo` | feedback | **on** | on/off | Temporal feedback on videos — **the resting state** (John, 2026-08-12; previously off): smear accumulates, drifts, decays, clears at slow 30–60 s keyframes. Off = straight per-frame pixel sorting. |
 | `decay` | trail | **0.81** | 0.8–0.999 | *Video feedback only.* Accumulator retention per frame. Higher = smear lingers longer. |
-| `driftX` | drift (pad), x | **−0.0025** | ±0.01 | *Video feedback only.* Horizontal smear, UV units per frame (negative = leftward). |
-| `driftY` | drift (pad), y | **0.0020** | ±0.01 | *Video feedback only.* Vertical smear; **positive = upward** — the resting state climbs gently. Purely visual — the audio wobble it used to drive is now `audioFbWobble`. |
 | `feedbackBlend` | blend | **brighter** | brighter · mix · screen · add | *Video feedback only.* How the trail meets the new frame (design review M5). **brighter** = `max(history·decay, incoming)`, the codec-faithful rule and the resting state: the trail shows only where it outshines the frame, so it hides over bright moving footage. **mix** = a straight crossfade with history (blend amount *is* the crossfade; at 1 the picture freezes, fades and snaps back where the trail drops under the barrier). **screen** = the trail lightens the frame, visible over light material without clipping. **add** = the trail piles on and burns out: on still footage at trail 0.81 any channel above ~0.19 saturates to white. True black still holds as a barrier in every rule. |
 | `feedbackMix` | blend amount | **1** | 0–1 | *Video feedback only.* How much of the trail survives against the new frame: for brighter, screen and add, the composite lerps from the incoming frame (0, every frame fresh) to the full rule (1); for mix it is the crossfade itself. At brighter and 1 the composite is the pre-blend shader bit for bit. |
 | `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: "a clear buffer button under the feedback tab"). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, and *default* and a double-click leave it alone. **The feedback group's last row since round 9**: it sat first in the engine only because the feedback column was full when it came, and follow motion has since left that column; the feedback switch's tip points down to it. |
+| **Video · transform** (round 10; both pads hide with feedback off) | | | | |
+| `driftX` | drift (pad), x | **−0.0025** | ±0.01 | *Video feedback only; in transform since round 10.* Horizontal smear, UV units per frame (negative = leftward). |
+| `driftY` | drift (pad), y | **0.0020** | ±0.01 | *Video feedback only.* Vertical smear; **positive = upward** — the resting state climbs gently. Purely visual — the audio wobble it used to drive is now `audioFbWobble`. |
+| `feedbackTwist` | zoom · twist (pad), x — *twist* | **0** | ±5 (degrees) | *Video feedback only.* Degrees per frame the trail turns about the centre, **clockwise positive**; rigid on any frame shape. With zoom, a spiral. At trail 0.81 the full 5° turns a mark about a quarter turn before it fades. Drift composes with both. |
+| `feedbackZoom` | zoom · twist (pad), y — *zoom* | **0** | ±0.05 | *Video feedback only.* **The loop transform** (round 10; John's "transform"). Each frame the trail grows by `1 + zoom` about the frame's centre: **positive = it comes outward** — you dive into it, the video-feedback tunnel — **negative = it sinks toward the centre**. A fraction of its size per frame: at trail 0.81 (a life of ~20 frames) the full ±0.05 carries a mark to ~2.6× or ~0.36× its radius before it fades; at a long trail small values go far. 0 with twist 0 = the composite before the transform existed, bit for bit. |
 | **Video · engine (folded)** | | | | |
 | `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob. A sort handle from the handles round (2026-10-12) until round 9, when John's field data (2026-12-06: he never plays it) filed it in the engine again. 1 = classic single-step odd-even. |
 | `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. |
@@ -205,6 +210,18 @@ recovers automatically when real content returns.
   threshold — masking on the kept value (not incoming, as the proposal's
   sketch had it) is what lets smear persist past the frames that caused it
   and self-clear as it decays below threshold.
+- `feedbackZoom`, `feedbackTwist` → `uXf` (a `mat2`) and `uXfOn`. The
+  history is sampled at the inverse of what the trail should do:
+  `huv = uXf·(vUV − ½) + ½ + uDrift`, with
+  `uXf = (1/s)·[cos θ, sin θ / a; −a·sin θ, cos θ]`, `s = 1 + zoom`,
+  `θ = twist` in radians, `a = width / height` — built on the CPU in
+  `runComposite` (no trig in the shader; the `a` terms take the turn in
+  pixel space, so it is rigid on a frame that is not square). With both at
+  0 `uXfOn` is 0 and the shader takes the old `texture(uAccum, vUV +
+  uDrift)` expression untouched. With the transform on, a sample that lands
+  outside the frame has **no history**: the incoming frame shows there and
+  the motion trail starts from the incoming motion alone (the rest path
+  still clamps to the edge texel, as it always did).
 - `feedbackBlend` → `uBlend` (0 brighter, 1 mix, 2 screen, 3 add; the
   order of `FEEDBACK_BLENDS` in params.js), `feedbackMix` → `uMix`. The
   blend replaces the `max` in `kept`; for brighter, screen and add the
@@ -243,9 +260,9 @@ always shows your requested values.
 
 Rebuilt 2026-08-20 for performing rather than for reading source; the global
 block redesigned 2026-10-12 for the stranger (design review M1, M2, M3, M7).
-Two sections under a global block — Video in four groups (sort · flow ·
-feedback · engine) and Audio as one effect with its engine (round 9, John's
-field data 2026-12-06; before it, regrouped 2026-10-12 into effect / effect /
+Two sections under a global block — Video in five groups (sort · flow ·
+feedback · transform · engine; transform since round 10) and Audio as one
+effect with its engine (round 9, John's field data 2026-12-06; before it, regrouped 2026-10-12 into effect / effect /
 engine, M4/M8, with a *where* group from round 8 part 3) — and the whole
 thing explains itself on hover.
 
@@ -302,8 +319,11 @@ the groups around what he actually plays:
   must meet, and they stack), **flow** (direction — the knob — then flow,
   flow scale and flow speed; scale and speed hide at flow 0, directly under
   the row that brings them back), **feedback** (its own switch, then trail,
-  the drift pad, blend and blend amount, and **clear buffer**, a button that
-  wipes the trail now), **engine** (ribbons; sort passes, max res, max
+  blend and blend amount, and **clear buffer**, a button that wipes the
+  trail now), **transform** (round 10: where the trail goes each frame —
+  the **drift** pad, moved here from feedback, and the **zoom · twist**
+  pad; both are feedback keys, so with feedback off the whole group folds
+  away, caption included), **engine** (ribbons; sort passes, max res, max
   videos; flow mode, shown while flow is above 0 or the direction is off 0;
   the clear rhythm: clear min s, clear max s). What moved, and why: flow
   scale and flow speed came up from the engine (John: "impactful enough to
@@ -330,12 +350,15 @@ engine is one click away, and the row count in view is what the round was
 for.
 
 In the mixer the effect columns fit their eight lane cells: sort 7 (the
-Video header, the caption, five rows), flow 5, feedback 8 — exactly full
-since clear buffer — and Audio 7 (its header takes two cells for the status
-line, then the five handles). The Video engine is 7 rows, one column when
+Video header, the caption, five rows), flow 5, feedback 6 (caption, switch,
+trail, blend, blend amount, clear buffer), transform 5 (caption and two
+pads of two cells each) and Audio 7 (its header takes two cells for the
+status line, then the five handles). The Video engine is 7 rows, one column when
 unfolded; the Audio engine is 9 (6 with smear clear off, as at rest), so
-with smear clear on it spills two rows into a second column. **Four effect
-columns are in view with no sideways scroll from 1280 px up** (below).
+with smear clear on it spills two rows into a second column. **Five effect
+columns are in view with no sideways scroll from 1440 px up; at 1280 the
+lane scrolls sideways** (below; four fitted 1280 in round 9, before
+transform).
 
 Both **engine** groups start folded behind a disclosure (`engine ▸`; click
 for `engine ▾`). The folded rows still exist — presets and storage
@@ -366,7 +389,21 @@ panel furniture outside `DEFAULTS` like `tooltips`.
   name or the pad to restore both.
   Each key keeps its def, storage, preset slot and tip. In the column it
   is a 72 px square; in the mixer it spans two lane rows (56 px, a 50 px
-  square), the two cells its two rows used to take.
+  square), the two cells its two rows used to take. Since round 10 it
+  heads the **transform** group.
+- **the zoom · twist pad** (round 10) — the second pad, `PADS.spin`:
+  **x = `feedbackTwist`** (right = the trail turns clockwise), **y =
+  `feedbackZoom`** (up = it grows outward, you dive in; down = it sinks to
+  the centre); the cross is neither, a corner is a spiral. One drag plays
+  both, each on its own range — which is why it is a pad: John plays by
+  mouse. Two optional `PADS` keys serve it: `caps` names the two typed
+  fields (**z** and **t**; "x" and "y" would not say which is which) and
+  `fields` orders them (zoom above twist, the label's order). Everything
+  else is the drift pad's: arrows nudge (shift ×10), double-click the name
+  or the pad restores both to 0. In the mixer a pad row's label takes a
+  66 px column and may run to two lines (*zoom ·* / *twist*) — the row is
+  two cells tall — which is what fits the square and the fields into a
+  204 px column.
 - **the knob** (`type: 'knob'`) — one value as a rotary; so far one,
   `angle`, *direction*, because an angle is a direction to point rather
   than an amount to push. The knob cell is a dial: a ring, a small tick at
@@ -594,20 +631,21 @@ talks to the strip (`toggle`, `ready`).
   - **The mixer (240 px).** The panel's mixer layout: the global block as a
     260 px cluster at the left (title, A/B, chips, presets and the prefs
     line, which wraps inside the cluster). Then the sections as columns in a lane — **sort ·
-    flow · feedback · audio, all four in view with no sideways scroll from
-    1280 px up** (John: video and audio controls at hand without horizontal
-    scrolling; round 9 — round 8 part 3's five columns, with *where*, body
-    and smear, needed 1440 and scrolled sideways at 1280). The Audio column
+    flow · feedback · transform · audio, all five in view with no sideways
+    scroll from 1440 px up; at 1280 the lane scrolls sideways** (round 10:
+    transform took a column. Round 9's four fitted 1280; John's ask —
+    video and audio controls at hand without horizontal scrolling — holds
+    from 1440, as it did in round 8 part 3, and with feedback off the
+    transform column folds away and four are in view again). The Audio column
     has no caption: its header and status line take the first two cells and
     the five handles fall beneath. The lane is eight rows of 28 px:
     12 px type, a 6 px slider track with a 16 px thumb, 58 px value fields
     (so *-0.0025* fits). **The columns spread with the width** (John,
     2026-10-12: the mixer left most of a wide screen empty):
-    `grid-auto-columns: minmax(220px, 340px)` (220 again since round 9; it
-    was 204 while five columns had to fit 1440 — four fit 1280 at 220:
-    cluster 260 + 4 × 220 + the gaps + the fold button's 40), measured for
-    the sort column at 225 px at 1280, 265 at 1440, 283 at 1512, 337 at 1728
-    and the 340 cap at 1920. The slider pays for the narrow end, the label
+    `grid-auto-columns: minmax(204px, 340px)` (204 again since round 10,
+    as in round 8: five columns fit 1440 at 204 — cluster 260 + 5 × 204 +
+    the gaps + the fold button's 40; round 9's four fitted 1280 at 220).
+    At 1280 every column sits at the 204 minimum and the lane scrolls. The slider pays for the narrow end, the label
     and value cells keeping their 98 and 58 — and selects show a clipped face
     with the value spelled out beside them. Each lane row is a size
     container: in a column under 250 px (around 1280) selects drop to
@@ -661,10 +699,12 @@ talks to the strip (`toggle`, `ready`).
 **Verified** (headless Chrome, `node test/headless.mjs panel strip text`,
 2026-10-12: panel 299/299, strip 52/52, text 35/35): the prefs row, its
 three options and its storage; the mixer at 240 px tall and 1280, 1440,
-1512, 1728 and 1920 wide (since round 9: four effect columns — sort · flow ·
-feedback · audio — in view with no sideways scroll at every one of them,
-1280 included; each its own column, rows fitting, the flow column its
-caption and four rows, the Audio column its header and five rows with no
+1512, 1728 and 1920 wide (since round 10: five effect columns — sort · flow ·
+feedback · transform · audio — in view with no sideways scroll from 1440,
+all five laid out at 1280 with the lane scrolling to the last; each its own
+column, rows fitting, the flow column its caption and four rows, the
+transform column its caption and two pads of two cells each with every
+part inside its row, the Audio column its header and five rows with no
 caption, clear buffer ending the feedback column, the sort column more than 40 px wider at
 1920 than at 1280 and never narrower as the width grows, the cluster in
 view, and **no descendant of the cluster crossing the lane's left edge** —

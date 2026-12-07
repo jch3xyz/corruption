@@ -81,7 +81,8 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 // 2026-10-12: each effect column holds only its handles, the rest is filed
 // in the engine; round 9, John's field data 2026-12-06: Video is sort ·
 // flow · feedback · engine, and Audio is one effect — five handles with no
-// group, then the engine), in render order: rows that sit above the groups,
+// group, then the engine; round 10: transform, the two pads that move the
+// trail, between feedback and the engine), in render order: rows that sit above the groups,
 // then each group's rows. Key → the player's label.
 const LAYOUT = {
   video: {
@@ -89,7 +90,8 @@ const LAYOUT = {
     groups: [
       ['sort', ['threshold', 'sortKey', 'temperature', 'edgeGate', 'motionGate']],
       ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
-      ['feedback', ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix', 'keyframe']],
+      ['feedback', ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix', 'keyframe']],
+      ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom']],
       ['engine', ['streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'resetMinS', 'resetMaxS']],
     ],
   },
@@ -311,26 +313,46 @@ function tier1() {
     const pad = PADS.drift;
     check(
       'the drift pad is declared: driftX and driftY both carry pad "drift", PADS.drift names them x and y, labelled drift',
-      padKeys.map((d) => `${d.key}:${d.pad}`).join() === 'driftX:drift,driftY:drift' &&
+      padKeys.map((d) => `${d.key}:${d.pad}`).join() === 'driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin' &&
         pad?.x === 'driftX' && pad.y === 'driftY' && pad.label === 'drift' &&
-        byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift'
+        byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift' && !pad.caps && !pad.fields
     );
+    {
+      // Round 10: zoom and twist, the loop transform, as a second pad —
+      // x = twist (right = clockwise), y = zoom (up = the trail grows
+      // outward). Its fields are named, zoom above twist, because "x" and
+      // "y" would not say which is which.
+      const spin = PADS.spin;
+      const z = byKey.feedbackZoom;
+      const t = byKey.feedbackTwist;
+      check(
+        'the zoom · twist pad is declared: feedbackTwist is its x and feedbackZoom its y, labelled zoom · twist, its fields captioned z above t; zoom ±0.05 by 0.001 and twist ±5° by 0.1, both 0 at rest, in transform',
+        spin?.x === 'feedbackTwist' && spin.y === 'feedbackZoom' && spin.label === 'zoom · twist' &&
+          spin.caps?.x === 't' && spin.caps?.y === 'z' && spin.fields?.join() === 'y,x' &&
+          z?.min === -0.05 && z.max === 0.05 && z.step === 0.001 && t?.min === -5 && t.max === 5 && t.step === 0.1 &&
+          DEFAULTS.feedbackZoom === 0 && DEFAULTS.feedbackTwist === 0 &&
+          z.group === 'transform' && t.group === 'transform' && byKey.driftX.group === 'transform' && byKey.driftY.group === 'transform' &&
+          z.tip.startsWith('The trail grows or shrinks about the centre') && t.tip.startsWith('The trail turns about the centre') &&
+          /clockwise/.test(t.tip) && !z.invert && !t.invert
+      );
+    }
     check(
-      'a pad’s two keys are numeric, share one range and step, and sit next to each other in DEFS',
+      'a pad’s two keys are numeric, each a range symmetric about 0 (so the cross is the pad’s centre), and sit next to each other in DEFS, x then y; the drift’s two share one range and step',
       Object.values(PADS).every((p) => {
         const [a, b] = [byKey[p.x], byKey[p.y]];
         const i = DEFS.indexOf(a);
         return (
-          numeric.includes(a) && numeric.includes(b) && a.min === b.min && a.max === b.max && a.step === b.step &&
+          numeric.includes(a) && numeric.includes(b) && a.min === -a.max && b.min === -b.max &&
           DEFS[i + 1] === b && a.pad === b.pad && PADS[a.pad] === p
         );
-      })
+      }) && byKey.driftX.min === byKey.driftY.min && byKey.driftX.max === byKey.driftY.max && byKey.driftX.step === byKey.driftY.step
     );
     check(
       'every pad leads with what you see, carries no changelog, and its keys keep their own tips (they feed the two fields)',
       Object.values(PADS).every(
         (p) => p.tip.length > 20 && !CHANGELOG.test(p.tip) && byKey[p.x].tip !== p.tip && byKey[p.y].tip !== p.tip
-      ) && PADS.drift.tip.startsWith('Which way the trail slides') && /up on the picture/i.test(PADS.drift.tip)
+      ) && PADS.drift.tip.startsWith('Which way the trail slides') && /up on the picture/i.test(PADS.drift.tip) &&
+        PADS.spin.tip.startsWith('The trail grows and turns about the centre') && /clockwise/.test(PADS.spin.tip)
     );
   }
   // The clear-buffer trigger (round 8): a counter at 0, a trigger row, never
@@ -801,9 +823,9 @@ async function tier2() {
     );
   }
   check(
-    'each group shows a small caption: sort · flow · feedback · engine in Video; Audio’s only group is its engine',
+    'each group shows a small caption: sort · flow · feedback · transform · engine in Video; Audio’s only group is its engine',
     [...doc.querySelectorAll('#controls .group-head')].map((h) => text(h).replace(/\s*[▸▾]$/, '')).join() ===
-      'sort,flow,feedback,engine,engine'
+      'sort,flow,feedback,transform,engine,engine'
   );
   {
     const engineRows = (sec) =>
@@ -1303,18 +1325,19 @@ async function tier2() {
       '#controls .row[data-key="driftX"], #controls .row[data-key="driftY"], #controls .row[data-keys~="driftX"], #controls .row[data-keys~="driftY"]'
     );
     check(
-      'driftX and driftY render as ONE row, labelled drift, in the feedback group between trail and blend',
+      'driftX and driftY render as ONE row, labelled drift, first in the transform group with the zoom · twist pad after it; trail is followed by blend in feedback',
       pairRows.length === 1 && padRow === row('driftY') && padRow.classList.contains('pad-row') &&
         text(padRow.querySelector('label')) === 'drift' &&
-        padRow.closest('.group')?.dataset.group === 'feedback' &&
-        padRow.previousElementSibling === row('decay') && padRow.nextElementSibling === row('feedbackBlend')
+        padRow.closest('.group')?.dataset.group === 'transform' &&
+        padRow.previousElementSibling === null && padRow.nextElementSibling === row('feedbackTwist') &&
+        row('decay').nextElementSibling === row('feedbackBlend')
     );
     const holders = [...pad.querySelectorAll('input[type=range]')];
     check(
       'the knob cell is a focusable 2-D surface with a dot; the keys’ state lives in hidden ranges; two fields stand x above y, the row’s last cell',
       pad.getAttribute('role') === 'group' && pad.tabIndex === 0 && !!dot && shown(pad) &&
         holders.map((h) => h.dataset.for).join() === 'driftX,driftY' && holders.every((h) => !shown(h)) &&
-        [...padRow.querySelectorAll('.pad-field')].map((f) => f.dataset.axis).join() === 'x,y' &&
+        [...padRow.querySelectorAll('.pad-field')].map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:x,y:y' &&
         field('driftX').getBoundingClientRect().bottom <= field('driftY').getBoundingClientRect().top + 0.5 &&
         padRow.children.length === 3 && padRow.lastElementChild.classList.contains('pad-fields')
     );
@@ -1434,6 +1457,121 @@ async function tier2() {
     press(pad, 'ArrowUp');
     pad.blur();
     await sleep(60);
+  }
+
+  // -- the zoom · twist pad (round 10): feedbackTwist and feedbackZoom, the
+  // loop transform, on a second pad after the drift in the transform group --
+  {
+    const padRow = row('feedbackTwist');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const tw = byKey.feedbackTwist;
+    const zm = byKey.feedbackZoom;
+    const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    const dotIs = (x, y) => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      const fx = (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth;
+      const fy = 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight;
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - frac(tw, x)) <= tol && Math.abs(fy - frac(zm, y)) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    const group = doc.querySelector('#controls .group[data-section="video"][data-group="transform"]');
+    const caps = [...padRow.querySelectorAll('.pad-field')];
+    check(
+      'feedbackTwist and feedbackZoom render as ONE row, labelled zoom · twist, after the drift pad and last in the transform group',
+      padRow === row('feedbackZoom') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'spin' &&
+        text(padRow.querySelector('label')) === 'zoom · twist' && padRow.closest('.group') === group &&
+        padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === null &&
+        doc.querySelectorAll('#controls .row.pad-row').length === 2
+    );
+    check(
+      'its two fields say which is which — z (zoom) above t (twist), in the label’s order — each named for its key, and the label is not cut short',
+      caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'y:z,x:t' &&
+        caps.map((f) => win.getComputedStyle(f, '::before').content).join() === '"z","t"' &&
+        field('feedbackZoom').getBoundingClientRect().bottom <= field('feedbackTwist').getBoundingClientRect().top + 0.5 &&
+        field('feedbackZoom').getAttribute('aria-label') === 'zoom' && field('feedbackTwist').getAttribute('aria-label') === 'twist' &&
+        padRow.querySelector('label').scrollWidth <= padRow.querySelector('label').clientWidth + 1 &&
+        field('feedbackZoom').dataset.param === 'feedbackZoom' && field('feedbackTwist').dataset.param === 'feedbackTwist'
+    );
+    check(
+      'at rest it does neither: both keys 0, the dot on the cross at the pad’s centre, the fields 0.000 and 0.0',
+      !('feedbackZoom' in store) && !('feedbackTwist' in store) && dotIs(0, 0) &&
+        win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '50%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '50%' &&
+        field('feedbackZoom').value === '0.000' && field('feedbackTwist').value === '0.0'
+    );
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(90);
+    check(
+      'a press at its top-right corner is the full spiral: up = zoom +0.05 (the trail comes outward), right = twist +5° (clockwise); the dot and both fields follow, and the drift is not touched',
+      store.feedbackZoom === 0.05 && store.feedbackTwist === 5 && dotIs(5, 0.05) &&
+        field('feedbackZoom').value === '0.050' && field('feedbackTwist').value === '5.0' &&
+        !('driftX' in store && store.driftX === 5)
+    );
+    pointer(pad, 'pointerdown', at(0.5, 0.5));
+    await sleep(60);
+    const atCross = store.feedbackZoom === 0 && store.feedbackTwist === 0;
+    pointer(pad, 'pointermove', at(0.25, 0.25));
+    await sleep(60);
+    const dragged = store.feedbackTwist === -2.5 && store.feedbackZoom === -0.025 && dotIs(-2.5, -0.025);
+    pointer(pad, 'pointerup', at(0.25, 0.25));
+    check(
+      'a drag plays both at once, each on its own range (down at the cross = 0, 0; to the lower-left quarter = twist −2.5, zoom −0.025)',
+      atCross && dragged
+    );
+    pad.focus();
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    const right = store.feedbackTwist === -2.4 && store.feedbackZoom === -0.025;
+    press(pad, 'ArrowUp', { shiftKey: true });
+    await sleep(60);
+    check(
+      'arrows nudge one step on their own axis (→ twist +0.1; shift+↑ zoom +0.010)',
+      right && store.feedbackTwist === -2.4 && store.feedbackZoom === -0.015 && dotIs(-2.4, -0.015)
+    );
+    pad.blur();
+    type('feedbackZoom', '0.2');
+    await sleep(60);
+    press(field('feedbackZoom'), 'Enter');
+    await sleep(60);
+    check('a typed zoom clamps to its own range (0.2 → 0.050); twist stays', store.feedbackZoom === 0.05 && store.feedbackTwist === -2.4 && field('feedbackZoom').value === '0.050');
+    field('feedbackZoom').blur();
+    await sleep(600); // let the clamp flash finish
+    fire(padRow.querySelector('label'), 'dblclick');
+    await sleep(90);
+    check(
+      'double-clicking the name puts BOTH back to 0, and the dot goes home to the cross',
+      store.feedbackZoom === 0 && store.feedbackTwist === 0 && dotIs(0, 0)
+    );
+
+    const fb = row('feedbackVideo').querySelector('input');
+    fb.checked = false;
+    fb.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    check(
+      'feedback off: both pads hide, their holders and fields disabled, and the transform group goes with them — no bare caption over nothing; the feedback switch’s tip says it folds them away',
+      padRow.hidden && padRow.dataset.gate === 'feedback' && row('driftX').hidden &&
+        slider('feedbackZoom').disabled && slider('feedbackTwist').disabled && field('feedbackZoom').disabled && field('feedbackTwist').disabled &&
+        !shown(group) && !shown(group.querySelector('.group-head')) &&
+        /transform pads/.test(byKey.feedbackVideo.tip)
+    );
+    fb.checked = true;
+    fb.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    check(
+      'feedback on brings the transform group and both pads back, live',
+      shown(group) && shown(group.querySelector('.group-head')) && shown(padRow) && shown(row('driftX')) &&
+        !slider('feedbackZoom').disabled && !field('feedbackTwist').disabled
+    );
   }
 
   // -- sort by (round 8 part 2): the comparison key, a select after amount --
@@ -2158,12 +2296,14 @@ function clusterCrossing(d) {
 
 // Laptop to desktop: the strip is checked at each.
 const WIDTHS = [1280, 1440, 1512, 1728, 1920];
-// The four effect columns since round 9 (John's field data, 2026-12-06):
-// sort · flow · feedback under Video, each headed by its group caption, and
-// Audio's one column — five handles with no group, headed by the section
-// header itself. All in view with no sideways scroll at every width here,
-// 1280 included (round 8 part 3's five columns needed 1440).
-const VIDEO_COLUMNS = ['sort', 'flow', 'feedback'];
+// The five effect columns since round 10: sort · flow · feedback ·
+// transform under Video, each headed by its group caption, and Audio's one
+// column — five handles with no group (round 9), headed by the section
+// header itself. All in view with no sideways scroll from 1440 px; at 1280
+// the lane scrolls sideways (the round-8 numbers again: 204 px columns —
+// round 9's four fitted 1280 at 220).
+const VIDEO_COLUMNS = ['sort', 'flow', 'feedback', 'transform'];
+const FITS_FROM = 1440;
 const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio'];
 const AUDIO_HANDLES = ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'];
 
@@ -2211,18 +2351,35 @@ async function tier3() {
     // What heads each effect column: the three Video captions, then the
     // Audio header (its column has no caption of its own).
     const colHead = (name) => (name === 'audio' ? q('#section-audio') : groupHead('video', name));
+    if (width >= FITS_FROM) {
+      check(
+        `at ${width} px the five effect columns — sort · flow · feedback · transform · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
+        c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
+          COLUMN_NAMES.every((name) => {
+            const r = rect(colHead(name));
+            return vis(colHead(name)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
+          }) &&
+          // …and the last column's rows clear the fold button's corner.
+          AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= cr.right + 1)
+      );
+    } else {
+      // Under 1440 the fifth column does not fit: all five are laid out at
+      // their 204 px minimum and the LANE scrolls sideways to reach the
+      // last — the page and the strip themselves never do (checked above).
+      const widths = COLUMN_NAMES.map((name) => rect(q(name === 'audio' ? `.row[data-key="${AUDIO_HANDLES[0]}"]` : `#controls .group[data-group="${name}"] .row`)).width);
+      // (instant: the lane's own scroll-behavior is smooth)
+      c.scrollTo({ left: c.scrollWidth, behavior: 'instant' });
+      const lastSeen = AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= rect(c).right + 1);
+      c.scrollTo({ left: 0, behavior: 'instant' });
+      check(
+        `at ${width} px the five effect columns are all laid out, each at the 204 px minimum (${widths.map(Math.round).join(', ')}), and the lane scrolls sideways to bring the last into view (${c.scrollWidth} in ${c.clientWidth} px)`,
+        c.scrollWidth > c.clientWidth + 1 && COLUMN_NAMES.every((name) => vis(colHead(name))) &&
+          widths.every((cw) => Math.abs(cw - 204) <= 9) && lastSeen &&
+          rect(colHead('sort')).left >= cr.left - 1 && rect(colHead('feedback')).right <= cr.right + 1
+      );
+    }
     check(
-      `at ${width} px the four effect columns — sort · flow · feedback · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
-      c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
-        COLUMN_NAMES.every((name) => {
-          const r = rect(colHead(name));
-          return vis(colHead(name)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
-        }) &&
-        // …and the last column's rows clear the fold button's corner.
-        AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= cr.right + 1)
-    );
-    check(
-      `at ${width} px each effect column stands alone: flow right of sort, feedback right of flow, audio right of feedback, and no where column`,
+      `at ${width} px each effect column stands alone, in order — sort · flow · feedback · transform · audio — each right of the last, and no where, body or smear column`,
       COLUMN_NAMES.every((name, i) => i === 0 || rect(colHead(name)).left > rect(colHead(COLUMN_NAMES[i - 1])).right) &&
         !q('#controls .group[data-group="gate"]') && !q('#controls .group[data-group="body"]') && !q('#controls .group[data-group="smear"]')
     );
@@ -2232,30 +2389,43 @@ async function tier3() {
         [...c.querySelectorAll('.section, .row, .group-head')].filter(vis).every((el) => rect(el).top >= cr.top - 1 && rect(el).bottom <= cr.bottom + 1)
     );
     {
-      // The drift pad takes two lane cells: trail above it, blend below,
-      // all in the feedback column; then blend amount and, since round 9,
-      // the clear-buffer button, and nothing after it (the next thing in the
-      // lane, the Audio header, starts a new column). Caption, switch,
-      // trail, pad (2), blend, blend amount, clear buffer: exactly the
-      // eight cells.
-      const pr = q('.row.pad-row');
-      const p = rect(pr);
-      const above = rect(q('.row[data-key="decay"]'));
-      const below = rect(q('.row[data-key="feedbackBlend"]'));
-      const sq = rect(pr.querySelector('.pad'));
-      const fbCol = [...c.querySelectorAll('.section, .row, .group-head, .group-cap')]
-        .filter(vis)
-        .filter((el) => Math.abs(rect(el).left - p.left) < 2 || (rect(el).left < p.left + 1 && rect(el).right > p.left + 1));
-      const last = fbCol.reduce((a, el) => (rect(el).bottom > rect(a).bottom ? el : a), fbCol[0]);
+      // The feedback column since round 10: its caption, the switch, trail,
+      // blend, blend amount and the clear-buffer button — six of the eight
+      // cells, top to bottom in one column (the drift pad left for
+      // transform, so blend follows trail).
+      const keys = ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix', 'keyframe'];
+      const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
+      const cap = groupHead('video', 'feedback');
+      const tops = rows.map((el) => rect(el).top);
       check(
-        `at ${width} px the drift pad spans two lane rows (${Math.round(p.height)} px, square ${Math.round(sq.width)} px) between trail and blend, in the same column; blend amount follows and the clear-buffer button ends it, inside the lane`,
-        vis(pr) && Math.abs(p.height - 56) < 1 && Math.abs(sq.width - 50) < 1 && Math.abs(sq.height - 50) < 1 &&
-          Math.abs(p.left - above.left) < 1 && Math.abs(p.left - below.left) < 1 &&
-          p.top >= above.bottom - 1 && below.top >= p.bottom - 1 && below.bottom <= cr.bottom + 1 &&
-          sq.top >= p.top - 0.5 && sq.bottom <= p.bottom + 0.5 &&
-          last === q('.row[data-key="keyframe"]') && rect(last).bottom <= cr.bottom + 1 &&
-          Math.abs(rect(last).left - p.left) < 1 && rect(last).top >= rect(q('.row[data-key="feedbackMix"]')).bottom - 1 &&
-          vis(last.querySelector('button.trigger'))
+        `at ${width} px the feedback column is its caption and five rows (feedback · trail · blend · blend amount · clear buffer), in one column inside the lane, the clear button last`,
+        cap.textContent === 'feedback' && rows.every(vis) && rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
+          tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 && vis(rows[rows.length - 1].querySelector('button.trigger'))
+      );
+      // The transform column (round 10): its caption, then two pads, drift
+      // above zoom · twist, each spanning two lane rows with a 50 px square
+      // — five of the eight cells, and nothing after them in the column.
+      const pads = [...c.querySelectorAll('.row.pad-row')];
+      const tcap = groupHead('video', 'transform');
+      const [pd, ps] = pads.map(rect);
+      const squares = pads.map((el) => rect(el.querySelector('.pad')));
+      const inRow = pads.every((el) => {
+        const rr = rect(el);
+        return [...el.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rr.left - 0.5 && rect(x).right <= rr.right + 0.5);
+      });
+      check(
+        `at ${width} px the transform column is its caption and two pads, drift above zoom · twist, each spanning two lane rows (${pads.map((el) => Math.round(rect(el).height)).join(', ')} px, squares ${squares.map((r) => Math.round(r.width)).join(', ')} px), every part of each inside its row, the label uncut`,
+        pads.length === 2 && tcap.textContent === 'transform' && pads.every(vis) &&
+          pads[0].dataset.key === 'driftX' && pads[1].dataset.key === 'feedbackTwist' &&
+          pads.every((el) => Math.abs(rect(el).height - 56) < 1 && Math.abs(rect(el).left + 4 - rect(tcap).left) <= 6) &&
+          squares.every((r, i) => Math.abs(r.width - 50) < 1 && Math.abs(r.height - 50) < 1 && r.top >= rect(pads[i]).top - 0.5 && r.bottom <= rect(pads[i]).bottom + 0.5) &&
+          rect(tcap).bottom <= pd.top + 1 && ps.top >= pd.bottom - 1 && ps.bottom <= cr.bottom + 1 && inRow &&
+          pads.every((el) => {
+            const l = el.querySelector('label');
+            return l.scrollWidth <= l.clientWidth + 1 && rect(l).top >= rect(el).top - 0.5 && rect(l).bottom <= rect(el).bottom + 0.5;
+          }) &&
+          rect(tcap).left > rect(groupHead('video', 'feedback')).right
       );
       // Every effect column fits its eight lane cells: had one spilled, its
       // last rows would sit in the next column. So each group's visible rows
@@ -2311,12 +2481,23 @@ async function tier3() {
     }
     {
       // A lane label is one line: the label column is sized to the widest
-      // ("follow motion"), so nothing wraps under its neighbours.
-      const wrapped = [...c.querySelectorAll('.row > label')]
-        .filter(vis)
+      // ("follow motion"), so nothing wraps under its neighbours. A pad's
+      // label is the exception (round 10): its row is two cells tall, so
+      // "zoom · twist" takes two lines in a narrower label column, which
+      // is what fits the square and the fields into a 204 px column.
+      const labels = [...c.querySelectorAll('.row > label')].filter(vis);
+      const wrapped = labels
+        .filter((l) => !l.closest('.pad-row'))
         .filter((l) => l.scrollWidth > l.clientWidth + 0.5 || rect(l).height > 18)
         .map((l) => l.textContent);
-      check(`at ${width} px every lane label sits on one line (${wrapped.join(', ') || 'all do'})`, wrapped.length === 0);
+      const padLabels = labels.filter((l) => l.closest('.pad-row'));
+      const padCut = padLabels
+        .filter((l) => l.scrollWidth > l.clientWidth + 0.5 || rect(l).height > 34)
+        .map((l) => l.textContent);
+      check(
+        `at ${width} px every lane label sits on one line, and a pad’s on at most two inside its two-cell row (${[...wrapped, ...padCut].join(', ') || 'all do'}; pad labels ${padLabels.map((l) => `${l.textContent} ${Math.round(rect(l).height)} px`).join(', ')})`,
+        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 2
+      );
     }
     {
       // The Audio column (round 9): one effect, no caption. The header and

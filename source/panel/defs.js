@@ -20,7 +20,7 @@ export const SECTIONS = [
   {
     id: 'video',
     title: 'Video',
-    tip: 'Videos, and the sorting they share with images. Sort is what you see and where it happens, Flow is which way it runs, Feedback is the trail it leaves, Engine is setup and fine shape, folded away. Still images take the sort and flow knobs; feedback, follow motion and max videos are video only.',
+    tip: 'Videos, and the sorting they share with images. Sort is what you see and where it happens, Flow is which way it runs, Feedback is the trail it leaves, Transform is where that trail goes, Engine is setup and fine shape, folded away. Still images take the sort and flow knobs; feedback, transform, follow motion and max videos are video only.',
   },
   {
     id: 'audio',
@@ -35,7 +35,8 @@ export const SECTIONS = [
 // whatever shapes rather than steers is filed in the engine. Round 9 (John's
 // field data, 2026-12-06): Video is sort · flow · feedback · engine (where
 // dissolved into sort, the flow's size and pace came up beside the
-// direction), and Audio is ONE effect — its five handles carry no `group`
+// direction) — and since round 10 transform, between feedback and the
+// engine: the two pads that move the trail — and Audio is ONE effect — its five handles carry no `group`
 // and sit directly under the section header, with only the engine as a
 // group. A row names its group with `group`; rows without one render above
 // any group. An `engine` group is folded away behind a disclosure; its open
@@ -57,7 +58,13 @@ export const GROUPS = [
     id: 'feedback',
     section: 'video',
     title: 'feedback',
-    tip: 'The trail: each frame laid over the last, so damage builds, drifts and fades. Its switch, then how long it lingers, which way it slides, how the trail meets the new frame, and a button that wipes it now. Video only.',
+    tip: 'The trail: each frame laid over the last, so damage builds, moves and fades. Its switch, then how long it lingers, how the trail meets the new frame, and a button that wipes it now. Where it goes is Transform, the next column. Video only.',
+  },
+  {
+    id: 'transform',
+    section: 'video',
+    title: 'transform',
+    tip: 'Where the trail goes each frame: slide it (drift), grow or shrink it about the centre (zoom), turn it (twist). Two pads — push the point and the trail goes that way; at the cross it holds still. Needs feedback. Video only.',
   },
   {
     id: 'engine',
@@ -233,7 +240,7 @@ export const DEFS = [
     type: 'toggle',
     section: 'video',
     group: 'feedback',
-    tip: 'A trail: each frame is laid over the last, so damage builds up, drifts and fades. Off = every frame sorted fresh. It wipes clean at slow random moments, timed under engine, or at once with clear buffer, below.',
+    tip: 'A trail: each frame is laid over the last, so damage builds up, moves and fades. Off = every frame fresh, and the transform pads fold away. It wipes clean at slow random moments (see engine), or at once with clear buffer, below.',
   },
   {
     key: 'decay',
@@ -244,28 +251,6 @@ export const DEFS = [
     section: 'video',
     group: 'feedback',
     tip: 'How long the trail lingers. Up = longer, so damage piles up before it fades. How much of the trail each frame keeps.',
-  },
-  {
-    key: 'driftX',
-    label: 'drift',
-    pad: 'drift', // played as one 2-D pad with driftY (PADS below); x axis
-    min: -0.01,
-    max: 0.01,
-    step: 0.0005,
-    section: 'video',
-    group: 'feedback',
-    tip: 'The trail slides sideways. Negative = left, positive = right. Measured in fractions of the frame per frame.',
-  },
-  {
-    key: 'driftY',
-    label: 'drift',
-    pad: 'drift', // y axis of the drift pad
-    min: -0.01,
-    max: 0.01,
-    step: 0.0005,
-    section: 'video',
-    group: 'feedback',
-    tip: 'The trail slides up or down. Positive = up; the resting state climbs gently. Fractions of the frame per frame, picture only — it never moves the sound.',
   },
   {
     key: 'feedbackBlend',
@@ -299,6 +284,59 @@ export const DEFS = [
     section: 'video',
     group: 'feedback',
     tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs.',
+  },
+
+  // --- Video · transform: where the trail goes each frame (round 10) ---
+  // Two pads, both feedback keys (they hide with feedback off, and the
+  // group with them). drift moved here from feedback: it is the translation
+  // of the same per-frame transform that zoom and twist complete. The
+  // zoom · twist pad is John's "transform" (2026-12-06): each frame the
+  // trail grows or shrinks about the frame's centre and turns — the
+  // video-feedback tunnel and spiral. Both 0 at rest: the composite is then
+  // the one before the transform existed, bit for bit.
+  {
+    key: 'driftX',
+    label: 'drift',
+    pad: 'drift', // played as one 2-D pad with driftY (PADS below); x axis
+    min: -0.01,
+    max: 0.01,
+    step: 0.0005,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail slides sideways. Negative = left, positive = right. Measured in fractions of the frame per frame.',
+  },
+  {
+    key: 'driftY',
+    label: 'drift',
+    pad: 'drift', // y axis of the drift pad
+    min: -0.01,
+    max: 0.01,
+    step: 0.0005,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail slides up or down. Positive = up; the resting state climbs gently. Fractions of the frame per frame, picture only — it never moves the sound.',
+  },
+  {
+    key: 'feedbackTwist',
+    label: 'twist',
+    pad: 'spin', // played as one 2-D pad with feedbackZoom (PADS below); x axis
+    min: -5,
+    max: 5,
+    step: 0.1,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail turns about the centre, every frame. Positive = clockwise, negative = the other way; with zoom, a spiral. 0 = no turn. Degrees per frame. Video only.',
+  },
+  {
+    key: 'feedbackZoom',
+    label: 'zoom',
+    pad: 'spin', // y axis of the zoom · twist pad
+    min: -0.05,
+    max: 0.05,
+    step: 0.001,
+    section: 'video',
+    group: 'transform',
+    tip: 'The trail grows or shrinks about the centre, every frame. Positive = it comes outward and you dive into it, a tunnel; negative = it sinks toward the centre. 0 = neither. A fraction of its size per frame. Video only.',
   },
 
   // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---
@@ -535,13 +573,26 @@ export const DEFS = [
 // 2026-10-12). Each key keeps its own def, storage, preset slot and tip
 // (the tips feed the pad's two small fields); a def names its pad with
 // `pad`, and the pad renders where the first of its keys sits in DEFS. x runs left → right from min to max, y bottom → top, so up on the
-// pad is up on the picture.
+// pad is up on the picture. Two optional keys (round 10): `caps` names the
+// two typed fields when "x" and "y" would not say which is which, and
+// `fields` orders them (default x above y).
 export const PADS = {
   drift: {
     x: 'driftX',
     y: 'driftY',
     label: 'drift',
     tip: 'Which way the trail slides: push the point and the trail moves that way, faster the further out; at the cross it holds still. Up on the pad is up on the picture.',
+  },
+  // zoom · twist (round 10): up = the trail grows outward (you dive in),
+  // down = it sinks to the centre; right = it turns clockwise, left = the
+  // other way. Fields: zoom above twist, to read in the label's order.
+  spin: {
+    x: 'feedbackTwist',
+    y: 'feedbackZoom',
+    label: 'zoom · twist',
+    caps: { x: 't', y: 'z' },
+    fields: ['y', 'x'],
+    tip: 'The trail grows and turns about the centre. Up = it comes outward, a tunnel you dive into; down = it sinks inward. Right = clockwise, left = the other way. At the cross, neither.',
   },
 };
 

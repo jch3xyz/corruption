@@ -162,7 +162,16 @@ with `runReset`.
 
 ```glsl
 vec4 incoming = texture(uFrame, vUV);
-vec4 history  = texture(uAccum, vUV + uDrift);
+vec4 history;
+bool none = false;                       // the transformed sample fell outside the frame
+if (uXfOn > 0.5) {                       // zoom or twist off 0
+  vec2 huv = uXf * (vUV - 0.5) + 0.5 + uDrift;
+  none = huv.x < 0.0 || huv.x > 1.0 || huv.y < 0.0 || huv.y > 1.0;
+  history = texture(uAccum, huv);
+  if (none) history = vec4(0.0);
+} else {
+  history = texture(uAccum, vUV + uDrift);   // the resting path, untouched
+}
 vec3 prev     = texture(uPrev, vUV).rgb;
 vec3 decayed  = history.rgb * uDecay;
 vec3 kept     = max(decayed, incoming.rgb);                 // brighter (uBlend 0)
@@ -173,15 +182,60 @@ if (uBlend == 1) {
   else if (uBlend == 3) kept = clamp(incoming.rgb + decayed, 0.0, 1.0);  // add
   if (uMix < 1.0) kept = mix(incoming.rgb, kept, uMix);
 }
+if (none) kept = incoming.rgb;           // no history there: the frame shows
 float mask    = step(uThreshold, luma(kept));
 float motion  = clamp(distance(incoming.rgb, prev) * 3.0, 0.0, 1.0);
 outColor = vec4(mix(incoming.rgb, kept, mask), max(motion, history.a * 0.90));
 ```
 
-Four behaviors fall out of those lines: history **drifts** (sampling the
-accumulator at an offset UV), **decays** (multiplied by `uDecay` each frame),
-**meets the incoming frame by a blend rule**, and **is confined** to regions
-clearing the luma threshold.
+Four behaviors fall out of those lines: history **moves** (sampling the
+accumulator at an offset — and, since round 10, transformed — UV), **decays**
+(multiplied by `uDecay` each frame), **meets the incoming frame by a blend
+rule**, and **is confined** to regions clearing the luma threshold.
+
+**The loop transform** (`feedbackZoom`, `feedbackTwist` → `uXf`, `uXfOn`;
+round 10, John's "transform"). Drift is a translation per frame; `uXf`
+generalises it to a similarity about the frame's centre, which is the
+video-feedback tunnel and spiral: every frame the whole trail grows by
+`s = 1 + zoom` and turns clockwise by `θ`, so what was laid down ten frames
+ago has grown and turned ten times. The shader samples the history at the
+*inverse* of that — to draw a trail that has grown, look closer to the
+centre — and the matrix is built on the CPU, once per composite, in
+`runComposite`:
+
+```
+uXf = (1/s) · [  cos θ      sin θ / a ]      s = 1 + zoom
+              [ −a·sin θ    cos θ     ]      a = width / height
+huv = uXf · (vUV − ½) + ½ + uDrift
+```
+
+The `a` terms take the turn in pixel space: UV space is square whatever the
+frame's shape, so a rotation done there would shear a 16:9 picture. Tier 0
+pins it on a 96 × 48 frame — a quarter turn carries a mark 16 px above
+centre to 16 px right of it; turned in UV it would land 32 px out. The
+senses are pinned the same way, against where a mark was painted: zoom > 0
+moves it outward, twist > 0 takes a mark right of centre *down*.
+
+Two rules keep it honest:
+
+- **At rest it is not there.** With zoom and twist both 0, `uXfOn` is 0 and
+  the shader evaluates the original `texture(uAccum, vUV + uDrift)` — the
+  same expression, the clamped edge included — so the resting picture is
+  bit-identical to the shader before the transform existed (checked by
+  hash against the old shader when it was written; tier 0 keeps the path
+  pinned to `max(history·decay, incoming)`). A uniform branch, like the
+  blend's.
+- **Outside the frame there is no history.** A shrinking or turning trail
+  samples beyond the edge near the border. Clamping there would drag the
+  border's edge texels inward as streaks; instead the sample counts as no
+  history at all — the incoming frame shows, and the motion trail (alpha)
+  starts from the incoming motion alone. It is applied to `kept` *after*
+  the blend, because **mix at amount 1 is history alone** and zeroed
+  history would paint the border black rather than show the frame.
+
+Each pass through the loop is a bilinear resample, so a transformed trail
+softens as it ages — as a drifting one always has; the sort that runs on the
+accumulator afterwards re-cuts it into ribbons.
 
 **The blend** (`feedbackBlend` → `uBlend`, `feedbackMix` → `uMix`; design
 review M5) is how the decayed history meets the new frame:

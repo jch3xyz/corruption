@@ -38,6 +38,8 @@ export function createPipeline(gl) {
     'uAccum',
     'uPrev',
     'uDrift',
+    'uXf',
+    'uXfOn',
     'uDecay',
     'uThreshold',
     'uBlend',
@@ -69,6 +71,10 @@ export function createPipeline(gl) {
     'uAmount',
     'uFlowSeed',
   ]);
+
+  // The loop transform's matrix (round 10), column-major for uniformMatrix2fv.
+  // Allocated once: the frame path fills it in place.
+  const loopXf = new Float32Array(4);
 
   // Advances once per sort pass so the temperature hash draws fresh pairs
   // every pass; wraps far below integer precision loss.
@@ -142,7 +148,14 @@ export function createPipeline(gl) {
     // blend: 0 brighter · 1 mix · 2 screen · 3 add (FEEDBACK_BLENDS order);
     // mix: how much of the trail survives. The defaults (0, 1) are the
     // original brighter-wins composite, bit for bit.
-    runComposite(bundle, { driftX, driftY, decay, threshold, blend = 0, mix = 1 }) {
+    // zoom, twist (round 10): the loop transform — each frame the trail
+    // grows by 1 + zoom about the frame's centre (negative = it shrinks
+    // toward it) and turns clockwise by `twist` degrees. The history is
+    // sampled at the inverse, so the matrix handed to the shader is
+    // (1/s)·R(−θ), with the turn taken in pixel space (a = w/h) so it is
+    // rigid on a frame that is not square. Both 0 (the default) leaves the
+    // flag off and the shader on its old path: bit-identical.
+    runComposite(bundle, { driftX, driftY, decay, threshold, blend = 0, mix = 1, zoom = 0, twist = 0 }) {
       const write = bindWrite(bundle);
       gl.useProgram(composite.handle);
       gl.activeTexture(gl.TEXTURE0);
@@ -155,6 +168,23 @@ export function createPipeline(gl) {
       gl.uniform1i(composite.uniforms.uAccum, 1);
       gl.uniform1i(composite.uniforms.uPrev, 2);
       gl.uniform2f(composite.uniforms.uDrift, driftX, driftY);
+      const z = Number(zoom) || 0;
+      const t = Number(twist) || 0;
+      if (z !== 0 || t !== 0) {
+        const s = Math.max(0.5, 1 + z); // far past the panel's ±0.05; never 0
+        const th = (t * Math.PI) / 180;
+        const a = bundle.w / bundle.h;
+        const c = Math.cos(th) / s;
+        const sn = Math.sin(th) / s;
+        loopXf[0] = c; // column 0: (m00, m10)
+        loopXf[1] = -a * sn;
+        loopXf[2] = sn / a; // column 1: (m01, m11)
+        loopXf[3] = c;
+        gl.uniformMatrix2fv(composite.uniforms.uXf, false, loopXf);
+        gl.uniform1f(composite.uniforms.uXfOn, 1);
+      } else {
+        gl.uniform1f(composite.uniforms.uXfOn, 0);
+      }
       gl.uniform1f(composite.uniforms.uDecay, decay);
       gl.uniform1f(composite.uniforms.uThreshold, threshold);
       gl.uniform1i(composite.uniforms.uBlend, blend | 0);

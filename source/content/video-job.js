@@ -331,6 +331,8 @@ export class VideoJob {
         threshold: params.threshold ?? 0.55,
         blend: Math.max(0, FEEDBACK_BLENDS.indexOf(params.feedbackBlend)),
         mix: params.feedbackMix ?? 1,
+        zoom: params.feedbackZoom ?? 0,
+        twist: params.feedbackTwist ?? 0,
       });
     }
     // The edges gate reads the clean frame's edge map (round 8 part 3):

@@ -75,7 +75,9 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 // only the composite. So does the clear-buffer trigger (`keyframe`, round
 // 8; the feedback group's last row since round 9): it clears a trail that
 // does not exist while feedback is off.
-const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
+// And the loop transform (round 10): drift, zoom and twist move a trail
+// that only a composite carries — the transform group's two pads.
+const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
 
 // Audio rows hide when the audio master toggle is off; the smear rows
 // additionally require their own toggles. Since round 9 the five handles
@@ -519,8 +521,12 @@ function buildPadRow(pad) {
     ['x', dx],
     ['y', dy],
   ];
+  // The typed fields: x above y unless the pad orders them, captioned "x"
+  // and "y" unless the pad names them (PADS: `fields`, `caps`).
+  const fieldAxes = (pad.fields ?? ['x', 'y']).map((axis) => axes.find(([a]) => a === axis));
   const row = document.createElement('div');
   row.className = 'row pad-row';
+  row.dataset.pad = dx.pad;
   row.dataset.key = dx.key; // the gate and the first key
   row.dataset.keys = `${dx.key} ${dy.key}`;
   row.dataset.tip = pad.tip;
@@ -567,16 +573,17 @@ function buildPadRow(pad) {
 
   const fields = document.createElement('div');
   fields.className = 'value pad-fields';
-  for (const [axis, def] of axes) {
+  for (const [axis, def] of fieldAxes) {
     const wrap = document.createElement('span');
     wrap.className = 'pad-field';
     wrap.dataset.axis = axis;
+    wrap.dataset.cap = pad.caps?.[axis] ?? axis;
     const f = document.createElement('input');
     f.type = 'text';
     f.className = 'value num';
     f.inputMode = 'decimal';
     f.spellcheck = false;
-    f.setAttribute('aria-label', `${pad.label} ${axis}`);
+    f.setAttribute('aria-label', pad.caps ? def.label : `${pad.label} ${axis}`);
     f.dataset.tip = def.tip;
     f.dataset.hint = NUM_HINT;
     f.dataset.param = def.key;
@@ -1267,6 +1274,9 @@ function syncVideoUI() {
   setGroupShown('video', 'sort', anyMedium);
   setGroupShown('video', 'flow', anyMedium);
   setGroupShown('video', 'feedback', video);
+  // transform is the two pads, both feedback keys: with feedback off there
+  // is nothing under its caption, so the group goes with them.
+  setGroupShown('video', 'transform', video && fbOn);
   setGroupShown('video', 'engine', anyMedium);
   setSectionOff('video', anyMedium ? null : SECTION_OFF.medium);
 }

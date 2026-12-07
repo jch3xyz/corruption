@@ -51,6 +51,15 @@ export const DEFAULTS = {
                      // crossfade · 'screen' · 'add'. See FEEDBACK_BLENDS.
   feedbackMix: 1,    // feedback modes: how much of the trail survives against
                      // the new frame; 0 = every frame fresh, 1 = the full rule
+  feedbackZoom: 0,   // feedback modes: the loop transform (round 10, John's
+                     // "transform"). Each frame the trail grows by 1 + this
+                     // about the frame's centre: > 0 = it comes outward, you
+                     // dive into it (the video-feedback tunnel); < 0 = it
+                     // shrinks toward the centre. ±0.05. 0 with twist 0 = the
+                     // composite before the transform existed, bit for bit
+  feedbackTwist: 0,  // feedback modes: degrees per frame the trail turns
+                     // about the centre, clockwise positive, ±5. With zoom,
+                     // the spiral. Drift composes with both
   resetMinS: 30,     // feedback modes: accumulator "keyframe" reset window
   resetMaxS: 60,
   keyframe: 0,       // the clear-buffer trigger: a COUNTER, not a value. Each

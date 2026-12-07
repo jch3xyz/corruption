@@ -441,6 +441,208 @@ function tier0() {
     )
   );
 
+  // --- The loop transform: zoom and twist (round 10) -----------------------
+  // Drift slides the trail; the transform grows it about the frame's centre
+  // (zoom) and turns it (twist). Read from the accumulator itself (float
+  // RGBA). Senses are pinned against where a mark was PAINTED: a mark drawn
+  // right of centre reads back at +x, one drawn above centre at −y, so
+  // readback x and y are the canvas's (y down) — measured, not assumed.
+  {
+  const accumAt = (w, h, steps) => {
+    const b = createBundle(gl, w, h, w, h);
+    try {
+      steps(glc.pipeline, b);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const px = new Float32Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return px;
+    } finally {
+      destroyBundle(gl, b);
+    }
+  };
+  const srcAt = (w, h, paint) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    paint(c.getContext('2d'));
+    return c;
+  };
+  const fillAt = (w, h, v) => srcAt(w, h, (x) => {
+    x.fillStyle = `rgb(${v},${v},${v})`;
+    x.fillRect(0, 0, w, h);
+  });
+  // A 4×4 white mark centred on (cx, cy), on black.
+  const markAt = (w, h, cx, cy) => srcAt(w, h, (x) => {
+    x.fillStyle = '#000';
+    x.fillRect(0, 0, w, h);
+    x.fillStyle = '#fff';
+    x.fillRect(cx - 2, cy - 2, 4, 4);
+  });
+  // The mark's trail after `frames` black frames through the loop: with
+  // black coming in and nothing decaying, what is left IS the moved history.
+  const HOLD = { driftX: 0, driftY: 0, decay: 1, threshold: 0 };
+  const carried = (w, h, cx, cy, frames, opts) => {
+    const mark = markAt(w, h, cx, cy);
+    const black = fillAt(w, h, 0);
+    return accumAt(w, h, (p, b) => {
+      p.uploadFrame(b, mark);
+      p.runReset(b);
+      p.uploadFrame(b, black);
+      for (let i = 0; i < frames; i++) p.runComposite(b, { ...HOLD, ...opts });
+    });
+  };
+  const centroid = (px, w, h) => {
+    let sx = 0;
+    let sy = 0;
+    let m = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const l = px[(y * w + x) * 4];
+        sx += (x + 0.5) * l;
+        sy += (y + 0.5) * l;
+        m += l;
+      }
+    }
+    return { x: sx / m, y: sy / m, m };
+  };
+  const C = W / 2; // the frame's centre, in pixels
+  const radiusOf = (c, cx = C, cy = C) => Math.hypot(c.x - cx, c.y - cy);
+  const f1 = (n) => n.toFixed(1);
+
+  // (1) Bit-identity: zoom 0 and twist 0, said out loud, are the composite
+  // without the options — in every blend rule, drifting, and for −0 too.
+  // (That the flagged-off path is also the shader BEFORE the transform was
+  // checked once by hash when it was written; here the brighter-at-rest
+  // check above keeps pinning that path to max(history·decay, incoming).)
+  const DRIFTING = { driftX: 0.01, driftY: -0.005 };
+  check(
+    'pipeline: loop transform — zoom 0 / twist 0 is bit-identical to the composite without the options, in every blend rule (drifting; −0 too)',
+    [0, 1, 2, 3].every((blend) => {
+      const ref = blendOnce(noisy, noisy2, { ...DRIFTING, blend, mix: 0.6 });
+      return (
+        bitEqual(blendOnce(noisy, noisy2, { ...DRIFTING, blend, mix: 0.6, zoom: 0, twist: 0 }), ref) &&
+        bitEqual(blendOnce(noisy, noisy2, { ...DRIFTING, blend, mix: 0.6, zoom: -0, twist: -0 }), ref)
+      );
+    }) && bitEqual(trailRun({ zoom: 0, twist: 0 }), trailRun({}))
+  );
+
+  // (2) The senses. A mark 16 px right of centre.
+  const right16 = [C + 16, C];
+  const still0 = centroid(carried(W, H, ...right16, 5, {}), W, H);
+  const above16 = [C, C - 16];
+  const stillUp = centroid(carried(W, H, ...above16, 5, {}), W, H);
+  // Readback is the canvas, y down: painted right reads +x, painted above −y.
+  const asPainted = Math.abs(still0.x - (C + 16)) < 0.01 && Math.abs(still0.y - C) < 0.01 &&
+    Math.abs(stillUp.x - C) < 0.01 && Math.abs(stillUp.y - (C - 16)) < 0.01;
+  const drifted = centroid(carried(W, H, ...right16, 5, { driftX: 0.01 }), W, H);
+  const zIn = centroid(carried(W, H, ...right16, 5, { zoom: 0.05 }), W, H);
+  const zOut = centroid(carried(W, H, ...right16, 5, { zoom: -0.05 }), W, H);
+  const rIn = radiusOf(zIn);
+  const rOut = radiusOf(zOut);
+  check(
+    `pipeline: loop transform — zoom > 0 grows the trail outward, zoom < 0 shrinks it toward the centre (a mark at radius ${f1(radiusOf(still0))} px: ${f1(rIn)} px after 5 frames at +0.05, want 16·1.05⁵ = 20.4; ${f1(rOut)} px at −0.05, want 16·0.95⁵ = 12.4)`,
+    Math.abs(radiusOf(still0) - 16) < 0.01 && Math.abs(rIn - 16 * 1.05 ** 5) < 0.75 && Math.abs(rOut - 16 * 0.95 ** 5) < 0.75 &&
+      Math.abs(zIn.y - C) < 0.5 && Math.abs(zOut.y - C) < 0.5
+  );
+  // Clockwise on screen: a mark to the RIGHT of centre goes DOWN, a mark
+  // ABOVE centre goes RIGHT.
+  const tw = centroid(carried(W, H, ...right16, 6, { twist: 5 }), W, H); // 30°
+  const twAbove = centroid(carried(W, H, ...above16, 6, { twist: 5 }), W, H);
+  const twBack = centroid(carried(W, H, ...right16, 6, { twist: -5 }), W, H);
+  const cos30 = 16 * Math.cos(Math.PI / 6);
+  check(
+    `pipeline: loop transform — twist > 0 turns the trail clockwise on screen (readback is the canvas, y down: marks painted right of and above centre read back at (${f1(still0.x)}, ${f1(still0.y)}) and (${f1(stillUp.x)}, ${f1(stillUp.y)}); after 6 frames at 5° = 30° the right one has gone DOWN to (${f1(tw.x)}, ${f1(tw.y)}), want (${f1(C + cos30)}, ${f1(C + 8)}); the one above has gone RIGHT to (${f1(twAbove.x)}, ${f1(twAbove.y)}), want (${f1(C + 8)}, ${f1(C - cos30)}); twist < 0 goes the other way, up to (${f1(twBack.x)}, ${f1(twBack.y)}))`,
+    asPainted &&
+      Math.abs(tw.x - (C + cos30)) < 0.75 && Math.abs(tw.y - (C + 8)) < 0.75 &&
+      Math.abs(twAbove.x - (C + 8)) < 0.75 && Math.abs(twAbove.y - (C - cos30)) < 0.75 &&
+      Math.abs(twBack.x - (C + cos30)) < 0.75 && Math.abs(twBack.y - (C - 8)) < 0.75 &&
+      Math.abs(radiusOf(tw) - 16) < 0.5
+  );
+  // Rigid on a frame that is not square: a quarter turn on 96 × 48 takes a
+  // mark 16 px above centre to 16 px right of it. Turned in UV space instead
+  // it would land 32 px out.
+  const WW = 96;
+  const HH = 48;
+  const wide = centroid(carried(WW, HH, WW / 2, HH / 2 - 16, 18, { twist: 5 }), WW, HH);
+  const wideR = radiusOf(wide, WW / 2, HH / 2);
+  check(
+    `pipeline: loop transform — the turn is rigid on a 96 × 48 frame (a mark 16 px above centre, 18 frames at 5° = a quarter turn: at (${f1(wide.x)}, ${f1(wide.y)}), radius ${f1(wideR)} px; want (${f1(WW / 2 + 16)}, ${f1(HH / 2)}), radius 16 — a turn in UV space would put it 32 px out)`,
+    Math.abs(wideR - 16) < 1 && Math.abs(wide.x - (WW / 2 + 16)) < 1 && Math.abs(wide.y - HH / 2) < 1
+  );
+
+  // (3) Outside the frame there is no history. A white frame, then grey
+  // through a shrinking loop: the border's samples land outside, so the
+  // border shows the incoming grey; the centre still holds the trail. The
+  // clamped rest path would have filled the border with the edge's white.
+  const white = fillAt(W, H, 255);
+  const grey64 = fillAt(W, H, 64);
+  const gv64 = asFrame(grey64)[0];
+  const shrink = (opts) => accumAt(W, H, (p, b) => {
+    p.uploadFrame(b, white);
+    p.runReset(b);
+    p.uploadFrame(b, grey64);
+    p.runComposite(b, { driftX: 0, driftY: 0, decay: 0.95, threshold: 0, ...opts });
+  });
+  const pxAt = (px, x, y, c = 0) => px[(y * W + x) * 4 + c];
+  const corners = (px, c = 0) => [pxAt(px, 0, 0, c), pxAt(px, W - 1, 0, c), pxAt(px, 0, H - 1, c), pxAt(px, W - 1, H - 1, c)];
+  const shrunk = shrink({ zoom: -0.05 });
+  const shrunkMix = shrink({ zoom: -0.05, blend: 1, mix: 1 });
+  const turned = shrink({ twist: 5 });
+  const driftedOut = shrink({ zoom: 0.0001, driftX: 0.1 }); // the transform on, drifting off the edge
+  const clamped = shrink({ driftX: 0.1 }); // the rest path: clamps, as it always did
+  const isGrey = (v) => Math.abs(v - gv64) <= TOL;
+  const isTrail = (v) => Math.abs(v - 0.95) <= TOL;
+  check(
+    `pipeline: loop transform — a sample outside the frame has no history: shrinking, the corners read the incoming grey (${corners(shrunk).map((v) => (v * 255).toFixed(0)).join(', ')}; want ${(gv64 * 255).toFixed(0)}) and the centre the trail (${(pxAt(shrunk, C, C) * 255).toFixed(0)}; want 242); in mix at amount 1 too, where zeroed history would have read 0 (${corners(shrunkMix).map((v) => (v * 255).toFixed(0)).join(', ')}); twisting, the corners; drifting, the leading edge (${(pxAt(driftedOut, W - 1, C) * 255).toFixed(0)}) — while the rest path still clamps there (${(pxAt(clamped, W - 1, C) * 255).toFixed(0)})`,
+    corners(shrunk).every(isGrey) && isTrail(pxAt(shrunk, C, C)) &&
+      corners(shrunkMix).every(isGrey) && isTrail(pxAt(shrunkMix, C, C)) &&
+      corners(turned).every(isGrey) && isTrail(pxAt(turned, C, C)) &&
+      isGrey(pxAt(driftedOut, W - 1, C)) && isTrail(pxAt(driftedOut, 0, C)) && isTrail(pxAt(clamped, W - 1, C))
+  );
+
+  // (4) The motion trail (alpha) at that boundary: no trail is invented
+  // outside — the border's alpha is the incoming motion alone (0 on a
+  // repeated frame) while inside it is the carried trail, decaying; and it
+  // still never reads the blend.
+  const alphaRun = (opts) => accumAt(W, H, (p, b) => {
+    p.uploadFrame(b, white);
+    p.runReset(b); // alpha floods to 1
+    p.uploadFrame(b, grey64);
+    p.runComposite(b, { driftX: 0, driftY: 0, decay: 0.95, threshold: 0 }); // motion: alpha stays 1
+    p.runComposite(b, { driftX: 0, driftY: 0, decay: 0.95, threshold: 0, ...opts }); // the same frame again: motion 0
+  });
+  const al = alphaRun({ zoom: -0.05 });
+  const alAll = alphaOf(al);
+  check(
+    `pipeline: loop transform — the motion trail at the boundary: no trail invented outside (corner alpha ${corners(al, 3).map((v) => v.toFixed(2)).join(', ')}; want 0, the incoming motion alone), the carried trail inside (centre ${pxAt(al, C, C, 3).toFixed(2)}; want 0.90), finite everywhere, and the same in every blend rule`,
+    corners(al, 3).every((v) => v === 0) && Math.abs(pxAt(al, C, C, 3) - 0.9) < 0.005 &&
+      alAll.every((v) => Number.isFinite(v) && v >= 0 && v <= 1) && al.every(Number.isFinite) &&
+      [1, 2, 3].every((blend) => bitEqual(alphaOf(alphaRun({ zoom: -0.05, blend, mix: 0.4 })), alAll))
+  );
+
+  // (5) Determinism, and (6) drift composes: drift + zoom is neither alone,
+  // and drift alone on the flagged-off path is what it always was.
+  const D = { driftX: 0.004, driftY: 0.002 };
+  const both = trailRun({ ...D, zoom: 0.02, twist: 2 });
+  check(
+    'pipeline: loop transform — deterministic (zoom, twist and drift together; shrinking in screen at 0.6)',
+    bitEqual(both, trailRun({ ...D, zoom: 0.02, twist: 2 })) &&
+      bitEqual(trailRun({ zoom: -0.03, blend: 2, mix: 0.6 }), trailRun({ zoom: -0.03, blend: 2, mix: 0.6 }))
+  );
+  const driftOnly = trailRun(D);
+  const zoomOnly = trailRun({ zoom: 0.02 });
+  const driftZoom = trailRun({ ...D, zoom: 0.02 });
+  const dz = centroid(carried(W, H, ...right16, 5, { zoom: 0.05, driftX: 0.01 }), W, H);
+  check(
+    `pipeline: loop transform — drift composes: drift + zoom is neither alone, drift alone is unchanged with the options at 0, and a mark carried by both lands where neither alone puts it, pushed the drift's own way from the zoom's (x ${f1(dz.x)}; zoom alone ${f1(zIn.x)}, drift alone ${f1(drifted.x)}, neither ${f1(still0.x)})`,
+    !bitEqual(driftZoom, driftOnly) && !bitEqual(driftZoom, zoomOnly) && !bitEqual(zoomOnly, trailRun({})) &&
+      bitEqual(trailRun({ ...D, zoom: 0, twist: 0 }), driftOnly) &&
+      Math.abs(dz.x - zIn.x) > 1 && Math.abs(dz.x - drifted.x) > 1 &&
+      Math.sign(dz.x - zIn.x) === Math.sign(drifted.x - still0.x)
+  );
+  }
+
   // The flow field: sorting along curl-noise streamlines. Time is a fixed
   // uniform here, so every render is exactly reproducible.
   const flowSteps = (amount, time, facets = false, seed = 7) => (p, b) => {
