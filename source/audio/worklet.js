@@ -1,11 +1,15 @@
 // The DEFLECTION audio processor: a fixed resonant body struck by the
-// stream, smeared by a recirculating feedback layer. The bake-off verdict
+// stream — or, since round 10, by grains of it — smeared by a recirculating
+// feedback layer. The bake-off verdict
 // (John, 2026-08-11): body + continuous exciter won; the timebase engine is
 // preserved at tag `audio-bakeoff`, never resurrected by accident.
 //
 //   body — 48 modal resonators (stretched partials over three just
 //          fundamentals); the browsing only decides when and how hard the
 //          body is driven. Identity lives in the apparatus, not the source.
+//   grain — optional, 0 at rest (dsp.js GrainLayer): a 3 s memory of the
+//          stream replayed as overlapping grains, mixed into the body's
+//          INPUT. It feeds the body; it never replaces it.
 //
 // Discipline (from the multiple-perspectives run):
 // - non-finite guards on everything entering recursive state;
@@ -13,7 +17,7 @@
 // - process() must never throw: a dead processor is permanently silent
 //   media, which violates "never break the page".
 
-import { rms, modeTable } from './dsp.js';
+import { rms, modeTable, GrainLayer } from './dsp.js';
 
 const PRESENCE_OPEN_DB = -55;
 const PRESENCE_CLOSE_DB = -65;
@@ -46,6 +50,13 @@ const DEFAULT_PARAMS = {
   wobble: 0.01, // delay wobble depth, 0..0.4; 0 = a static echo stack
   clearMinS: 1, // when clearing: the smear's own keyframe window —
   clearMaxS: 60, // decoupled from the visual reset rhythm (2026-08-12)
+  // The grain layer (round 10). 0 = it does not run and nothing is
+  // allocated: the processor is the one it was, sample for sample.
+  grain: 0, // how much of the body's input is grains (equal-power against the stream)
+  grainSize: 120, // grain length, ms (10–500)
+  grainScatter: 0.3, // 0 = every grain reads the latest slice · 1 = anywhere in the memory
+  grainPitch: 0, // the share of grains played off-speed (−8ve, +8ve, +5th)
+  grainHold: false, // stop recording: the grains keep playing what is held
 };
 
 // --- Engine: fixed resonant body ------------------------------------------
@@ -289,10 +300,26 @@ class DeflectionAudio extends AudioWorkletProcessor {
     this.muted = false;
     this.statsAtFrame = 0;
     this.lastLoudFrame = 0;
+    this.grain = null; // built the first time grain rises above 0
+    this.grainBufs = null; // the body's feed while the layer runs
+    this.grainOpen = true; // the mute gate (audio-job.js: element muted / volume 0)
 
     this.port.onmessage = (e) => {
       const m = e.data;
       if (m?.type === 'params' && m.params) this.applyParams(m.params);
+      else if (m?.type === 'grainGate') {
+        // The element's mute and volume act upstream of the tap, so a HELD
+        // texture would sound straight through the user's mute. The job
+        // tells us; the layer fades its grains out and keeps them out. On
+        // the way back the silence gate is lifted so a held texture can
+        // return before the source itself does (it re-arms within six
+        // blocks if there is nothing to hear).
+        this.grainOpen = m.open !== false;
+        if (this.grainOpen) {
+          this.muted = false;
+          this.quietBlocks = 0;
+        }
+      }
     };
   }
 
@@ -316,6 +343,8 @@ class DeflectionAudio extends AudioWorkletProcessor {
     this.dcY = new Float32Array(channels);
     this.body = new BodyEngine(sampleRate, channels, this.p);
     this.fbLayer = new FeedbackLayer(sampleRate, channels);
+    this.grain = null; // a new channel count or block size: start it over
+    this.grainBufs = null;
   }
 
   process(inputs, outputs) {
@@ -372,7 +401,28 @@ class DeflectionAudio extends AudioWorkletProcessor {
         return true;
       }
 
-      this.body.process(this.inBufs, this.out, channels, n, this.p);
+      // The grain layer, when up: the body is fed cos·stream + sin·grains.
+      // At 0 this branch is never taken and the body reads the stream's own
+      // buffers, exactly as before the layer existed.
+      let feed = this.inBufs;
+      const p = this.p;
+      const grainAmount = p.grain > 0 ? Math.min(1, p.grain) : 0; // NaN → 0
+      if (grainAmount > 0) {
+        if (!this.grain) {
+          this.grain = new GrainLayer(sampleRate, channels);
+          this.grainBufs = [];
+          for (let c = 0; c < channels; c++) this.grainBufs.push(new Float32Array(this.inBufs[0].length));
+        }
+        this.grain.process(
+          this.inBufs, this.grainBufs, channels, n,
+          grainAmount, p.grainSize, p.grainScatter, p.grainPitch, !!p.grainHold, this.grainOpen
+        );
+        feed = this.grainBufs;
+      } else if (this.grain?.active) {
+        this.grain.reset(); // the knob came down: nothing stale may return with it
+      }
+
+      this.body.process(feed, this.out, channels, n, this.p);
 
       // The smear layer runs on the body's output, pre-clip.
       if (this.p.fb) this.fbLayer.process(this.out, channels, n, this.p);
@@ -401,6 +451,11 @@ class DeflectionAudio extends AudioWorkletProcessor {
           this.muted = true;
           this.body?.reset();
           this.fbLayer?.reset(); // stale echoes must not return with presence
+          // …nor stale grains — except a HOLD, which is the player's own
+          // capture and must still be there when the source comes back.
+          // (A held texture that can be heard never gets here: it keeps the
+          // output above the floor, so the gate does not close on it.)
+          if (!this.p.grainHold) this.grain?.reset();
           for (let c = 0; c < output.length; c++) output[c].fill(0);
         }
       }
@@ -429,6 +484,7 @@ class DeflectionAudio extends AudioWorkletProcessor {
         type: 'stats',
         rms: inR,
         silentMs: ((currentFrame - this.lastLoudFrame) / sampleRate) * 1000,
+        grain: !!this.grain, // whether the grain layer's memory exists (false until grain first rises above 0)
       });
     }
   }

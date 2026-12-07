@@ -76,6 +76,12 @@ export function workletParams(p) {
     wobble: p.audioFbWobble ?? 0.01,
     clearMinS: p.audioFbClearMinS ?? 1,
     clearMaxS: p.audioFbClearMaxS ?? 60,
+    // The grain layer (round 10): audio knobs only, like everything above.
+    grain: p.audioGrain ?? 0,
+    grainSize: p.audioGrainSize ?? 120,
+    grainScatter: p.audioGrainScatter ?? 0.3,
+    grainPitch: p.audioGrainPitch ?? 0,
+    grainHold: !!p.audioGrainHold,
   };
 }
 
@@ -142,7 +148,7 @@ class AudioGraph {
     dry.gain.value = 1;
     source.connect(dry);
     dry.connect(this.ctx.destination);
-    tap = { source, dry, wet: null, worklet: null, engaged: false, bypassTimer: 0 };
+    tap = { source, dry, wet: null, worklet: null, engaged: false, bypassTimer: 0, grainOpen: true };
     this.taps.set(el, tap);
     return tap;
   }
@@ -173,6 +179,9 @@ class AudioGraph {
     } else {
       this.sendParams(tap, params);
     }
+    // The grain layer's mute gate, as the job last set it (a new worklet
+    // starts open; one that was closed while bypassed must hear it again).
+    tap.worklet.port.postMessage({ type: 'grainGate', open: tap.grainOpen });
     tap.worklet.port.onmessage = onMessage ?? null;
     tap.source.connect(tap.worklet);
     tap.engaged = true;
@@ -209,5 +218,19 @@ class AudioGraph {
 
   sendParams(tap, params) {
     tap.worklet?.port.postMessage({ type: 'params', params: workletParams(params) });
+  }
+
+  // The grain layer's mute gate (round 10). The element's `muted` and
+  // `volume` act upstream of the tap: a muted element feeds the worklet
+  // silence, which quiets everything that follows the stream — but a HELD
+  // grain texture is no longer following the stream, and would sound
+  // straight through the user's mute. So the job reports audibility, and
+  // the worklet fades its grains out (200 ms) while closed. Not a bypass:
+  // the tap, the body and the smear are left exactly as they were.
+  setGrainGate(tap, open) {
+    open = !!open;
+    if (tap.grainOpen === open) return;
+    tap.grainOpen = open;
+    tap.worklet?.port.postMessage({ type: 'grainGate', open });
   }
 }

@@ -550,15 +550,15 @@ select {
    always the mixer; the window becomes it when dragged wide (at least
    900 px and twice as wide as tall); the side panel never does. The
    MIXER: the global block as a cluster at the left (A/B, the mediums, the
-   presets, the prefs), then the six effect columns — sort · flow ·
-   feedback · transform · colour · audio (round 9: where dissolved into
-   sort, the flow took a column, and Audio is one effect; round 10:
+   presets, the prefs), then the seven effect columns — sort · flow ·
+   feedback · transform · colour · audio · grain (round 9: where dissolved
+   into sort, the flow took a column, and Audio is one effect; round 10:
    transform, the two pads that move the trail and the mirrors beneath
-   them, then colour, the hue and the split) — all in view from 1634 px
-   with no sideways scroll (1728 and 1920 of the tested widths), each
-   column spreading from 204 to 340 px as the width allows; at 1512, 1440
-   and 1280 the lane scrolls sideways; an unfolded engine adds a
-   column. In the strip at rest (the media query
+   them, then colour, the hue and the split, then grain, Audio's second
+   effect) — all in view from 1852 px with no sideways scroll (1920 of the
+   tested widths), each column spreading from 204 to 340 px as the width
+   allows; at 1728, 1512, 1440 and 1280 the lane scrolls sideways; an
+   unfolded engine adds a column. In the strip at rest (the media query
    below) it is the RAIL: one line with the A/B, the chips, the presets and
    the fold button. Same markup, same script — only placement. --- */
 :root[data-layout='mixer'] body { flex-direction: row; height: 100vh; }
@@ -633,11 +633,13 @@ select {
    follows it starts beneath it (row 2); every later group starts a fresh
    column (row 1). Audio's header carries the status line, so it takes rows
    1–2, and its five handles — rows with no group (round 9) — fall straight
-   beneath it, rows 3–7. A folded engine costs no column: its disclosure
+   beneath it, rows 3–7; grain (round 10), Audio's one captioned effect
+   group, is a later group like any other and starts the next column, its
+   caption on row 1. A folded engine costs no column: its disclosure
    sits in the section header line (panel.js moves it there), and its rows,
    when unfolded, head a column of their own under the .group-cap caption.
-   With the engines folded the six effect columns fit 1634 px, measured:
-   the lane needs 1334 (6 × 204 + five 14 px gaps + the fold button's 40)
+   With the engines folded the seven effect columns fit 1852 px, measured:
+   the lane needs 1552 (7 × 204 + six 14 px gaps + the fold button's 40)
    and gets the frame's width less 300 (the cluster's 260, its 16 px gap,
    the page's padding); the lane scrolls sideways below that, or when an
    engine is unfolded. 204 is

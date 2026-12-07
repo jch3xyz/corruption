@@ -731,6 +731,7 @@ input → finiteness sanitize (non-finite → 0)
       → DC block            y[n] = x[n] − x[n−1] + 0.9995·y[n−1]
       → mono sum (for the presence gate and the stats)
       → presence gate       open above −55 dBFS · close after 200 ms below −65 dBFS
+      → GrainLayer          only while audioGrain > 0: cos·stream + sin·grains (§3.2a)
       → BodyEngine
       → FeedbackLayer       (if enabled)
       → soft clip           0.5·tanh(2x)   ≈ −6 dBFS knee
@@ -743,8 +744,76 @@ kills the processor**, and since taps are irreversible, a dead processor means
 permanently silent media. That would violate "never break the page" in the one
 way that can't be undone.
 
-A 1 Hz stats message (input RMS, silence duration) goes back to the page,
-where it's used to detect unpredicted CORS silence.
+A 1 Hz stats message (input RMS, silence duration, and whether the grain
+layer's memory exists) goes back to the page, where it's used to detect
+unpredicted CORS silence. It reads the true input, before the grain layer.
+
+### 3.2a The grain layer (round 10)
+
+John asked for granular audio — hold, cloud, stutter and pitch scatter —
+entering **before the body**. `GrainLayer` (in `dsp.js`, pure, so the
+harness drives it sample by sample) sits between the presence gate and the
+body: it keeps a 3 s circular memory of the sanitised stream and replays it
+as Hann-windowed grains, and the body is fed
+
+```
+feed = cos(g·π/2·warm)·stream + sin(g·π/2)·gain(scatter)·env·Σ grains
+```
+
+It feeds the body; it never replaces it, and it sorts nothing — which is
+what separates it from the two retired audio designs (`audio-v1` sorted
+spectral grains, mirroring the pixel sort; the timebase engine was a 45 s
+reservoir whose heads stood in for the body). At `audioGrain` 0 the branch
+is never taken, the body reads the stream's own buffers and the memory is
+never allocated: the processor is bit for bit the one it was.
+
+- **The memory.** `Float32Array(3 s)` per channel (576 kB at 48 kHz),
+  built in `process()` the first time grain is above 0 — the one allocation
+  the layer ever makes on the audio thread. `filled` counts the valid
+  samples behind the write head; a reset zeroes `filled`, not the memory.
+- **A grain** is a voice: a read position, a speed and an age. 16 voices in
+  typed arrays. It starts a whole number of samples behind the write head —
+  at least `speed × length`, so it never reads past the head, and when the
+  memory is recording no further back than the recorder will leave alone
+  for its whole life — and `scatter` spreads the start from that nearest
+  point to the far end of the memory. At speed 1 it reads the memory's own
+  samples; off-speed (0.5×, 2×, 1.5×, drawn evenly for a `pitch` share of
+  the grains) it interpolates linearly.
+- **The schedule.** A grain every `length / overlap` samples, overlap
+  `2 + 6·scatter`, jittered by ± scatter/2 of the interval. At scatter 0
+  there is no jitter and no randomness at all: periodic Hann windows at
+  overlap 2 sum to exactly 1, every grain reads the same latest slice, and
+  the output is the input delayed by one grain length plus a sample — the
+  harness finds zero error.
+- **The level law.** Coherent grains (scatter 0) sum in amplitude to 1;
+  grains from different moments sum in power, `overlap × mean(hann²) =
+  0.375·overlap`, so above scatter 0 the gain is `1/√(0.375·overlap)`. The
+  mix with the stream is equal-power for the same reason: the grains are at
+  least a grain length away from it, so the two are incoherent.
+- **`warm`** slews 0 → 1 over one grain length once the memory holds a
+  grain's worth, and back down when it does not: the stream keeps the share
+  the grains have not yet taken up, so nothing dips when the layer starts
+  or a hold is let go, and the stream's gain never steps.
+- **Hold** stops the recorder (once the memory has filled at least once).
+  Letting go sets `filled` to 0 — the frozen material is not the recent
+  past, and a grain reading across the seam where recording resumes would
+  click — so the sounding grains finish on the old material while the
+  stream fades back in.
+- **Meeting the gates.** The silence gate (§3.5) closes on the *output*
+  floor with the input absent, so it never closes on a held texture that
+  can be heard; when it does close it resets the body and the smear and,
+  unless a hold is on, the grain memory too. Pause and ended are the
+  graph's bypass (the worklet idles). Mute is different: the element's
+  `muted` and `volume` act upstream of the tap, so the stream goes silent
+  but a held texture would not. `AudioJob` reports audibility on
+  `volumechange`, `AudioGraph.setGrainGate` forwards a `grainGate` message
+  when it changes, and the layer's `env` fades the grains to exact zeros
+  in 200 ms and back; reopening also lifts the silence gate, so the texture
+  returns even over a still-quiet source. Lowering the volume without
+  muting does not reach what is already held — a known limit.
+- **Determinism.** A `mulberry32` generator seeded from a constant per
+  processor; the positions are computed per sample from the write head as
+  of that sample, so the output does not depend on the block size.
 
 ### 3.3 The body engine
 
@@ -891,6 +960,12 @@ assumed: once the presence gate closes and output peak sits below −80 dBFS for
 five consecutive blocks, the processor snaps to **exact zeros** and resets both
 the resonator state and the delay lines — so stale echoes can never resurface
 with the next sound. The harness asserts bit-exact zeros on silent input.
+
+The grain layer (§3.2a) obeys it when it is not held: its memory drains in
+three seconds and the gate resets it with everything else. A **hold** is the
+one deliberate exception — the player has asked for a moment to outlast its
+source — and it is bounded on every other side: it is made only of what was
+played, pause cuts it, mute releases it, and it is 0 at rest.
 
 ---
 

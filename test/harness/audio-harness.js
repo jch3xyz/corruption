@@ -1,5 +1,6 @@
 // Audio harness for the body engine + smear layer (the bake-off verdict;
-// the timebase engine's checks left with it — tag `audio-bakeoff`). Tier 1
+// the timebase engine's checks left with it — tag `audio-bakeoff`) and,
+// since round 10, the grain layer that feeds the body. Tier 1
 // tests the pure DSP modules with no audio API at all; tier 2 renders the
 // real worklet deterministically through OfflineAudioContext (no gesture,
 // no rendering pipeline — immune to the hidden-pane flakiness that plagues
@@ -18,6 +19,15 @@ import {
   BODY_FUNDAMENTALS,
   BODY_PARTIALS,
   BODY_STRETCH,
+  GrainLayer,
+  grainPrng,
+  grainOverlap,
+  grainGain,
+  grainLength,
+  GRAIN_BUFFER_S,
+  GRAIN_RELEASE_S,
+  GRAIN_RATES,
+  GRAIN_VOICES,
 } from '../../source/audio/dsp.js';
 import { acquireAudio, tapSafety, workletParams } from '../../source/audio/graph.js';
 import { DEFAULTS } from '../../source/content/params.js';
@@ -157,7 +167,12 @@ const REWORK = {
 // the return at the loop gain — the behaviour they were written against.
 const FB_RETURN_LEGACY = 1;
 
-async function renderThrough(wparams, buildInput, seconds) {
+// `events` are messages posted to the processor mid-render ({ at: seconds,
+// msg }): the offline context is suspended at that time, the message goes
+// down the port, and rendering resumes — how a knob moves, a hold lands or
+// the mute gate closes while the sound is running. `messages`, if given,
+// collects what the processor posts back (its 1 Hz stats).
+async function renderThrough(wparams, buildInput, seconds, { events = [], messages = null } = {}) {
   const frames = Math.ceil(seconds * SR);
   const ctx = new OfflineAudioContext(1, frames, SR);
   await ctx.audioWorklet.addModule('/source/audio/worklet.js');
@@ -166,6 +181,13 @@ async function renderThrough(wparams, buildInput, seconds) {
     numberOfOutputs: 1,
     processorOptions: { params: wparams },
   });
+  if (messages) node.port.onmessage = (e) => messages.push(e.data);
+  for (const ev of events) {
+    ctx.suspend(ev.at).then(() => {
+      node.port.postMessage(ev.msg);
+      ctx.resume();
+    });
+  }
   // Full-length buffer (silence is explicit zeros): the source must keep
   // the input connected to the end or ring-down/tail semantics can't render.
   const buf = ctx.createBuffer(1, frames, SR);
@@ -176,6 +198,7 @@ async function renderThrough(wparams, buildInput, seconds) {
   node.connect(ctx.destination);
   src.start();
   const rendered = await ctx.startRendering();
+  if (messages) await new Promise((r) => setTimeout(r, 60)); // let the port drain
   return { out: rendered.getChannelData(0), input: buf.getChannelData(0) };
 }
 
@@ -359,6 +382,7 @@ async function tier2() {
 
   await tier2Specificity();
   await tier2Resting();
+  await tier2Grain();
 }
 
 // --- Tier 2b: does the source survive? --------------------------------------
@@ -614,6 +638,479 @@ async function tier2Resting() {
   }
 }
 
+// --- The grain layer (round 10) ---------------------------------------------
+//
+// John, 2026-12-06: "granular audio" — hold, cloud, stutter and pitch
+// scatter, entering BEFORE the body. dsp.js's GrainLayer is pure, so tier 1
+// drives it directly, sample-exact; tier 2 renders it through the real
+// worklet, where it meets the body, the smear, the clip and the silence
+// gate. Nothing here is judged by ear and nothing claims how it sounds:
+// these are the properties that can be measured.
+
+// Drive a GrainLayer over `input` in blocks; `at(seconds)` returns the knob
+// positions for the block starting then (defaults: grain 1, size 120 ms,
+// scatter 0.3, pitch 0, not held, gate open).
+function runGrain(input, at = () => ({}), block = 128) {
+  const gl = new GrainLayer(SR, 1);
+  const out = new Float32Array(input.length);
+  for (let f = 0; f < input.length; f += block) {
+    const n = Math.min(block, input.length - f);
+    const o = { g: 1, size: 120, sc: 0.3, pt: 0, hold: false, open: true, ...at(f / SR) };
+    const ob = [new Float32Array(n)];
+    gl.process([input.subarray(f, f + n)], ob, 1, n, o.g, o.size, o.sc, o.pt, o.hold, o.open);
+    out.set(ob[0], f);
+  }
+  return { out, gl };
+}
+
+const makeSignal = (seconds, f) => {
+  const d = new Float32Array(Math.ceil(seconds * SR));
+  for (let i = 0; i < d.length; i++) d[i] = f(i / SR);
+  return d;
+};
+const syllabicAt = (t) => {
+  const syl = Math.max(0, Math.sin(2 * Math.PI * 4 * t)) ** 2;
+  const fric = Math.sin(2 * Math.PI * 0.7 * t) > 0.6 ? 0.5 * (rand() * 2 - 1) : 0;
+  let v = 0;
+  for (const f of [220, 540, 1250]) v += Math.sin(2 * Math.PI * f * t) / 3;
+  return 0.25 * (syl * v + syl * fric);
+};
+const peakAbs = (buf, from = 0, to = buf.length) => {
+  let m = 0;
+  for (let i = from; i < to; i++) m = Math.max(m, Math.abs(buf[i]));
+  return m;
+};
+const sameSamples = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const dBof = (x) => 20 * Math.log10(x + 1e-30);
+
+// Long-term power spectrum (8192-point Hann frames, half overlapped).
+function powerSpectrum(buf, fromS = 1, toS = buf.length / SR) {
+  const N = 8192;
+  const fft = createFFT(N);
+  const re = new Float32Array(N);
+  const im = new Float32Array(N);
+  const acc = new Float64Array(N / 2);
+  const end = Math.min(buf.length, Math.round(toS * SR));
+  for (let off = Math.round(fromS * SR); off + N <= end; off += N / 2) {
+    for (let i = 0; i < N; i++) {
+      re[i] = buf[off + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+      im[i] = 0;
+    }
+    fft.forward(re, im);
+    for (let k = 0; k < N / 2; k++) acc[k] += re[k] * re[k] + im[k] * im[k];
+  }
+  return acc;
+}
+// The share of a spectrum's power within ±hw Hz of f.
+function shareNear(spec, f, hw) {
+  let near = 0;
+  let all = 0;
+  for (let k = 1; k < spec.length; k++) {
+    all += spec[k];
+    if (Math.abs((k * SR) / 8192 - f) <= hw) near += spec[k];
+  }
+  return near / (all || 1);
+}
+
+function tier1Grain() {
+  // The pieces: the PRNG, the overlap and level laws, the grain length.
+  {
+    const a = grainPrng();
+    const b = grainPrng();
+    const c = grainPrng(12345);
+    const xs = Array.from({ length: 2000 }, () => a());
+    const ys = Array.from({ length: 2000 }, () => b());
+    const zs = Array.from({ length: 2000 }, () => c());
+    const mean = xs.reduce((m, v) => m + v, 0) / xs.length;
+    check(
+      `grain: the PRNG is the same sequence every time, in [0, 1), another for another seed (mean ${mean.toFixed(3)})`,
+      xs.every((v, i) => v === ys[i]) && xs.every((v) => v >= 0 && v < 1) && xs.some((v, i) => v !== zs[i]) && Math.abs(mean - 0.5) < 0.03
+    );
+    check(
+      `grain: the laws — overlap 2 at scatter 0 rising to 8 at 1; gain 1 at scatter 0 (coherent grains, Hann tiles) and 1/√(0.375·overlap) above it (${grainGain(0.01).toFixed(3)} … ${grainGain(1).toFixed(3)}); grain length even and clamped to 10–500 ms (${grainLength(1, SR)}, ${grainLength(120, SR)}, ${grainLength(9999, SR)} samples); ${GRAIN_VOICES} voices, a ${GRAIN_BUFFER_S} s memory`,
+      grainOverlap(0) === 2 && grainOverlap(1) === 8 && grainOverlap(5) === 8 && grainOverlap(NaN) === 2 &&
+        grainGain(0) === 1 && Math.abs(grainGain(1) - 1 / Math.sqrt(3)) < 1e-12 && grainGain(0.5) < 1 &&
+        grainLength(1, SR) === 480 && grainLength(120, SR) === 5760 && grainLength(9999, SR) === 24000 &&
+        grainLength(NaN, SR) === 5760 && [1, 33.3, 120, 499].every((ms) => grainLength(ms, SR) % 2 === 0) &&
+        GRAIN_VOICES > 8 && GRAIN_RATES.join() === '0.5,2,1.5'
+    );
+  }
+
+  // Made of the input, and nothing else.
+  {
+    const silent = runGrain(new Float32Array(4 * SR), () => ({ sc: 1, pt: 1 })).out;
+    check('grain: silence in → exact zeros out (grain 1, scatter 1, pitch 1)', peakAbs(silent) === 0);
+
+    seed = 4242;
+    const noise = makeSignal(5, () => 0.25 * (rand() * 2 - 1));
+    const L = grainLength(120, SR);
+    const { out } = runGrain(noise, () => ({ sc: 0 }));
+    let maxErr = 0;
+    for (let i = 2 * SR; i < noise.length; i++) maxErr = Math.max(maxErr, Math.abs(out[i] - noise[i - (L + 1)]));
+    check(
+      `grain: at scatter 0 every grain reads the latest slice and Hann at overlap 2 tiles — the output IS the input, ${L + 1} samples late (120 ms grains; max error ${maxErr.toExponential(1)})`,
+      maxErr < 1e-6
+    );
+
+    const sine = makeSignal(8, (t) => 0.3 * Math.sin(2 * Math.PI * 440 * t));
+    const cloud = runGrain(sine, () => ({ sc: 1 })).out;
+    const at440 = shareNear(powerSpectrum(cloud, 4), 440, 50);
+    check(
+      `grain: a 440 Hz sine through a full cloud (scatter 1, pitch 0) has energy only at the sine (${(100 * at440).toFixed(2)}% within ±50 Hz)`,
+      at440 > 0.99
+    );
+
+    // Pitch: a share of the grains at 0.5×, 2× and 1.5×.
+    const shim = powerSpectrum(runGrain(sine, () => ({ sc: 0.3, pt: 1 })).out, 4);
+    const s220 = shareNear(shim, 220, 40);
+    const s880 = shareNear(shim, 880, 80);
+    const s660 = shareNear(shim, 660, 60);
+    const s440 = shareNear(shim, 440, 40);
+    check(
+      `grain: pitch 1 puts the sine's energy at 220, 880 and 660 Hz (${(100 * s220).toFixed(0)}% · ${(100 * s880).toFixed(0)}% · ${(100 * s660).toFixed(0)}%, ${(100 * (s220 + s880 + s660)).toFixed(1)}% in all) and none at 440 (${(100 * s440).toFixed(2)}%)`,
+      s220 > 0.15 && s880 > 0.15 && s660 > 0.15 && s220 + s880 + s660 > 0.97 && s440 < 0.01
+    );
+  }
+
+  // Level: within ±3 dB of the stream across the scatter range, on noise
+  // and on the syllabic probe; and the equal-power mix against the stream.
+  {
+    const rows = [];
+    let worst = 0;
+    for (const [name, make] of [['noise', () => 0.25 * (rand() * 2 - 1)], ['syllabic', syllabicAt]]) {
+      seed = 42;
+      const inp = makeSignal(12, make);
+      const ref = rmsOf(inp, 4 * SR, 8 * SR);
+      const row = [];
+      for (const sc of [0, 0.5, 1]) {
+        const d = dBof(rmsOf(runGrain(inp, () => ({ sc })).out, 4 * SR, 8 * SR) / ref);
+        worst = Math.max(worst, Math.abs(d));
+        row.push(`${sc}: ${d.toFixed(2)}`);
+      }
+      const half = dBof(rmsOf(runGrain(inp, () => ({ g: 0.5, sc: 0.5 })).out, 4 * SR, 8 * SR) / ref);
+      const shimmer = dBof(rmsOf(runGrain(inp, () => ({ sc: 0, pt: 1 })).out, 4 * SR, 8 * SR) / ref);
+      worst = Math.max(worst, Math.abs(half), Math.abs(shimmer));
+      rows.push(`${name} — scatter ${row.join(', ')} dB; grain 0.5 ${half.toFixed(2)} dB; pitch 1 at scatter 0 ${shimmer.toFixed(2)} dB`);
+    }
+    check(`grain: the level stays within ±3 dB of the stream (${rows.join(' · ')})`, worst <= 3);
+  }
+
+  // The cloud decorrelates time and keeps the spectrum.
+  {
+    seed = 42;
+    const inp = makeSignal(12, syllabicAt);
+    const L = grainLength(20, SR);
+    const latest = runGrain(inp, () => ({ sc: 0, size: 20 })).out;
+    const cloud = runGrain(inp, () => ({ sc: 1, size: 20 })).out;
+    const c0 = correlation(envelopeOf(inp, 4), envelopeOf(latest.subarray(L + 1), 4));
+    const c1 = correlation(envelopeOf(inp, 4), envelopeOf(cloud, 4));
+    const si = powerSpectrum(inp, 4);
+    const so = powerSpectrum(cloud, 4);
+    const bands = [220, 540, 1250].map((f) => [shareNear(si, f, 60), shareNear(so, f, 60)]);
+    check(
+      `grain: the cloud blurs time and keeps the spectrum — envelope correlation with the source ${c0.toFixed(2)} at scatter 0 (delay taken out), ${c1.toFixed(2)} at scatter 1; the probe's three partials keep their shares (${bands.map(([a, b]) => `${(100 * a).toFixed(0)}→${(100 * b).toFixed(0)}%`).join(', ')})`,
+      c0 > 0.95 && c1 < 0.3 && bands.every(([a, b]) => Math.abs(a - b) < 0.05)
+    );
+  }
+
+  // Hold.
+  {
+    seed = 42;
+    const inp = makeSignal(12, (t) => (t < 4 ? syllabicAt(t) : 0));
+    const ref = rmsOf(inp, 1 * SR, 3 * SR);
+    const held = runGrain(inp, (t) => ({ hold: t >= 3.5, sc: 0.5 }));
+    const unheld = runGrain(inp, () => ({ sc: 0.5 }));
+    const heldDb = dBof(rmsOf(held.out, 10 * SR, 2 * SR) / ref);
+    check(
+      `grain: a hold outlasts its source — six seconds after the input stops the held texture is still at ${heldDb.toFixed(1)} dB re the source and the memory is frozen; unheld, the same input has drained to exact zeros`,
+      heldDb > -6 && held.gl.frozen && peakAbs(unheld.out, 8 * SR) === 0 && !unheld.gl.frozen
+    );
+
+    seed = 42;
+    const late = makeSignal(8, (t) => (t < 1 ? 0 : t < 5 ? syllabicAt(t) : 0));
+    const early = runGrain(late, () => ({ hold: true, sc: 0.5 }));
+    check(
+      `grain: a hold with nothing captured is never silent — held from the first sample, it keeps listening until the memory has filled (${rmsOf(early.out, 1.5 * SR, 1.5 * SR).toFixed(4)} rms while filling), then freezes (${rmsOf(early.out, 6 * SR, 2 * SR).toFixed(4)} rms a second after the input stopped)`,
+      rmsOf(early.out, 1.5 * SR, 1.5 * SR) > 0.01 && rmsOf(early.out, 6 * SR, 2 * SR) > 0.01 && early.gl.frozen
+    );
+
+    const tones = makeSignal(10, (t) => 0.3 * Math.sin(2 * Math.PI * (t < 5 ? 440 : 1000) * t));
+    const rel = runGrain(tones, (t) => ({ hold: t >= 3.5 && t < 6, sc: 0.5 }));
+    const during = shareNear(powerSpectrum(rel.out, 5.2, 5.9), 440, 50);
+    const after440 = shareNear(powerSpectrum(rel.out, 7), 440, 50);
+    const after1k = shareNear(powerSpectrum(rel.out, 7), 1000, 60);
+    check(
+      `grain: letting go resumes recording — held on 440 Hz while the source moves to 1000 Hz, the output stays at 440 (${(100 * during).toFixed(1)}%); a second after release it is all 1000 Hz (${(100 * after1k).toFixed(1)}%, ${(100 * after440).toFixed(3)}% left at 440)`,
+      during > 0.99 && after1k > 0.99 && after440 < 0.001 && !rel.gl.frozen
+    );
+  }
+
+  // The stutter: held, scatter 0, a short grain.
+  {
+    seed = 42;
+    const inp = makeSignal(8, (t) => (t < 4 ? 0.25 * (rand() * 2 - 1) : 0));
+    const L = grainLength(40, SR);
+    const { out } = runGrain(inp, (t) => ({ hold: t >= 3.5, sc: 0, size: 40 }));
+    const a0 = 6 * SR;
+    const ac = (lag) => {
+      let num = 0;
+      let d1 = 0;
+      let d2 = 0;
+      for (let i = 0; i < SR; i++) {
+        num += out[a0 + i] * out[a0 + i + lag];
+        d1 += out[a0 + i] ** 2;
+        d2 += out[a0 + i + lag] ** 2;
+      }
+      return num / (Math.sqrt(d1 * d2) || 1e-12);
+    };
+    check(
+      `grain: the stutter — held at scatter 0 with 40 ms grains, noise comes out periodic at half the grain length (autocorrelation ${ac(L / 2).toFixed(4)} at ${L / 2} samples = 20 ms; ${ac(L / 2 + 37).toFixed(2)} off it, ${ac(L / 4).toFixed(2)} at a quarter), still sounding (${rmsOf(out, a0, SR).toFixed(3)} rms)`,
+      ac(L / 2) > 0.999 && Math.abs(ac(L / 2 + 37)) < 0.3 && Math.abs(ac(L / 4)) < 0.3 && rmsOf(out, a0, SR) > 0.05
+    );
+  }
+
+  // The mute gate.
+  {
+    seed = 42;
+    const inp = makeSignal(6, () => 0.25 * (rand() * 2 - 1));
+    const { out } = runGrain(inp, (t) => ({ hold: t >= 3.2, open: !(t >= 4 && t < 5) }));
+    let last = 4 * SR;
+    for (let i = 4 * SR; i < 5 * SR; i++) if (out[i] !== 0) last = i;
+    const fade = (last - 4 * SR) / SR;
+    check(
+      `grain: the mute gate fades a held texture to exact zeros in ${GRAIN_RELEASE_S} s (measured ${fade.toFixed(3)} s) and brings it back when it reopens (${rmsOf(out, 5.3 * SR, 0.7 * SR).toFixed(3)} rms)`,
+      fade <= GRAIN_RELEASE_S + 0.003 && fade > GRAIN_RELEASE_S - 0.02 && peakAbs(out, 4.25 * SR, 5 * SR) === 0 &&
+        rmsOf(out, 5.3 * SR, 0.7 * SR) > 0.05
+    );
+  }
+
+  // Determinism, block sizes, bad knobs.
+  {
+    seed = 42;
+    const inp = makeSignal(5, syllabicAt);
+    const knobs = () => ({ sc: 0.7, pt: 0.5 });
+    const a = runGrain(inp, knobs).out;
+    const b = runGrain(inp, knobs).out;
+    let threw = false;
+    let odd = null;
+    try {
+      odd = [1, 37, 500].map((n) => runGrain(inp, knobs, n).out);
+    } catch {
+      threw = true;
+    }
+    check(
+      'grain: two runs are bit-identical, and so is the same input in blocks of 1, 37 and 500 samples (the layer is sample-exact, whatever the quantum)',
+      sameSamples(a, b) && !threw && odd.every((o) => sameSamples(o, a))
+    );
+    // Stereo: one set of grains reads every channel at the same positions,
+    // so the image is the source's (a right channel at 0.7 of the left stays
+    // exactly that, cloud, shimmer and all).
+    {
+      const left = inp;
+      const right = inp.map((v) => 0.7 * v);
+      const gl = new GrainLayer(SR, 2);
+      let worst = 0;
+      let energy = 0;
+      for (let f = 0; f + 128 <= left.length; f += 128) {
+        const ob = [new Float32Array(128), new Float32Array(128)];
+        gl.process([left.subarray(f, f + 128), right.subarray(f, f + 128)], ob, 2, 128, 1, 120, 0.7, 0.5, false, true);
+        for (let i = 0; i < 128; i++) {
+          worst = Math.max(worst, Math.abs(ob[1][i] - 0.7 * ob[0][i]));
+          energy += ob[0][i] * ob[0][i];
+        }
+      }
+      check(
+        `grain: stereo grains share their positions — a right channel at 0.7 of the left comes out at 0.7 of the left (worst ${worst.toExponential(1)})`,
+        worst < 1e-6 && energy > 1
+      );
+    }
+    const nan = runGrain(inp, () => ({ g: NaN, size: NaN, sc: NaN, pt: NaN })).out;
+    const wild = runGrain(inp, () => ({ g: 5, size: 1e9, sc: -3, pt: Infinity })).out;
+    check(
+      `grain: knobs that are NaN or far out of range never throw and never go non-finite (NaN grain = the stream untouched; wild peak ${peakAbs(wild).toFixed(3)})`,
+      nan.every(Number.isFinite) && wild.every(Number.isFinite) && sameSamples(nan, inp) && peakAbs(wild) < 1
+    );
+  }
+}
+
+async function tier2Grain() {
+  const RESTING = workletParams(DEFAULTS);
+  const probe = () => {
+    seed = 4242;
+    return syllabic(0.25);
+  };
+
+  // At rest the layer does not exist.
+  try {
+    check(
+      `grain: the resting surface carries the layer switched off (grain ${RESTING.grain}, size ${RESTING.grainSize} ms, scatter ${RESTING.grainScatter}, pitch ${RESTING.grainPitch}, hold ${RESTING.grainHold}), and no picture key reaches it`,
+      RESTING.grain === 0 && RESTING.grainSize === 120 && RESTING.grainScatter === DEFAULTS.audioGrainScatter && RESTING.grainPitch === 0 &&
+        RESTING.grainHold === false && JSON.stringify(workletParams({})) === JSON.stringify(RESTING)
+    );
+    const { grain: _g, grainSize: _s, grainScatter: _c, grainPitch: _p, grainHold: _h, ...before } = RESTING;
+    const msgs = [];
+    const a = await renderThrough(before, probe(), 4); // the round-9 surface: no grain keys at all
+    const b = await renderThrough(RESTING, probe(), 4, { messages: msgs });
+    const c = await renderThrough({ ...RESTING, grainSize: 30, grainScatter: 1, grainPitch: 1, grainHold: true }, probe(), 4);
+    const stats = msgs.filter((m) => m?.type === 'stats');
+    check(
+      `grain: at grain 0 the sound is the sound without the layer, sample for sample — whatever its other knobs say — and its memory is never allocated (${stats.length} stats reports, all grain: false)`,
+      sameSamples(a.out, b.out) && sameSamples(a.out, c.out) && stats.length >= 3 && stats.every((m) => m.grain === false)
+    );
+    const up = [];
+    await renderThrough({ ...RESTING, grain: 0.5 }, probe(), 2.5, { messages: up });
+    check(
+      'grain: the memory is allocated the first time grain rises above 0 (the stats then report it)',
+      up.filter((m) => m?.type === 'stats').length >= 2 && up.filter((m) => m?.type === 'stats').every((m) => m.grain === true)
+    );
+  } catch (e) {
+    check(`grain rest render (${e.message})`, false);
+  }
+
+  // One resting state for the layer's own knobs, and determinism.
+  try {
+    const a = await renderThrough({ ...RESTING, grain: 0.6 }, probe(), 5);
+    const bare = await renderThrough({ grain: 0.6 }, probe(), 5);
+    const again = await renderThrough({ ...RESTING, grain: 0.6 }, probe(), 5);
+    check(
+      'grain: the worklet’s built-in size, scatter and pitch are the shipped defaults (grain up, nothing else given → the same samples), and two renders are bit-identical',
+      sameSamples(a.out, bare.out) && sameSamples(a.out, again.out) && peakAbs(a.out) > 0.01
+    );
+    const dense = { ...RESTING, grain: 1, grainScatter: 0.7, grainPitch: 0.5 };
+    const d1 = await renderThrough(dense, probe(), 5);
+    const d2 = await renderThrough(dense, probe(), 5);
+    check('grain: a pitched cloud through the body and the smear renders bit-identically twice', sameSamples(d1.out, d2.out) && !sameSamples(d1.out, a.out));
+  } catch (e) {
+    check(`grain determinism render (${e.message})`, false);
+  }
+
+  // Silence in, silence out — through the whole chain.
+  try {
+    const { out } = await renderThrough({ ...RESTING, grain: 1, grainScatter: 1, grainPitch: 1 }, () => {}, 2);
+    check('grain: digital silence in → exact zeros out, through the body, the smear and the clip', peakAbs(out) === 0);
+  } catch (e) {
+    check(`grain silence render (${e.message})`, false);
+  }
+
+  // Bounded at every extreme, at John's defaults, under full-scale drive.
+  try {
+    const loud = (data) => {
+      for (let i = 0; i < data.length; i++) {
+        let v = 0;
+        for (const f of BODY_FUNDAMENTALS) v += Math.sin((2 * Math.PI * f * i) / SR) / 3;
+        data[i] = v;
+      }
+    };
+    const cases = [
+      ['size 10', { grainSize: 10, grainScatter: 1, grainPitch: 1 }],
+      ['size 500', { grainSize: 500, grainScatter: 1, grainPitch: 1 }],
+      ['scatter 0', { grainScatter: 0, grainPitch: 0 }],
+      ['held', { grainScatter: 1, grainPitch: 1, grainHold: true }],
+    ];
+    const peaks = [];
+    let ok = true;
+    for (const [name, extra] of cases) {
+      const { out } = await renderThrough({ ...RESTING, grain: 1, ...extra }, loud, 6);
+      const pk = peakAbs(out);
+      peaks.push(`${name} ${pk.toFixed(3)}`);
+      if (!out.every(Number.isFinite) || pk > 0.5) ok = false;
+    }
+    check(`grain: full-scale resonant drive stays finite and under the soft clip at every extreme (peaks: ${peaks.join(', ')}; ≤ 0.5)`, ok);
+  } catch (e) {
+    check(`grain loud render (${e.message})`, false);
+  }
+
+  // NaN/Inf in the stream, with the layer up.
+  try {
+    const { out } = await renderThrough(
+      { ...BODY, grain: 1, grainScatter: 0.6, grainPitch: 0.5 },
+      (data) => {
+        fillNoise(0.1)(data);
+        data[1000] = NaN;
+        data[2000] = Infinity;
+        data[90000] = -Infinity;
+      },
+      3
+    );
+    check('grain: injected NaN/Inf → finite output, processor alive', out.every(Number.isFinite) && rmsOf(out, 2 * SR, 0.9 * SR) > 1e-6);
+  } catch (e) {
+    check(`grain NaN render (${e.message})`, false);
+  }
+
+  // The mute gate's plumbing: the job reports the element's audibility, the
+  // graph forwards it to the worklet only when it changes. (Fakes on both
+  // sides: no tap is made here — taps are permanent, and tier 3 owns one.)
+  try {
+    const el = document.createElement('audio');
+    const job = new AudioJob(el, { enabled: true });
+    const said = [];
+    job.graph = { setGrainGate: (tap, open) => said.push(open), bypass() {} };
+    job.tap = { engaged: false };
+    const tick = () => new Promise((r) => setTimeout(r, 30));
+    el.muted = true;
+    await tick();
+    el.muted = false;
+    await tick();
+    el.volume = 0;
+    await tick();
+    el.volume = 0.4;
+    await tick();
+    job.destroy();
+    el.muted = true; // after destroy: nobody is listening
+    await tick();
+    const graph = acquireAudio();
+    const posted = [];
+    const tap = { grainOpen: true, worklet: { port: { postMessage: (m) => posted.push(m) } } };
+    graph.setGrainGate(tap, true); // no change: nothing sent
+    graph.setGrainGate(tap, false);
+    graph.setGrainGate(tap, false);
+    graph.setGrainGate(tap, true);
+    check(
+      `grain: the mute gate is driven by the element — muted or at volume 0 closes it, unmuted or raised reopens it, and a destroyed job stops listening (${said.join(', ')}); the graph tells the worklet only on a change (${posted.map((m) => `${m.type} ${m.open}`).join(', ')})`,
+      said.join() === 'false,true,false,true' && posted.length === 2 && posted[0].type === 'grainGate' && posted[0].open === false &&
+        posted[1].open === true && tap.grainOpen === true
+    );
+  } catch (e) {
+    check(`grain mute-gate plumbing (${e.message})`, false);
+  }
+
+  // Hold meets the silence gate, and the mute gate. (A short body with no
+  // smear, so the body's own ring is over in seconds and what is left is
+  // the hold.)
+  try {
+    const P = { ...BODY, direct: 1, grain: 1, grainScatter: 0.5 };
+    const source = (data) => {
+      seed = 4242;
+      for (let i = 0; i < Math.min(data.length, 4 * SR); i++) data[i] = syllabicAt(i / SR);
+    };
+    const hold = (on, at) => ({ at, msg: { type: 'params', params: { grainHold: on } } });
+    const unheld = await renderThrough(P, source, 14);
+    const held = await renderThrough(P, source, 14, { events: [hold(true, 3.5)] });
+    const heldRms = rmsOf(held.out, 12 * SR, 2 * SR);
+    check(
+      `grain: through the worklet a hold sustains through silence — eight seconds after the source stops the output is still at ${heldRms.toFixed(4)} rms (the silence gate does not close on a held texture), while unheld the same source has fallen to exact zeros`,
+      heldRms > 0.01 && peakAbs(unheld.out, 12 * SR) === 0 && peakAbs(unheld.out, 0, 4 * SR) > 0.01
+    );
+
+    const muted = await renderThrough(P, source, 14, {
+      events: [hold(true, 3.5), { at: 6, msg: { type: 'grainGate', open: false } }, { at: 11, msg: { type: 'grainGate', open: true } }],
+    });
+    const back = rmsOf(muted.out, 12 * SR, 2 * SR);
+    check(
+      `grain: the mute gate — closed, a held texture is gone (exact zeros from 9 s, once the short body has rung out); reopened with the source still silent, it comes back (${back.toFixed(4)} rms) because reopening lifts the silence gate`,
+      peakAbs(muted.out, 9 * SR, 11 * SR) === 0 && rmsOf(muted.out, 4.5 * SR, 1.4 * SR) > 0.01 && back > 0.01
+    );
+
+    const released = await renderThrough(P, source, 14, { events: [hold(true, 3.5), hold(false, 8)] });
+    check(
+      'grain: letting go of a hold over a silent source returns to silence in, silence out (exact zeros within the memory’s three seconds and the body’s ring)',
+      rmsOf(released.out, 6 * SR, 1.5 * SR) > 0.01 && peakAbs(released.out, 12.5 * SR) === 0
+    );
+  } catch (e) {
+    check(`grain hold render (${e.message})`, false);
+  }
+}
+
 // --- Tier 3: live tap (button = autoplay gesture) ----------------------------
 
 function wavUrl(freq = 440, seconds = 2, sr = 22050) {
@@ -709,6 +1206,34 @@ async function tier3() {
   params.audioFeedback = false;
   job1.applyParams();
 
+  // Live grain layer (round 10): the knobs reach the worklet, its memory is
+  // allocated only once grain is up, and the element's mute closes the
+  // grain gate on the real tap (and unmuting reopens it).
+  check('live: before grain is raised the worklet reports no grain memory', stats?.grain === false);
+  params.audioGrain = 0.8;
+  params.audioGrainScatter = 0.7;
+  params.audioGrainHold = true;
+  job1.applyParams();
+  stats = null;
+  check(
+    'live grain + hold: worklet alive, no error, memory allocated',
+    (await waitFor(() => stats && stats.rms > 0.01 && stats.grain === true, 4000)) && !workletError
+  );
+  el.muted = true;
+  const closed = await waitFor(() => job1.tap.grainOpen === false, 2000);
+  el.muted = false;
+  const reopened = await waitFor(() => job1.tap.grainOpen === true, 2000);
+  el.volume = 0;
+  const closedByVolume = await waitFor(() => job1.tap.grainOpen === false, 2000);
+  el.volume = 1;
+  check(
+    'live: muting the element closes the grain gate on its tap, unmuting reopens it, and volume 0 closes it too',
+    closed && reopened && closedByVolume && (await waitFor(() => job1.tap.grainOpen === true, 2000)) && !workletError
+  );
+  params.audioGrain = 0;
+  params.audioGrainHold = false;
+  job1.applyParams();
+
   // Permanence: a second direct tap must throw; our graph must reuse.
   let threw = false;
   try {
@@ -745,6 +1270,11 @@ async function tier3() {
     tier1();
   } catch (e) {
     check(`tier 1 crashed (${e.message})`, false);
+  }
+  try {
+    tier1Grain();
+  } catch (e) {
+    check(`tier 1 (grain) crashed (${e.message})`, false);
   }
   await tier2();
   const done = document.createElement('div');

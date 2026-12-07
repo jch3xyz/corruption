@@ -101,6 +101,7 @@ const LAYOUT = {
   audio: {
     loose: ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'],
     groups: [
+      ['grain', ['audioGrain', 'audioGrainSize', 'audioGrainScatter', 'audioGrainPitch', 'audioGrainHold']],
       [
         'engine',
         [
@@ -124,6 +125,7 @@ const LABELS = {
   audioFeedback: 'smear', audioFbDecay: 'tail', audioFbReturn: 'level', audioFbWobble: 'wobble',
   audioDirect: 'dry', audioMaxTaps: 'max sources', audioFbClear: 'smear clear', audioFbClearS: 'clear fade s',
   audioFbClearMinS: 'clear min s', audioFbClearMaxS: 'clear max s',
+  audioGrain: 'grain', audioGrainSize: 'size', audioGrainScatter: 'scatter', audioGrainPitch: 'pitch', audioGrainHold: 'hold',
 };
 // Changelog has no place in hover copy (finding 6).
 const CHANGELOG = /since the detangle|until 20\d\d|pre-20\d\d|old synth|the old behaviour|20\d\d-\d\d-\d\d/i;
@@ -368,7 +370,7 @@ function tier1() {
           /120/.test(h.tip) && /240/.test(h.tip) && /red becomes green/.test(h.tip) && /Grey, black and white never move/.test(h.tip) &&
           /images/.test(h.tip) && !DEFS.some((d) => /invert/i.test(d.label) || /invert/i.test(d.key)) &&
           GROUPS.some((g) => g.id === 'colour' && g.section === 'video' && g.title === 'colour') &&
-          GROUPS.map((g) => g.id).join() === 'sort,flow,feedback,transform,colour,engine,engine'
+          GROUPS.map((g) => `${g.section}.${g.id}`).join() === 'video.sort,video.flow,video.feedback,video.transform,video.colour,video.engine,audio.grain,audio.engine'
       );
     }
     check(
@@ -405,6 +407,36 @@ function tier1() {
       fmtValue(byKey.keyframe, 3) === '' && !numeric.includes(byKey.keyframe)
   );
   check('presets never capture or load the clear-buffer counter', PRESET_EXCLUDED.includes('keyframe'));
+  {
+    // Round 10: the grain layer — Audio's second effect, a captioned group
+    // after the five handles. Five stored keys, grain first (it gates the
+    // other four), hold a toggle that presets leave alone.
+    const g = ['audioGrain', 'audioGrainSize', 'audioGrainScatter', 'audioGrainPitch', 'audioGrainHold'].map((k) => byKey[k]);
+    const [amt, size, sc, pt, hold] = g;
+    check(
+      'the grain layer is declared: grain · size · scatter · pitch · hold, in that order, in Audio’s grain group; grain 0–1 and 0 at rest; size 10–500 ms by 5, 120 at rest; scatter and pitch 0–1; hold a toggle, off at rest',
+      g.every((d) => d && d.section === 'audio' && d.group === 'grain') &&
+        g.every((d, i) => i === 0 || DEFS.indexOf(d) === DEFS.indexOf(g[i - 1]) + 1) &&
+        g.map((d) => d.label).join() === 'grain,size,scatter,pitch,hold' &&
+        amt.min === 0 && amt.max === 1 && amt.step === 0.01 && DEFAULTS.audioGrain === 0 &&
+        size.min === 10 && size.max === 500 && size.step === 5 && DEFAULTS.audioGrainSize === 120 &&
+        sc.min === 0 && sc.max === 1 && pt.min === 0 && pt.max === 1 && DEFAULTS.audioGrainPitch === 0 &&
+        DEFAULTS.audioGrainScatter > 0 && DEFAULTS.audioGrainScatter < 0.5 &&
+        hold.type === 'toggle' && DEFAULTS.audioGrainHold === false &&
+        GROUPS.some((gr) => gr.id === 'grain' && gr.section === 'audio' && gr.title === 'grain' && !gr.collapsible)
+    );
+    check(
+      'the grain tips lead with what you hear: grain says 0 is off and that it comes before the body; scatter names the latest slice and the last three seconds; pitch names the octaves and the fifth; hold says it freezes, stutters, and that presets leave it alone',
+      /0 = off/.test(amt.tip) && /before it reaches the body/.test(amt.tip) && /milliseconds/.test(size.tip) &&
+        /latest slice/.test(sc.tip) && /last three seconds/.test(sc.tip) &&
+        /octave down/.test(pt.tip) && /octave up/.test(pt.tip) && /fifth/.test(pt.tip) &&
+        /Freezes/.test(hold.tip) && /stutters/.test(hold.tip) && /presets leave it alone/.test(hold.tip)
+    );
+    check(
+      'presets never capture or load the grain hold (a gesture, not a look), and nothing else of the grain layer is excluded',
+      PRESET_EXCLUDED.join() === 'enabled,keyframe,audioGrainHold'
+    );
+  }
   check('no row carries slider-end captions (threshold’s "more · less" went 2026-10-12, John)', DEFS.every((d) => !d.ends));
   check(
     'presets are three slots and never capture the A/B',
@@ -868,9 +900,9 @@ async function tier2() {
     );
   }
   check(
-    'each group shows a small caption: sort · flow · feedback · transform · colour · engine in Video; Audio’s only group is its engine',
+    'each group shows a small caption: sort · flow · feedback · transform · colour · engine in Video; grain · engine in Audio, after its five caption-less handles',
     [...doc.querySelectorAll('#controls .group-head')].map((h) => text(h).replace(/\s*[▸▾]$/, '')).join() ===
-      'sort,flow,feedback,transform,colour,engine,engine'
+      'sort,flow,feedback,transform,colour,engine,grain,engine'
   );
   {
     const engineRows = (sec) =>
@@ -890,12 +922,13 @@ async function tier2() {
     Object.entries(LABELS).every(([k, l]) => text(row(k).querySelector('label')) === l)
   );
   check(
-    'no section carries a master row: the chips are the masters, and Audio’s five handles follow its header directly — mix first, no caption between, the engine after wobble',
+    'no section carries a master row: the chips are the masters, and Audio’s five handles follow its header directly — mix first, no caption between, then grain (its own captioned group) after wobble, then the engine',
     !row('audioEnabled') && !row('textScramble') && !$('#section-text') &&
       $('#section-audio').nextElementSibling === row('audioMix') &&
       LAYOUT.audio.loose.every((k, i, a) => i === 0 || row(k).previousElementSibling === row(a[i - 1])) &&
       LAYOUT.audio.loose.every((k) => row(k).parentElement === $('#controls') && row(k).getClientRects().length > 0) &&
-      row('audioFbWobble').nextElementSibling?.dataset.group === 'engine'
+      row('audioFbWobble').nextElementSibling?.dataset.group === 'grain' &&
+      row('audioFbWobble').nextElementSibling?.nextElementSibling?.dataset.group === 'engine'
   );
   check(
     'threshold is a plain slider: no captions at its ends, and its knob cell is the range input itself',
@@ -1938,6 +1971,8 @@ async function tier2() {
       store.presets.A.passes === 30 &&
       !('enabled' in store.presets.A) &&
       !('keyframe' in store.presets.A) &&
+      !('audioGrainHold' in store.presets.A) &&
+      store.presets.A.audioGrain === DEFAULTS.audioGrain &&
       store.presets.A.driftX === 0.0025 &&
       store.presets.A.driftY === 0.0025 &&
       store.presets.A.sortKey === 'hue' &&
@@ -2069,6 +2104,32 @@ async function tier2() {
     check(
       'loading a preset never touches the clear-buffer counter, even one that carries it; undo leaves it too',
       keptOnLoad && store.keyframe === kBefore && store.presetBase === 'default'
+    );
+  }
+  {
+    // The grain hold is a gesture too (round 10): a held sound must survive
+    // a preset load and "default", and a preset that carries a hold
+    // (hand-edited) must not freeze anything.
+    win.chrome.storage.local.set({ audioGrainHold: true, presets: { ...store.presets, C: { ...store.presets.A, audioGrainHold: false, audioGrain: 0.4 } } });
+    await sleep(40);
+    slot('C').click();
+    await sleep(90);
+    const heldThroughLoad = store.audioGrainHold === true && store.audioGrain === 0.4;
+    btnDefault.click();
+    await sleep(90);
+    const heldThroughDefault = store.audioGrainHold === true && store.audioGrain === DEFAULTS.audioGrain;
+    win.chrome.storage.local.set({ audioGrainHold: false, presets: { ...store.presets, C: { ...store.presets.A, audioGrainHold: true } } });
+    await sleep(40);
+    slot('C').click();
+    await sleep(90);
+    const notFrozenByLoad = store.audioGrainHold === false;
+    btnDefault.click();
+    await sleep(90);
+    win.chrome.storage.local.set({ presets: { ...store.presets, C: null } });
+    await sleep(40);
+    check(
+      'the grain hold is left alone by presets: a held sound stays held through a load and through "default" (the rest of the grain layer loads), and a preset that carries a hold does not freeze anything',
+      heldThroughLoad && heldThroughDefault && notFrozenByLoad && store.presetBase === 'default'
     );
   }
 
@@ -2375,6 +2436,45 @@ async function tier2() {
   await setChip('audioEnabled', true);
   await setToggle('audioFbClear', false);
 
+  // The grain layer (round 10): size, scatter, pitch and hold answer to the
+  // grain knob itself — at 0 the layer does not run, so there is nothing
+  // for them to shape — and sit right under it. (Put back to 0 below.)
+  const GRAIN_SHAPE = ['audioGrainSize', 'audioGrainScatter', 'audioGrainPitch', 'audioGrainHold'];
+  check(
+    'grain at 0 (the rest): the grain row is live and its four shaping rows are hidden beneath it, each gated "grain"',
+    Number(slider('audioGrain').value) === 0 && shown(row('audioGrain')) && !('gate' in row('audioGrain').dataset) &&
+      GRAIN_SHAPE.every((k) => gateSays(k, 'grain')) && row('audioGrain').nextElementSibling === row('audioGrainSize') &&
+      groupShown('audio', 'grain')
+  );
+  type('audioGrain', '0.5');
+  field('audioGrain').blur();
+  await sleep(60);
+  check(
+    'grain above 0: size · scatter · pitch · hold appear beneath it, in that order, live',
+    store.audioGrain === 0.5 && GRAIN_SHAPE.every((k) => shown(row(k)) && ungated(k)) &&
+      GRAIN_SHAPE.every((k, i) => row(k).previousElementSibling === row(i === 0 ? 'audioGrain' : GRAIN_SHAPE[i - 1])) &&
+      !field('audioGrainSize').disabled && row('audioGrainHold').querySelector('input').type === 'checkbox'
+  );
+  type('audioGrainSize', '9999');
+  field('audioGrainSize').blur();
+  await sleep(60);
+  check('a typed grain size clamps to 500 ms and stores as audioGrainSize', store.audioGrainSize === 500 && field('audioGrainSize').value === '500');
+  await setToggle('audioGrainHold', true);
+  check('the hold switch stores audioGrainHold', store.audioGrainHold === true);
+  await setChip('audioEnabled', false);
+  check(
+    'audio off: the grain group goes with the rest of the section, its rows recording the outermost switch ("audio")',
+    !groupShown('audio', 'grain') && gateSays('audioGrain', 'audio') && GRAIN_SHAPE.every((k) => gateSays(k, 'audio'))
+  );
+  await setChip('audioEnabled', true);
+  await setToggle('audioGrainHold', false);
+  type('audioGrainSize', String(DEFAULTS.audioGrainSize));
+  field('audioGrainSize').blur();
+  type('audioGrain', '0');
+  field('audioGrain').blur();
+  await sleep(60);
+  check('grain back to 0: the four fold away again', GRAIN_SHAPE.every((k) => gateSays(k, 'grain')) && store.audioGrain === 0);
+
   // Round 3, item 7: the Video rows name the medium switch that would wake them.
   // The handles in their columns, and the keys of theirs filed in the engine.
   // (Round 9: SORT is the sort and flow groups' medium-gated rows — edges
@@ -2503,18 +2603,19 @@ function clusterCrossing(d) {
 
 // Laptop to desktop: the strip is checked at each.
 const WIDTHS = [1280, 1440, 1512, 1728, 1920];
-// The six effect columns since round 10: sort · flow · feedback ·
-// transform · colour under Video, each headed by its group caption, and
-// Audio's one column — five handles with no group (round 9), headed by the
-// section header itself. At the 204 px minimum the six need 1634 px,
-// measured (the lane wants 6 × 204 + 5 × 14 + the fold button's 40 = 1334
-// and gets the frame's width less 300), so of the
-// tested widths they are all in view with no sideways scroll at 1728 and
-// 1920, and at 1280, 1440 and 1512 the lane scrolls sideways (round 9's
-// four fitted 1280 at 220; the five of rounds 8 and 10 fitted 1440).
+// The seven effect columns since round 10: sort · flow · feedback ·
+// transform · colour under Video, each headed by its group caption; Audio's
+// own column — five handles with no group (round 9), headed by the section
+// header itself; and grain, Audio's captioned group (the grain layer). At
+// the 204 px minimum the seven need 1852 px, measured (the lane wants
+// 7 × 204 + 6 × 14 + the fold button's 40 = 1552 and gets the frame's width
+// less 300), so of the tested widths they are all in view with no sideways
+// scroll only at 1920, and at 1280, 1440, 1512 and 1728 the lane scrolls
+// sideways (round 9's four fitted 1280 at 220; five fitted 1440; six 1634).
 const VIDEO_COLUMNS = ['sort', 'flow', 'feedback', 'transform', 'colour'];
-const FITS_FROM = 1728;
-const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio'];
+const FITS_FROM = 1920;
+const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio', 'grain'];
+const COLUMNS_SAID = 'sort · flow · feedback · transform · colour · audio · grain';
 const AUDIO_HANDLES = ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'];
 
 async function tier3() {
@@ -2560,36 +2661,42 @@ async function tier3() {
     }
     // What heads each effect column: the three Video captions, then the
     // Audio header (its column has no caption of its own).
-    const colHead = (name) => (name === 'audio' ? q('#section-audio') : groupHead('video', name));
+    const colHead = (name) =>
+      name === 'audio' ? q('#section-audio') : name === 'grain' ? groupHead('audio', 'grain') : groupHead('video', name);
+    // A column's rows: Audio's are its five group-less handles.
+    const colRows = (name) =>
+      name === 'audio'
+        ? AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`))
+        : [...q(`#controls .group[data-group="${name}"]`).querySelectorAll('.row')];
     if (width >= FITS_FROM) {
       check(
-        `at ${width} px the six effect columns — sort · flow · feedback · transform · colour · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
+        `at ${width} px the seven effect columns — ${COLUMNS_SAID} — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
         c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
           COLUMN_NAMES.every((name) => {
             const r = rect(colHead(name));
             return vis(colHead(name)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
           }) &&
           // …and the last column's rows clear the fold button's corner.
-          AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= cr.right + 1)
+          colRows('grain').filter(vis).every((r) => rect(r).right <= cr.right + 1)
       );
     } else {
-      // Under 1634 the six do not all fit: they are laid out at their
+      // Under 1852 the seven do not all fit: they are laid out at their
       // 204 px minimum and the LANE scrolls sideways to reach the last —
       // the page and the strip themselves never do (checked above).
-      const widths = COLUMN_NAMES.map((name) => rect(q(name === 'audio' ? `.row[data-key="${AUDIO_HANDLES[0]}"]` : `#controls .group[data-group="${name}"] .row`)).width);
+      const widths = COLUMN_NAMES.map((name) => rect(colRows(name)[0]).width);
       // (instant: the lane's own scroll-behavior is smooth)
       c.scrollTo({ left: c.scrollWidth, behavior: 'instant' });
-      const lastSeen = AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= rect(c).right + 1);
+      const lastSeen = colRows('grain').filter(vis).every((r) => rect(r).right <= rect(c).right + 1);
       c.scrollTo({ left: 0, behavior: 'instant' });
       check(
-        `at ${width} px the six effect columns are all laid out, each at the 204 px minimum (${widths.map(Math.round).join(', ')}), and the lane scrolls sideways to bring the last into view (${c.scrollWidth} in ${c.clientWidth} px)`,
+        `at ${width} px the seven effect columns are all laid out, each at the 204 px minimum (${widths.map(Math.round).join(', ')}), and the lane scrolls sideways to bring the last into view (${c.scrollWidth} in ${c.clientWidth} px)`,
         c.scrollWidth > c.clientWidth + 1 && COLUMN_NAMES.every((name) => vis(colHead(name))) &&
           widths.every((cw) => Math.abs(cw - 204) <= 9) && lastSeen &&
           rect(colHead('sort')).left >= cr.left - 1 && rect(colHead('feedback')).right <= cr.right + 1
       );
     }
     check(
-      `at ${width} px each effect column stands alone, in order — sort · flow · feedback · transform · colour · audio — each right of the last, and no where, body or smear column`,
+      `at ${width} px each effect column stands alone, in order — ${COLUMNS_SAID} — each right of the last, and no where, body or smear column`,
       COLUMN_NAMES.every((name, i) => i === 0 || rect(colHead(name)).left > rect(colHead(COLUMN_NAMES[i - 1])).right) &&
         !q('#controls .group[data-group="gate"]') && !q('#controls .group[data-group="body"]') && !q('#controls .group[data-group="smear"]')
     );
@@ -2644,10 +2751,7 @@ async function tier3() {
       const spilled = COLUMN_NAMES
         .filter((name) => {
           const left = rect(colHead(name)).left;
-          const rows = (name === 'audio'
-            ? AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`))
-            : [...q(`#controls .group[data-section="video"][data-group="${name}"]`).querySelectorAll('.row')]
-          ).filter(vis);
+          const rows = colRows(name).filter(vis);
           return !rows.length || rows.some((r) => Math.abs(rect(r).left + 4 - left) > 6);
         });
       check(
@@ -2767,7 +2871,20 @@ async function tier3() {
           tops[0] >= ah.bottom - 1 && Math.abs(tops[0] - cr.top - 56) <= 3 &&
           tops.every((t, i) => i === 0 || Math.abs(t - tops[i - 1] - 28) <= 1) &&
           rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
-          !q('#controls .group[data-section="audio"]:not(.engine)')
+          [...d.querySelectorAll('#controls .group[data-section="audio"]:not(.engine)')].map((g) => g.dataset.group).join() === 'grain'
+      );
+      // The grain column (round 10): Audio's second effect, so it has a
+      // caption — on the lane's first cell, like every Video caption — and
+      // at rest one row beneath it, the grain knob; its four shaping rows
+      // are hidden until grain comes up (checked at 1920, below).
+      const gh = groupHead('audio', 'grain');
+      const gRows = colRows('grain');
+      check(
+        `at ${width} px the grain column is its caption on the first cell and, at rest, the grain row alone beneath it, right of Audio’s own column`,
+        vis(gh) && gh.textContent.trim() === 'grain' && Math.abs(rect(gh).bottom - cr.top - 28) <= 6 &&
+          gRows.filter(vis).map((r) => r.dataset.key).join() === 'audioGrain' &&
+          Math.abs(rect(gRows[0]).top - cr.top - 28) <= 3 && Math.abs(rect(gRows[0]).left + 4 - rect(gh).left) <= 6 &&
+          rect(gh).left > rect(rows[0]).right - 5
       );
     }
     check(
@@ -2857,10 +2974,45 @@ async function tier3() {
     await sleep(60);
     f.remove();
   }
-  check(
-    `the effect columns spread with the width: the sort column is wider at 1920 px than at 1280 (${WIDTHS.map((x) => Math.round(sortWidth[x])).join(' · ')} px)`,
-    sortWidth[1920] > sortWidth[1280] + 40 && WIDTHS.every((x, i) => i === 0 || sortWidth[x] >= sortWidth[WIDTHS[i - 1]] - 0.5)
-  );
+  {
+    // Seven columns only come into view at 1852, so up to 1920 a column has
+    // barely left its 204 px floor; the spread to the 340 px cap is checked
+    // on one frame wide enough to reach it.
+    const f = await bootFrame('./panel-frame.html?layout=strip', 3000, STRIP_HEIGHT);
+    const wide = f.contentWindow.document.querySelector('.row[data-key="threshold"]').getBoundingClientRect().width;
+    const c3 = f.contentWindow.document.querySelector('#controls');
+    const fits3 = c3.scrollWidth <= c3.clientWidth + 1;
+    f.remove();
+    check(
+      `the effect columns spread with the width: never narrower as the frame grows (${WIDTHS.map((x) => Math.round(sortWidth[x])).join(' · ')} px at ${WIDTHS.join(' · ')}), at their floor while the lane scrolls, wider at 1920 than at 1280, and at the 340 px cap on a 3000 px frame (${Math.round(wide)} px)`,
+      sortWidth[1920] > sortWidth[1280] + 5 && WIDTHS.every((x, i) => i === 0 || sortWidth[x] >= sortWidth[WIDTHS[i - 1]] - 0.5) &&
+        Math.abs(wide - 348) <= 2 && fits3
+    );
+  }
+
+  {
+    // The grain column with grain up (round 10): its caption and five rows
+    // — six of the eight lane cells — in one column, and the lane no wider
+    // for it: at 1920 the seven columns are still all in view.
+    const f = await bootFrame(`./panel-frame.html?layout=strip&seed=${encodeURIComponent(JSON.stringify({ audioGrain: 0.5 }))}`, 1920, STRIP_HEIGHT);
+    const d = f.contentWindow.document;
+    const c = d.querySelector('#controls');
+    const rect = (el) => el.getBoundingClientRect();
+    const rows = [...d.querySelectorAll('#controls .group[data-group="grain"] .row')];
+    const seen = rows.filter((el) => el.getClientRects().length > 0);
+    const tops = seen.map((el) => rect(el).top);
+    const ok =
+      seen.map((el) => el.dataset.key).join() === 'audioGrain,audioGrainSize,audioGrainScatter,audioGrainPitch,audioGrainHold' &&
+      seen.every((el) => Math.abs(rect(el).left - rect(seen[0]).left) < 1) &&
+      tops.every((t, i) => i === 0 || Math.abs(t - tops[i - 1] - 28) <= 1) &&
+      rect(seen[seen.length - 1]).bottom <= rect(c).bottom + 1 && seen.every((el) => rect(el).right <= rect(c).right + 1) &&
+      c.scrollWidth <= c.clientWidth + 1 && c.scrollHeight <= c.clientHeight + 1;
+    f.remove();
+    check(
+      'at 1920 px with grain up the grain column is its caption and five rows (grain · size · scatter · pitch · hold) in one column, six of its eight cells, and the lane is no wider',
+      ok
+    );
+  }
 
   // -- the strip at rest: the rail, RAIL_HEIGHT tall, at laptop-to-desktop widths --
   for (const width of WIDTHS) {

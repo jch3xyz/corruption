@@ -19,7 +19,8 @@ motion, level). The table is in panel order, group by group: each effect
 group holds only its handles, and the engines hold setup plus what shapes
 rather than steers. **Round 9 (John's field data, 2026-12-06)** redrew the
 groups: Video is sort · flow · feedback · engine, and Audio is one effect —
-five handles with no group, then its engine. **Round 10** added
+five handles with no group, then its engine (and since round 10 a second
+effect between them, **grain**: the layer that feeds the body). **Round 10** added
 **transform** between feedback and the engine: the drift pad, the
 zoom · twist pad, and beneath them the mirrors; and then **colour**: the
 hue and the channel split.
@@ -73,6 +74,12 @@ hue and the channel split.
 | `audioFbDecay` | tail | **0.999** | 0.8–0.999 | *Audio fb only.* The smear's **tail length** — and only that since 2026-08-13. Maps to loop gain 0.5–0.95, the visual `decay` (trail) knob's range, so it feels like the same knob. |
 | `audioFbReturn` | level | **0.75** | 0–1 | *Audio fb only.* How loud the wash sits, as a **fraction of the loop gain**. Tail and level used to be one number: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20× above whatever just arrived and buries it; **1 = that old behaviour exactly.** **0.75 since 2026-12-06**: John rides it between 0.5 and 0.99, and the default is the middle of that. It was 0.25 from the 2026-08-13 rework, the measured setting at which the output follows the source (with dry 1 — envelope correlation 0.94; see the resting-state note below). |
 | `audioFbWobble` | wobble | **0.01** | 0–0.4 | *Audio fb only.* Delay wobble depth — the tape-warble on the echo stack. 0 = no wobble, a static echo stack. **0.01 since 2026-12-06**, John's gallery setting: a trace that keeps the wash alive, and "any higher becomes harder to listen to continuously" — though in performance he rides it for an audible change. Until 2026-08-12 this rode the visual `driftY` slider; detangled so performing the video never bends the sound. |
+| **Audio · grain** (round 10: a captioned group after the five handles; the four below `audioGrain` are hidden while it is 0) | | | | |
+| `audioGrain` | grain | **0** | 0–1 | The grain layer: how much of what feeds the body is grains of the stream rather than the stream itself (equal-power). **0 = the layer does not run and allocates nothing** — the sound is the round-9 sound bit for bit. See *The grain layer*, below. |
+| `audioGrainSize` | size | **120** | 10–500 ms | Grain length. Short = fragments, long = whole syllables. Also the delay at scatter 0 and, held at scatter 0, twice the stutter's period. |
+| `audioGrainScatter` | scatter | **0.3** | 0–1 | Where grains are drawn from: 0 = the latest slice (the stream, one grain late; held, the stutter), 1 = anywhere in the 3 s memory (the cloud). Also sets the overlap, 2 → 8. |
+| `audioGrainPitch` | pitch | **0** | 0–1 | The share of grains played off-speed, drawn evenly from an octave down (0.5×), an octave up (2×) and a fifth up (1.5×). |
+| `audioGrainHold` | hold | **off** | on/off | Stops the memory recording: the grains keep playing what is held. A hold with an unfilled memory keeps listening until it fills. **Never in a preset** (a gesture, like `keyframe`). Released by the element's mute; cut by pause. |
 | **Audio · engine (folded)** | | | | |
 | `audioFeedback` | smear | **on** | on/off | The smear: the engine's output recirculates through a 0.35 s delay line (0.1 Hz wobble, tanh-clipped write-back), continuously — see `audioFbClear`. **Its switch is in the engine since round 9** (John never turns it off); tail, level and wobble, among the handles, still hide when it is off. |
 | `audioBodyMix` | body amount | **2** | 0–2 | How loud the resonant part sits beside the direct path: the output is `direct·x + bodyMix·resonant`. **2, the top, since 2026-12-06** — John always runs it there, so the row is filed in the engine (it was 1, and a body handle, from the 2026-08-13 rework until round 9). Making the bank a filter cost lattice salience (25 → ~7 measured at 1, raw audio being 5.6); this is the knob that buys it back. |
@@ -149,6 +156,109 @@ taps are permanent, disable is a gain bypass; every input sample is
 finiteness-checked before recursive state; the output gate snaps to exact
 zeros once input is absent and the engine reaches the floor; `process()`
 never throws (a dead processor is permanently silent media).
+
+## The grain layer (round 10; John, 2026-12-06: "granular audio")
+
+John asked for it and chose its shape: **all four of hold/freeze, cloud,
+stutter and pitch scatter, entering before the body.** `GrainLayer`
+(`audio/dsp.js`, pure) keeps a 3 s memory of the stream and replays it as
+overlapping Hann-windowed grains; the body's input becomes
+`cos(g·π/2)·stream + sin(g·π/2)·grains`. The grains are made of nothing but
+the input, so it is still a process done to the audio, and everything after
+it — the body, the smear, the clip — is untouched. With dry up the grains
+are heard raw; with dry at 0 (the resting state) they change what the body
+is rung by.
+
+It is neither retired audio design. `audio-v1` **sorted** spectral grains
+(the pixel sort's grammar, mirrored): nothing here is ordered or compared.
+The timebase engine was a 45 s reservoir whose heads **replaced** the body:
+this is a short memory in front of the body, 0 at rest, and at 0 it does not
+exist.
+
+**One mechanism, four sounds.**
+
+| | how it is played | what the layer does |
+|---|---|---|
+| (scatter 0, not held) | — | every grain reads the latest slice; Hann at overlap 2 tiles, so the output **is** the input, one grain length late (measured: bit-exact, 5761 samples at 120 ms) |
+| **cloud** | scatter up | grains start anywhere in the last 3 s; the envelope correlation with the source falls from 1.00 to 0.03 on the syllabic probe while its spectrum keeps its shape |
+| **freeze** | hold | the memory stops recording; six seconds after the source stops a held texture is still at −0.6 dB re the source |
+| **stutter** | hold, scatter 0, a short size | the one held slice repeats at **half the grain length** (40 ms grains: periodic at 960 samples, autocorrelation 1.0000) |
+| **shimmer** | pitch up | that share of the grains plays at 0.5×, 2× or 1.5×; a 440 Hz sine at pitch 1 comes out at 220, 880 and 660 Hz (28 / 35 / 37 %) and not at 440 |
+
+**The numbers.**
+
+- **Memory:** 3 s per channel, 576 kB at 48 kHz (1.15 MB for a stereo tap),
+  allocated the first time grain rises above 0 and never before. At grain 0
+  the layer does not run: 56 renders through the real `process()` hash
+  identically before and after it was written.
+- **Voices:** 16, allocated once. Overlap is `2 + 6·scatter`: 2 where the
+  grains all read the same slice (the least that tiles a Hann window), 8 for
+  a dense cloud; spawn times jitter by ± scatter/2 of the interval.
+- **Level law:** `1` at scatter 0 (coherent copies summing to exactly 1),
+  `1/√(0.375·overlap)` above it (grains from different moments add in
+  power; 0.375 is the mean of Hann²). Measured within ±0.11 dB of the
+  stream across scatter 0 / 0.5 / 1 on noise and on the syllabic probe; the
+  worst case is pitch 1 at scatter 0, −2.1 dB (off-speed grains are not
+  coherent there). The mix against the stream is **equal-power**: grains are
+  at least one grain length away from the stream, so the two are incoherent
+  and a linear crossfade would dip 3 dB at the middle (measured at grain
+  0.5: 0.01 dB on noise, −0.35 dB on the probe).
+- **Whole-sample starts.** A grain begins a whole number of samples back, so
+  at speed 1 it reads the memory's own samples with no interpolation.
+  (Starting at a random fraction cost white noise a third of its power to
+  linear interpolation — measured, −1.8 dB — before that.) Off-speed grains
+  interpolate linearly.
+- **Stereo:** one set of grains reads every channel at the same positions,
+  so the image is the source's.
+- **Deterministic:** a `mulberry32` PRNG seeded from a constant; two renders
+  are bit-identical, and so is the same input in blocks of 1, 37 or 500
+  samples.
+- **Size** is a linear slider, 10–500 ms by 5, 120 at rest; the length is
+  rounded to an even number of samples so half a grain is whole.
+
+**Hold, silence, pause, mute.**
+
+- *Not held*, "silence in, silence out" holds as before: the memory drains
+  within its three seconds and the output falls to exact zeros.
+- *Held*, the texture sustains through quiet passages — that is its point.
+  The silence gate cannot close on it, because the gate closes on the
+  **output** floor and a held texture keeps the output above it. If the gate
+  does close (a held texture too quiet to hear), the body and smear reset as
+  always but the held memory is kept.
+- **A hold with nothing captured is never silent:** while the memory has not
+  filled once, a hold keeps recording, then freezes.
+- **Letting go starts the memory over.** The frozen material is not the
+  recent past, and the seam where recording resumes would click inside any
+  grain that read across it; so the grains already sounding finish their
+  windows while the stream fades back in under them, and new grains come
+  from new sound.
+- **Pause and ended** go through the existing bypass: the wet gain ramps to
+  0 (30 ms time constant) and the worklet's input is disconnected 150 ms
+  later, so it idles. A held texture is cut with everything else and is
+  still there when playback resumes.
+- **Mute and volume 0** act upstream of the tap, so a held texture would
+  sound straight through the user's mute. `AudioJob` listens for
+  `volumechange` and reports audibility; the graph forwards a `grainGate`
+  message on a change; the worklet fades the grains to exact zeros in
+  200 ms and holds them there, and fades them back when it reopens
+  (reopening also lifts the silence gate, so the texture returns even if the
+  source is still quiet). The tap, the body and the smear are left as they
+  were — this is not a bypass.
+- **Known limit:** lowering the element's volume *without* muting quiets
+  the stream but not what is already held; the held texture keeps the level
+  it was captured at until the hold is released.
+- **The hold is latched and stored**, like every switch: left on, each new
+  source records its first three seconds and freezes. Presets neither
+  capture nor load it (`PRESET_EXCLUDED`).
+
+**Measured where it can be:** the audio suite's grain tiers (pure DSP and
+through the worklet), and its live tier in a visible tab — the knobs reach a
+real tap, the memory is allocated only once grain is up, and muting the
+element closes the gate. That mute and volume act upstream of the tap was
+measured in the app's Chromium pane on a `MediaElementAudioSourceNode`:
+muted reads exactly 0, volume 0.3 reads 0.30 of full, volume 0 reads 0.
+**Not verified:** how any of it sounds — nothing here was judged by ear —
+and the layer on a real page in John's own Chrome.
 
 ## The text mode (`textScramble`, ON in the resting state)
 
@@ -379,6 +489,11 @@ the groups around what he actually plays:
   The **engine** holds the smear's own switch, body amount, ring time, drive
   (all three always at the top in his use), max sources, smear clear, clear
   fade s and clear min/max s. The `audio` master is the chip above.
+  **Round 10 added a second audio effect, grain** — a captioned group after
+  the five handles (which stay caption-less: they are the main effect, and
+  the header is their caption): grain · size · scatter · pitch · hold. The
+  last four hide while grain is 0, so at rest the group is its caption and
+  one row.
 - **Text** has no section: it is the chip and nothing else.
 
 The trade-off, stated (Nielsen 8 against 6): the smear's switch now sits in
@@ -394,14 +509,15 @@ trail, blend, blend amount, clear buffer), transform 6 (caption, two
 pads of two cells each, mirrors — 7 with mirror angle, while there are
 mirrors), colour 4 (caption, the hue's knob, the split pad's two cells) and
 Audio 7 (its header takes two cells for the
-status line, then the five handles). The Video engine is 7 rows, one column when
+status line, then the five handles) and grain 2 (its caption and the grain
+row — 6 with grain up: size, scatter, pitch and hold beneath). The Video engine is 7 rows, one column when
 unfolded; the Audio engine is 9 (6 with smear clear off, as at rest), so
-with smear clear on it spills two rows into a second column. **Six effect
-columns are in view with no sideways scroll from 1634 px up (measured: the
-lane needs 1334 px and gets the frame's width less 300) — 1728 and 1920
-of the tested widths; at 1512, 1440 and 1280 the lane scrolls sideways**
-(below; four fitted 1280 in round 9, five fitted 1440 with transform, and
-colour is the sixth).
+with smear clear on it spills two rows into a second column. **Seven effect
+columns are in view with no sideways scroll from 1852 px up (measured: the
+lane needs 1552 px and gets the frame's width less 300) — 1920 of the
+tested widths; at 1728, 1512, 1440 and 1280 the lane scrolls sideways**
+(below; four fitted 1280 in round 9, five fitted 1440 with transform, six
+1634 with colour, and grain is the seventh).
 
 Both **engine** groups start folded behind a disclosure (`engine ▸`; click
 for `engine ▾`). The folded rows still exist — presets and storage
@@ -687,17 +803,18 @@ talks to the strip (`toggle`, `ready`).
   - **The mixer (240 px).** The panel's mixer layout: the global block as a
     260 px cluster at the left (title, A/B, chips, presets and the prefs
     line, which wraps inside the cluster). Then the sections as columns in a lane — **sort ·
-    flow · feedback · transform · colour · audio, all six in view with no
-    sideways scroll from 1634 px up (1728 and 1920 of the tested widths);
-    at 1512, 1440 and 1280 the lane scrolls sideways** (round 10:
-    transform took a column, then colour. Round 9's four fitted 1280 and
-    five fitted 1440; John's ask — video and audio controls at hand
-    without horizontal scrolling — now holds from 1634, which his own
-    ~2000 px screen clears and a 1440 or 1512 laptop does not; with
+    flow · feedback · transform · colour · audio · grain, all seven in view
+    with no sideways scroll from 1852 px up (1920 of the tested widths);
+    at 1728, 1512, 1440 and 1280 the lane scrolls sideways** (round 10:
+    transform took a column, then colour, then grain. Round 9's four fitted
+    1280, five fitted 1440 and six 1634; John's ask — video and audio
+    controls at hand without horizontal scrolling — now holds from 1852,
+    which his own ~2000 px screen clears and a laptop does not; with
     feedback off the transform column keeps only its mirrors and the
     colour column stays whole). The Audio column
     has no caption: its header and status line take the first two cells and
-    the five handles fall beneath. The lane is eight rows of 28 px:
+    the five handles fall beneath. The grain column to its right is headed
+    by its own caption on the first cell, like the Video columns. The lane is eight rows of 28 px:
     12 px type, a 6 px slider track with a 16 px thumb, 58 px value fields
     (so *-0.0025* fits). **The columns spread with the width** (John,
     2026-10-12: the mixer left most of a wide screen empty):
@@ -758,17 +875,19 @@ talks to the strip (`toggle`, `ready`).
 **Verified** (headless Chrome, `node test/headless.mjs panel strip text`,
 2026-10-12: panel 299/299, strip 52/52, text 35/35): the prefs row, its
 three options and its storage; the mixer at 240 px tall and 1280, 1440,
-1512, 1728 and 1920 wide (since round 10: six effect columns — sort · flow ·
-feedback · transform · colour · audio — in view with no sideways scroll at
-1728 and 1920, all six laid out at 1280, 1440 and 1512 with the lane
-scrolling to the last; each its own
+1512, 1728 and 1920 wide (since round 10: seven effect columns — sort · flow ·
+feedback · transform · colour · audio · grain — in view with no sideways
+scroll at 1920, all seven laid out at 1280, 1440, 1512 and 1728 with the
+lane scrolling to the last; the grain column its caption and one row at
+rest, its caption and five rows with grain up; each its own
 column, rows fitting, the flow column its caption and four rows, the
 transform column its caption and two pads of two cells each with every
 part inside its row, then mirrors and — with mirrors up — the angle knob,
 seven cells of eight and the lane no wider, the colour column its caption,
 the hue's knob and the split pad between transform and Audio, the Audio column its header and five rows with no
-caption, clear buffer ending the feedback column, the sort column more than 40 px wider at
-1920 than at 1280 and never narrower as the width grows, the cluster in
+caption, clear buffer ending the feedback column, the sort column never
+narrower as the width grows, wider at 1920 than at 1280 and at its 340 px
+cap on a 3000 px frame, the cluster in
 view, and **no descendant of the cluster crossing the lane's left edge** —
 the guard the *panel lives in* / *flow scale* overlap escaped, because the
 old check measured only the four containers, whose own boxes never crossed;
