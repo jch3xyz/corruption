@@ -23,22 +23,27 @@ const BODY_STATE_CAP = 0.35; // per-mode amplitude bound (hard backstop)
 const BODY_OUT_GAIN = 0.4;
 const BODY_CONT_BOOST = 4; // continuous-path peak gain = amp × this
 
+// The resting state, kept equal to params.js DEFAULTS through graph.js's
+// workletParams() (the audio harness renders both and compares them bit for
+// bit). The values are John's gallery settings (2026-12-06): the body at
+// full, no dry, a loud wash with a trace of wobble.
 const DEFAULT_PARAMS = {
-  direct: 1, // the direct signal INSIDE the DSP. 0 = the pre-2026-08-13
-  //           behaviour, where the output never contained the input at all
-  bodyMix: 1, // resonant part against the direct path — the identity dial
+  direct: 0, // the source's own level INSIDE the DSP, summed with the body.
+  //           0 = only the body is heard, rung by the source; up = the
+  //           source itself comes through (a played knob since round 9)
+  bodyMix: 2, // how loud the resonant part sits (0–2)
   sustain: 12,
   drive: 1.0,
   fb: true,
   fbDecay: 0.999,
-  fbReturn: 0.25, // wash level as a FRACTION OF THE LOOP GAIN, so 1 is
-  //                 exactly the pre-2026-08-13 behaviour. Split out because
-  //                 one number used to set both the tail length and the wash
-  //                 level: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20×
-  //                 over the direct sound and buries whatever is playing.
+  fbReturn: 0.75, // wash level as a FRACTION OF THE LOOP GAIN. Split from
+  //                 the tail on 2026-08-13 because one number used to set
+  //                 both the tail length and the wash level: at loop gain
+  //                 0.95 the wash settles ~1/(1−g) ≈ 20× over what feeds it.
+  //                 1 is exactly that old behaviour.
   fbClear: false, // smear runs continuous by default: gain < 1 IS its decay
   fbClearS: 1, // when clearing: fade the wash over ~this long; 0 = hard cut
-  wobble: 0, // delay wobble depth, 0..0.4; 0 = a static echo stack
+  wobble: 0.01, // delay wobble depth, 0..0.4; 0 = a static echo stack
   clearMinS: 1, // when clearing: the smear's own keyframe window —
   clearMaxS: 60, // decoupled from the visual reset rhythm (2026-08-12)
 };
@@ -104,9 +109,11 @@ class BodyEngine {
     // The bank is a FILTER, not a synth: the direct signal is summed with the
     // resonators, so the source passes through the apparatus instead of only
     // driving it. `direct` is deliberately not scaled by `drive` — drive is
-    // strike force into the modes, not a level for the transmission.
-    const direct = p.direct ?? 1;
-    const bodyMix = p.bodyMix ?? 1;
+    // strike force into the modes, not a level for the transmission. Where
+    // `direct` RESTS is John's call: 0 since 2026-12-06 (only the bank is
+    // heard — still a filter of the stream, since the drive is continuous).
+    const direct = p.direct ?? DEFAULT_PARAMS.direct;
+    const bodyMix = p.bodyMix ?? DEFAULT_PARAMS.bodyMix;
     for (let s = 0; s < n; s++) {
       // The stream drives the body always, bounded by resonz normalization
       // + caps.
@@ -197,10 +204,10 @@ class FeedbackLayer {
     // that is why the piece sounded the same on every video: at gain 0.95 the
     // recirculating wash settles ~1/(1−g) ≈ 20× above whatever just arrived.
     // fbReturn 1 reproduces the old behaviour exactly.
-    const gain = Math.min(0.95, 0.5 + (((p.fbDecay ?? 0.96) - 0.8) / 0.199) * 0.45);
-    const ret = gain * Math.min(1, Math.max(0, p.fbReturn ?? 0.25));
+    const gain = Math.min(0.95, 0.5 + (((p.fbDecay ?? DEFAULT_PARAMS.fbDecay) - 0.8) / 0.199) * 0.45);
+    const ret = gain * Math.min(1, Math.max(0, p.fbReturn ?? DEFAULT_PARAMS.fbReturn));
     const base = 0.35 * this.sr;
-    const modDepth = Math.min(0.4, Math.abs(p.wobble ?? 0));
+    const modDepth = Math.min(0.4, Math.abs(p.wobble ?? DEFAULT_PARAMS.wobble));
     const phaseInc = (2 * Math.PI * 0.1) / this.sr;
 
     // The keyframe — optional for audio, and OFF by default (John's call:

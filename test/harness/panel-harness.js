@@ -34,6 +34,14 @@
 // row is hidden twice — by the fold and by its gate — and the checks read
 // `hidden`/`data-gate` rather than visibility for those.
 //
+// Round 9 (John's field data, 2026-12-06): Video is sort · flow · feedback ·
+// engine — the where group dissolved into sort, flow scale and flow speed
+// came up beside the direction, ribbons went to the engine, clear buffer
+// ends the feedback column — and Audio is one effect: mix · dry · tail ·
+// level · wobble under the section header with no group, the smear's switch
+// and the body's knobs in the engine. Four mixer columns, in view from
+// 1280 px. The audio defaults are his gallery settings.
+//
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/panel.html
 
 import { DEFAULTS } from '../../source/content/params.js';
@@ -71,27 +79,27 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 
 // The regrouped sections (design review M4/M8; the handles round, John
 // 2026-10-12: each effect column holds only its handles, the rest is filed
-// in the engine), in render order: rows that sit above the groups, then each
-// group's rows. Key → the player's label.
+// in the engine; round 9, John's field data 2026-12-06: Video is sort ·
+// flow · feedback · engine, and Audio is one effect — five handles with no
+// group, then the engine), in render order: rows that sit above the groups,
+// then each group's rows. Key → the player's label.
 const LAYOUT = {
   video: {
     loose: [],
     groups: [
-      ['sort', ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak']],
-      ['feedback', ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix']],
-      ['gate', ['motionGate', 'edgeGate']],
-      ['engine', ['keyframe', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'flowScale', 'flowSpeed', 'resetMinS', 'resetMaxS']],
+      ['sort', ['threshold', 'sortKey', 'temperature', 'edgeGate', 'motionGate']],
+      ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
+      ['feedback', ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix', 'keyframe']],
+      ['engine', ['streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'resetMinS', 'resetMaxS']],
     ],
   },
   audio: {
-    loose: [],
+    loose: ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'],
     groups: [
-      ['body', ['audioMix', 'audioBodyMix', 'audioSustain', 'audioDrive']],
-      ['smear', ['audioFeedback', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble']],
       [
         'engine',
         [
-          'audioDirect', 'audioMaxTaps',
+          'audioFeedback', 'audioBodyMix', 'audioSustain', 'audioDrive', 'audioMaxTaps',
           'audioFbClear', 'audioFbClearS', 'audioFbClearMinS', 'audioFbClearMaxS',
         ],
       ],
@@ -210,9 +218,16 @@ function tier1() {
     'the tips the review named lead with what you see or hear',
     byKey.threshold.tip.startsWith('How much of the picture is sorted. 0 = untouched; 1 = everything but true black, which always holds as a barrier. The most expressive knob.') &&
       byKey.temperature.tip.startsWith('Random swaps on top of the sort. 0 = clean ribbons; up = grain and shimmer.') &&
-      byKey.audioBodyMix.tip.startsWith('How much of the resonant body you hear against the source. 0 = source only, 2 = all body.') &&
-      byKey.audioDirect.tip.startsWith('The untouched source mixed back in. Up = intelligible again, which defeats the piece; kept for comparison.') &&
+      byKey.audioBodyMix.tip.startsWith('How loud the resonant body rings. 0 = none of it, only what dry lets through; 2 = the body at full, where the piece rests.') &&
+      byKey.audioDirect.tip.startsWith('The source itself, let through the process. 0 = only the body is heard, rung by the source; up = the words and the tune come through.') &&
       byKey.audioMix.tip.startsWith('Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus.')
+  );
+  // Round 9: dry is a played control, so its tip no longer calls it a
+  // comparison aid or says it defeats the piece, and mix no longer sends the
+  // reader to the engine to find it.
+  check(
+    'dry reads as a played control (no "kept for comparison", no "defeats the piece"), and mix points to it as the next knob, not under engine',
+    !/comparison|defeats/.test(byKey.audioDirect.tip) && !/under engine/.test(byKey.audioMix.tip) && /dry, the next knob down/.test(byKey.audioMix.tip)
   );
   // The handles round renamed five rows for the result; each tip's first
   // sentence says that result before anything about the machine.
@@ -246,13 +261,14 @@ function tier1() {
       /dark barrier still holds/.test(byKey.sortKey.tip) && /Shapes images too/.test(byKey.sortKey.tip)
   );
   // Direction (round 8 part 2): the panel's first knob — an angle in whole
-  // degrees that wraps (0–359), 0 at rest, after sort by and before flow.
+  // degrees that wraps (0–359), 0 at rest. Since round 9 it heads the flow
+  // group, right above flow.
   check(
-    'direction: a wrapping knob, 0–359 in whole degrees, 0 at rest, between sort by and flow, tip naming the four quarters',
+    'direction: a wrapping knob, 0–359 in whole degrees, 0 at rest, first in the flow group with flow right after it, tip naming the four quarters',
     byKey.angle?.type === 'knob' && byKey.angle.wrap === true && byKey.angle.label === 'direction' &&
       byKey.angle.min === 0 && byKey.angle.max === 359 && byKey.angle.step === 1 && DEFAULTS.angle === 0 &&
-      byKey.angle.group === 'sort' && numeric.includes(byKey.angle) &&
-      DEFS.indexOf(byKey.angle) === DEFS.indexOf(byKey.sortKey) + 1 &&
+      byKey.angle.group === 'flow' && numeric.includes(byKey.angle) &&
+      DEFS.find((d) => d.section === 'video' && d.group === 'flow') === byKey.angle &&
       DEFS.indexOf(byKey.flowAmount) === DEFS.indexOf(byKey.angle) + 1 &&
       byKey.angle.tip.startsWith('Which way the sort climbs: 0 = up, 90 = right, 180 = down, 270 = left.') &&
       /45° steps/.test(byKey.angle.tip) && /Shapes images too/.test(byKey.angle.tip)
@@ -269,11 +285,25 @@ function tier1() {
   // What left the effect columns for the engines, in order: the engines
   // hold setup plus everything demoted, and nothing else.
   check(
-    'the engines hold exactly their setup plus the demoted keys, in order (the clear button first; flow shape and clear rhythm; dry first)',
+    'the engines hold exactly their setup plus the demoted keys, in order (ribbons first, flow mode and the clear rhythm; the smear switch first, then the body, sources and the smear clears)',
     DEFS.filter((d) => d.section === 'video' && d.group === 'engine').map((d) => d.key).join() ===
-      'keyframe,passes,maxRes,maxVideos,flowMode,flowScale,flowSpeed,resetMinS,resetMaxS' &&
+      'streak,passes,maxRes,maxVideos,flowMode,resetMinS,resetMaxS' &&
       DEFS.filter((d) => d.section === 'audio' && d.group === 'engine').map((d) => d.key).join() ===
-        'audioDirect,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
+        'audioFeedback,audioBodyMix,audioSustain,audioDrive,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
+  );
+  // Round 9: the flow's size and pace are handles (John: "impactful enough
+  // to be in the main controls"), right under the flow row that gates them.
+  check(
+    'flow scale and flow speed are handles in the flow group, directly under flow',
+    byKey.flowScale.group === 'flow' && byKey.flowSpeed.group === 'flow' &&
+      DEFS.indexOf(byKey.flowScale) === DEFS.indexOf(byKey.flowAmount) + 1 &&
+      DEFS.indexOf(byKey.flowSpeed) === DEFS.indexOf(byKey.flowScale) + 1
+  );
+  // Round 9: John's gallery settings are the resting state of the sound.
+  check(
+    'the audio defaults are John’s gallery settings: body amount 2, dry 0, level 0.75, wobble 0.01, with ring time 12, drive 1 and the smear on at tail 0.999',
+    DEFAULTS.audioBodyMix === 2 && DEFAULTS.audioDirect === 0 && DEFAULTS.audioFbReturn === 0.75 && DEFAULTS.audioFbWobble === 0.01 &&
+      DEFAULTS.audioSustain === 12 && DEFAULTS.audioDrive === 1 && DEFAULTS.audioFeedback === true && DEFAULTS.audioFbDecay === 0.999
   );
   // -- pads: two numeric keys played as one 2-D surface --
   {
@@ -303,15 +333,17 @@ function tier1() {
       ) && PADS.drift.tip.startsWith('Which way the trail slides') && /up on the picture/i.test(PADS.drift.tip)
     );
   }
-  // The clear-buffer trigger (round 8): a counter at 0, a trigger row first
-  // in the Video engine, never in a preset; the feedback switch points to it.
+  // The clear-buffer trigger (round 8): a counter at 0, a trigger row, never
+  // in a preset. Since round 9 it is the feedback group's last row (where
+  // John first asked for it), and the feedback switch points down to it.
   check(
-    'clear buffer: keyframe is a trigger (a counter resting at 0) first in the Video engine, labelled clear buffer, tip leading with what you see',
+    'clear buffer: keyframe is a trigger (a counter resting at 0), the last row of the feedback group, labelled clear buffer, tip leading with what you see',
     DEFAULTS.keyframe === 0 && byKey.keyframe?.type === 'trigger' && byKey.keyframe.label === 'clear buffer' &&
-      byKey.keyframe.section === 'video' && byKey.keyframe.group === 'engine' &&
-      DEFS.find((d) => d.section === 'video' && d.group === 'engine') === byKey.keyframe &&
+      byKey.keyframe.section === 'video' && byKey.keyframe.group === 'feedback' &&
+      DEFS.filter((d) => d.section === 'video' && d.group === 'feedback').at(-1) === byKey.keyframe &&
       byKey.keyframe.tip.startsWith('Wipe the trail to a clean frame right now, on every video.') &&
-      byKey.keyframe.tip.endsWith('The random keyframe clock still runs.') && /clear buffer, under engine, wipes the trail now/.test(byKey.feedbackVideo.tip) &&
+      byKey.keyframe.tip.endsWith('The random keyframe clock still runs.') && /at once with clear buffer, below/.test(byKey.feedbackVideo.tip) &&
+      !/clear buffer, under engine/.test(byKey.feedbackVideo.tip) &&
       fmtValue(byKey.keyframe, 3) === '' && !numeric.includes(byKey.keyframe)
   );
   check('presets never capture or load the clear-buffer counter', PRESET_EXCLUDED.includes('keyframe'));
@@ -769,18 +801,18 @@ async function tier2() {
     );
   }
   check(
-    'each group shows a small caption: sort · feedback · where · engine, body · smear · engine',
+    'each group shows a small caption: sort · flow · feedback · engine in Video; Audio’s only group is its engine',
     [...doc.querySelectorAll('#controls .group-head')].map((h) => text(h).replace(/\s*[▸▾]$/, '')).join() ===
-      'sort,feedback,where,engine,body,smear,engine'
+      'sort,flow,feedback,engine,engine'
   );
   {
     const engineRows = (sec) =>
       [...doc.querySelectorAll(`#controls .group.engine[data-section="${sec}"] .group-rows > .row`)].flatMap(keysOf);
     check(
       'the rendered engines hold exactly the setup and the demoted keys, in order, beneath their caption',
-      engineRows('video').join() === 'keyframe,passes,maxRes,maxVideos,flowMode,flowScale,flowSpeed,resetMinS,resetMaxS' &&
+      engineRows('video').join() === 'streak,passes,maxRes,maxVideos,flowMode,resetMinS,resetMaxS' &&
         engineRows('audio').join() ===
-          'audioDirect,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
+          'audioFeedback,audioBodyMix,audioSustain,audioDrive,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
         ['video', 'audio'].every(
           (sec) => doc.querySelector(`#controls .group.engine[data-section="${sec}"] .group-rows`).firstElementChild.classList.contains('group-cap')
         )
@@ -791,9 +823,12 @@ async function tier2() {
     Object.entries(LABELS).every(([k, l]) => text(row(k).querySelector('label')) === l)
   );
   check(
-    'no section carries a master row: the chips are the masters, the body group follows the Audio header directly',
+    'no section carries a master row: the chips are the masters, and Audio’s five handles follow its header directly — mix first, no caption between, the engine after wobble',
     !row('audioEnabled') && !row('textScramble') && !$('#section-text') &&
-      $('#section-audio').nextElementSibling?.dataset.group === 'body'
+      $('#section-audio').nextElementSibling === row('audioMix') &&
+      LAYOUT.audio.loose.every((k, i, a) => i === 0 || row(k).previousElementSibling === row(a[i - 1])) &&
+      LAYOUT.audio.loose.every((k) => row(k).parentElement === $('#controls') && row(k).getClientRects().length > 0) &&
+      row('audioFbWobble').nextElementSibling?.dataset.group === 'engine'
   );
   check(
     'threshold is a plain slider: no captions at its ends, and its knob cell is the range input itself',
@@ -854,10 +889,10 @@ async function tier2() {
   {
     const kr = row('keyframe');
     const kb = kr?.querySelector('button.knob');
-    const firstEngineRow = doc.querySelector('#controls .group.engine[data-section="video"] .group-rows > .row');
+    const lastFeedbackRow = [...doc.querySelectorAll('#controls .group[data-section="video"][data-group="feedback"] .group-rows > .row')].at(-1);
     check(
-      'the clear-buffer row heads the Video engine and its knob cell is a "clear" button: no slider, no number field, an empty value cell',
-      firstEngineRow === kr && text(kr.querySelector('label')) === 'clear buffer' &&
+      'the clear-buffer row ends the feedback group, in view with the engines folded, and its knob cell is a "clear" button: no slider, no number field, an empty value cell',
+      lastFeedbackRow === kr && !kr.closest('.group.engine') && text(kr.querySelector('label')) === 'clear buffer' &&
         kb?.tagName === 'BUTTON' && kb.classList.contains('btn') && text(kb) === 'clear' && shown(kb) &&
         !kr.querySelector('input') && text(kr.querySelector('.value')) === '' && kr.dataset.param === 'keyframe' &&
         /leave it alone/.test(kr.dataset.hint)
@@ -1434,9 +1469,9 @@ async function tier2() {
     const holder = r.querySelector('input[type=range]');
     const turn = () => dial.querySelector('.dial-pointer').getAttribute('transform');
     check(
-      'the direction row is a knob between sort by and flow: a focusable dial (role slider) over a hidden range holder, one typed field',
+      'the direction row is a knob heading the flow group, right above flow: a focusable dial (role slider) over a hidden range holder, one typed field',
       r.classList.contains('knob-row') && text(r.querySelector('label')) === 'direction' &&
-        r.previousElementSibling === row('sortKey') && r.nextElementSibling === row('flowAmount') &&
+        r.previousElementSibling === null && r.closest('.group')?.dataset.group === 'flow' && r.nextElementSibling === row('flowAmount') &&
         dial?.getAttribute('role') === 'slider' && dial.tabIndex === 0 && shown(dial) &&
         holder?.hidden && holder.dataset.for === 'angle' && slider('angle') === holder &&
         !!field('angle') && r.children.length === 3 &&
@@ -1933,20 +1968,21 @@ async function tier2() {
   const offNote = (sec) => doc.querySelector(`#section-${sec} .off-note`);
   await setChip('audioEnabled', false);
   check(
-    'audio off: the section hides every group and row, disables the fields, and says which chip brings it back',
-    !shown(row('audioSustain')) && !shown(row('audioMix')) && !shown(row('audioDirect')) && !shown(row('audioDrive')) &&
+    'audio off: the section hides its five handles and its engine, disables the fields, and says which chip brings it back',
+    LAYOUT.audio.loose.every((k) => !shown(row(k)) && row(k).hidden && row(k).dataset.gate === 'audio') &&
+      !shown(row('audioSustain')) && !shown(row('audioDrive')) &&
       slider('audioSustain').disabled && field('audioSustain').disabled &&
-      slider('audioDrive').disabled && field('audioDrive').disabled &&
-      ['body', 'smear', 'engine'].every((g) => !groupShown('audio', g)) &&
+      slider('audioMix').disabled && field('audioMix').disabled &&
+      !groupShown('audio', 'engine') &&
       shown(offNote('audio')) && text(offNote('audio')) === 'off — switch audio on above' &&
       shown($('#section-audio h2'))
   );
   await setChip('audioEnabled', true);
   check(
-    'audio on: the groups and rows return and the note goes',
-    shown(row('audioSustain')) && !field('audioSustain').disabled &&
-      shown(row('audioDrive')) && !field('audioDrive').disabled &&
-      ['body', 'smear'].every((g) => groupShown('audio', g)) && !shown(offNote('audio'))
+    'audio on: the five handles and the engine (unfolded here) return and the note goes',
+    LAYOUT.audio.loose.every((k) => shown(row(k)) && !row(k).hidden && !field(k).disabled) &&
+      shown(row('audioSustain')) && !field('audioSustain').disabled &&
+      groupShown('audio', 'engine') && !shown(offNote('audio'))
   );
 
   // -- gated rows are hidden, not greyed (2026-10-11); the gating switch stays as the header --
@@ -1969,12 +2005,14 @@ async function tier2() {
     ['motionGate', 'decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix'].every((k) => gateSays(k, 'feedback')) &&
       shown(row('feedbackVideo')) && groupShown('video', 'feedback')
   );
-  // Round 8 part 3: follow motion sits in where but still reads the trail;
-  // edges reads the frame, so it stays.
+  // Round 9: the two gates sit in sort. Follow motion still reads the trail,
+  // so it hides with feedback; edges reads the frame, so it stays — and the
+  // clear-buffer button, the feedback group's last row, goes with its switch.
   check(
-    'feedback off: in where, follow motion hides (its gate is still feedback) while edges stays',
-    gateSays('motionGate', 'feedback') && ['edgeGate'].every((k) => shown(row(k)) && !row(k).hidden) &&
-      groupShown('video', 'gate') && text(doc.querySelector('#controls .group[data-section="video"][data-group="gate"] .group-head')) === 'where'
+    'feedback off: in sort, follow motion hides (its gate is still feedback) while edges and the rest stay; the where group is gone; clear buffer hides with its group’s knobs',
+    gateSays('motionGate', 'feedback') && ['threshold', 'sortKey', 'temperature', 'edgeGate'].every((k) => shown(row(k)) && !row(k).hidden) &&
+      groupShown('video', 'sort') && !doc.querySelector('#controls .group[data-group="gate"]') &&
+      row('keyframe').hidden && row('keyframe').dataset.gate === 'feedback'
   );
   await setToggle('feedbackVideo', true);
   // The clear timings live in the engine: gated by feedback all the same,
@@ -1987,15 +2025,23 @@ async function tier2() {
   type('flowAmount', '0');
   field('flowAmount').blur();
   await sleep(60);
-  check('flow at 0: the flow shape knobs hide; flow itself stays', ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')));
+  check(
+    'flow at 0: flow scale and flow speed hide right under it, flow mode in the engine; flow and the direction stay, and the flow group with them',
+    ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')) && shown(row('angle')) && groupShown('video', 'flow')
+  );
   fire(row('flowAmount'), 'dblclick');
   await sleep(60);
   check(
-    'flow back up: the shape knobs are ungated again (in the engine, where the fold decides whether they show)',
-    ['flowMode', 'flowScale', 'flowSpeed'].every(ungated)
+    'flow back up: scale and speed are back in view beneath it, and flow mode is ungated again (in the engine, where the fold decides whether it shows)',
+    ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && ungated('flowMode') &&
+      row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed')
   );
   await setToggle('audioFeedback', false);
-  check('smear off: tail, return, wobble and smear clear hide; the smear switch stays', ['audioFbDecay', 'audioFbReturn', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) && shown(row('audioFeedback')));
+  check(
+    'smear off (its switch is in the engine): tail, level, wobble and smear clear hide; mix and dry stay; the smear switch stays',
+    ['audioFbDecay', 'audioFbReturn', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) &&
+      shown(row('audioMix')) && shown(row('audioDirect')) && shown(row('audioFeedback')) && row('audioFeedback').closest('.group.engine') !== null
+  );
   await setToggle('audioFeedback', true);
   await setToggle('audioFbClear', true);
   check('smear clear on: the clear timings appear', shown(row('audioFbClearS')) && shown(row('audioFbClearMinS')) && shown(row('audioFbClearMaxS')));
@@ -2006,29 +2052,34 @@ async function tier2() {
 
   // Round 3, item 7: the Video rows name the medium switch that would wake them.
   // The handles in their columns, and the keys of theirs filed in the engine.
-  const SORT = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak'];
-  const SORT_ENGINE = ['flowMode', 'flowScale', 'flowSpeed'];
+  // (Round 9: SORT is the sort and flow groups' medium-gated rows — edges
+  // among them — and ribbons joined flow mode in the engine; follow motion
+  // sits in sort but is a feedback key.)
+  const SORT = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed'];
+  const SORT_ENGINE = ['streak', 'flowMode'];
   const FEEDBACK = ['feedbackVideo', 'decay', 'driftX', 'driftY', 'motionGate', 'feedbackBlend', 'feedbackMix'];
+  // The clear-buffer button is a feedback row too, but a trigger has no
+  // input for gateSays to read, so it is asserted on its own.
+  const clearGate = (words) => row('keyframe').hidden && row('keyframe').dataset.gate === words && row('keyframe').querySelector('button').disabled;
   const FEEDBACK_ENGINE = ['resetMinS', 'resetMaxS'];
-  const WHERE = ['edgeGate'];
   chip('video').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video off: the whole feedback group hides, its switch included, and the clear timings in the engine; sort still serves images and the Video header stays',
-    [...FEEDBACK, ...FEEDBACK_ENGINE].every((k) => gateSays(k, 'video')) && !groupShown('video', 'feedback') &&
+    [...FEEDBACK, ...FEEDBACK_ENGINE].every((k) => gateSays(k, 'video')) && clearGate('video') && !groupShown('video', 'feedback') &&
       SORT.every((k) => shown(row(k))) && SORT_ENGINE.every(ungated) &&
-      groupShown('video', 'sort') && !shown(offNote('video'))
+      groupShown('video', 'sort') && groupShown('video', 'flow') && !shown(offNote('video'))
   );
   check(
-    'video off (images on): where stays for the stills — edges shown, follow motion hidden by the video gate',
-    groupShown('video', 'gate') && WHERE.every((k) => shown(row(k))) && gateSays('motionGate', 'video')
+    'video off (images on): the sort and flow columns stay for the stills — edges shown, follow motion hidden by the video gate',
+    groupShown('video', 'sort') && shown(row('edgeGate')) && gateSays('motionGate', 'video')
   );
   chip('images').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
     'video and images both off: every Video group hides and the section says which chips bring it back',
-    [...SORT, ...SORT_ENGINE, ...WHERE].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
-      ['sort', 'feedback', 'gate', 'engine'].every((g) => !groupShown('video', g)) &&
+    [...SORT, ...SORT_ENGINE].every((k) => gateSays(k, 'video or images')) && gateSays('motionGate', 'video') &&
+      ['sort', 'flow', 'feedback', 'engine'].every((g) => !groupShown('video', g)) &&
       shown(offNote('video')) && text(offNote('video')) === 'off — switch video or images on above' &&
       shown($('#section-video h2'))
   );
@@ -2036,7 +2087,7 @@ async function tier2() {
   await sleep(60);
   check(
     'video back on (images still off): sort and feedback return, the note goes',
-    [...SORT, ...FEEDBACK, ...WHERE].every((k) => shown(row(k))) && [...SORT_ENGINE, ...FEEDBACK_ENGINE].every(ungated) &&
+    [...SORT, ...FEEDBACK, 'keyframe'].every((k) => shown(row(k))) && [...SORT_ENGINE, ...FEEDBACK_ENGINE].every(ungated) &&
       !shown(offNote('video'))
   );
   chip('images').querySelector('.chip-toggle').click();
@@ -2105,15 +2156,16 @@ function clusterCrossing(d) {
     .map((el) => `${el.id || el.className || el.tagName} ${Math.round(el.getBoundingClientRect().right - laneLeft)}px`);
 }
 
-// Laptop to desktop: the strip is checked at each (John, 2026-10-12: 1280
-// is not a typical laptop).
+// Laptop to desktop: the strip is checked at each.
 const WIDTHS = [1280, 1440, 1512, 1728, 1920];
-// The five effect columns since round 8 part 3 (where joined between
-// feedback and the Audio section): all in view with no sideways scroll from
-// FIT_WIDTH up; below it (1280) the lane may scroll sideways, but every
-// column is still there and nothing is cut vertically.
-const EFFECT_GROUPS = [['video', 'sort'], ['video', 'feedback'], ['video', 'gate'], ['audio', 'body'], ['audio', 'smear']];
-const FIT_WIDTH = 1440;
+// The four effect columns since round 9 (John's field data, 2026-12-06):
+// sort · flow · feedback under Video, each headed by its group caption, and
+// Audio's one column — five handles with no group, headed by the section
+// header itself. All in view with no sideways scroll at every width here,
+// 1280 included (round 8 part 3's five columns needed 1440).
+const VIDEO_COLUMNS = ['sort', 'flow', 'feedback'];
+const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio'];
+const AUDIO_HANDLES = ['audioMix', 'audioDirect', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble'];
 
 async function tier3() {
   tier('tier 3 — the strip and side-panel layouts (M9)');
@@ -2156,28 +2208,23 @@ async function tier3() {
         ['video', 'audio'].every((sec) => vis(engineBtn(sec)) && Math.abs(rect(engineBtn(sec)).top - rect(q(`#section-${sec} h2`)).top) < 6)
       );
     }
-    if (width >= FIT_WIDTH) {
-      check(
-        `at ${width} px the five effect groups — sort · feedback · where · body · smear — are all in view with no sideways scroll`,
-        c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
-          EFFECT_GROUPS.every(([sec, g]) => {
-            const r = rect(groupHead(sec, g));
-            return vis(groupHead(sec, g)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
-          })
-      );
-    } else {
-      // The trade-off of round 8 part 3: five columns do not fit a 1280
-      // lane, so here the lane scrolls sideways — but every column is laid
-      // out, and the first ones start in view.
-      check(
-        `at ${width} px the five effect groups are all laid out; the lane may scroll sideways (${c.scrollWidth} in ${c.clientWidth} px), sort and feedback start in view`,
-        EFFECT_GROUPS.every(([sec, g]) => vis(groupHead(sec, g))) && c.scrollLeft === 0 &&
-          [['video', 'sort'], ['video', 'feedback']].every(([sec, g]) => rect(groupHead(sec, g)).right <= cr.right + 1)
-      );
-    }
+    // What heads each effect column: the three Video captions, then the
+    // Audio header (its column has no caption of its own).
+    const colHead = (name) => (name === 'audio' ? q('#section-audio') : groupHead('video', name));
     check(
-      `at ${width} px each effect group is its own column: feedback right of sort, where right of feedback, body right of where, smear right of body`,
-      EFFECT_GROUPS.every(([sec, g], i) => i === 0 || rect(groupHead(sec, g)).left > rect(groupHead(...EFFECT_GROUPS[i - 1])).right)
+      `at ${width} px the four effect columns — sort · flow · feedback · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
+      c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
+        COLUMN_NAMES.every((name) => {
+          const r = rect(colHead(name));
+          return vis(colHead(name)) && r.left >= cr.left - 1 && r.right <= cr.right + 1;
+        }) &&
+        // …and the last column's rows clear the fold button's corner.
+        AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= cr.right + 1)
+    );
+    check(
+      `at ${width} px each effect column stands alone: flow right of sort, feedback right of flow, audio right of feedback, and no where column`,
+      COLUMN_NAMES.every((name, i) => i === 0 || rect(colHead(name)).left > rect(colHead(COLUMN_NAMES[i - 1])).right) &&
+        !q('#controls .group[data-group="gate"]') && !q('#controls .group[data-group="body"]') && !q('#controls .group[data-group="smear"]')
     );
     check(
       `at ${width} px the lane never scrolls vertically, and every visible row fits its height (no row cut off)`,
@@ -2186,10 +2233,11 @@ async function tier3() {
     );
     {
       // The drift pad takes two lane cells: trail above it, blend below,
-      // all in the feedback column; then blend amount, and nothing after it
-      // (the next thing in the lane, the where caption, starts a new
-      // column). Caption, switch, trail, pad (2), blend, blend amount: seven
-      // of the eight cells since follow motion moved to where.
+      // all in the feedback column; then blend amount and, since round 9,
+      // the clear-buffer button, and nothing after it (the next thing in the
+      // lane, the Audio header, starts a new column). Caption, switch,
+      // trail, pad (2), blend, blend amount, clear buffer: exactly the
+      // eight cells.
       const pr = q('.row.pad-row');
       const p = rect(pr);
       const above = rect(q('.row[data-key="decay"]'));
@@ -2200,61 +2248,65 @@ async function tier3() {
         .filter((el) => Math.abs(rect(el).left - p.left) < 2 || (rect(el).left < p.left + 1 && rect(el).right > p.left + 1));
       const last = fbCol.reduce((a, el) => (rect(el).bottom > rect(a).bottom ? el : a), fbCol[0]);
       check(
-        `at ${width} px the drift pad spans two lane rows (${Math.round(p.height)} px, square ${Math.round(sq.width)} px) between trail and blend, in the same column, and blend amount ends it`,
+        `at ${width} px the drift pad spans two lane rows (${Math.round(p.height)} px, square ${Math.round(sq.width)} px) between trail and blend, in the same column; blend amount follows and the clear-buffer button ends it, inside the lane`,
         vis(pr) && Math.abs(p.height - 56) < 1 && Math.abs(sq.width - 50) < 1 && Math.abs(sq.height - 50) < 1 &&
           Math.abs(p.left - above.left) < 1 && Math.abs(p.left - below.left) < 1 &&
           p.top >= above.bottom - 1 && below.top >= p.bottom - 1 && below.bottom <= cr.bottom + 1 &&
           sq.top >= p.top - 0.5 && sq.bottom <= p.bottom + 0.5 &&
-          last === q('.row[data-key="feedbackMix"]')
+          last === q('.row[data-key="keyframe"]') && rect(last).bottom <= cr.bottom + 1 &&
+          Math.abs(rect(last).left - p.left) < 1 && rect(last).top >= rect(q('.row[data-key="feedbackMix"]')).bottom - 1 &&
+          vis(last.querySelector('button.trigger'))
       );
       // Every effect column fits its eight lane cells: had one spilled, its
       // last rows would sit in the next column. So each group's visible rows
       // share its caption's column.
-      const spilled = EFFECT_GROUPS
-        .filter(([sec, g]) => {
-          const left = rect(groupHead(sec, g)).left;
-          const rows = [...q(`#controls .group[data-section="${sec}"][data-group="${g}"]`).querySelectorAll('.row')].filter(vis);
+      const spilled = COLUMN_NAMES
+        .filter((name) => {
+          const left = rect(colHead(name)).left;
+          const rows = (name === 'audio'
+            ? AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`))
+            : [...q(`#controls .group[data-section="video"][data-group="${name}"]`).querySelectorAll('.row')]
+          ).filter(vis);
           return !rows.length || rows.some((r) => Math.abs(rect(r).left + 4 - left) > 6);
-        })
-        .map(([, g]) => g);
+        });
       check(
         `at ${width} px each effect column fits its eight lane cells: no row spills into the next column (${spilled.join(', ') || 'none spill'})`,
         spilled.length === 0
       );
     }
     {
-      // The sort column since round 8 part 2: the Video header, the sort
-      // caption and six rows — amount · sort by · direction · flow · jitter ·
-      // ribbons — exactly the eight lane cells, top to bottom in one column,
-      // with the direction's dial a 24 px circle inside its 28 px row.
-      const sortRows = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak'].map((k) => q(`.row[data-key="${k}"]`));
+      // The sort column since round 9: the Video header, the sort caption
+      // and five rows — amount · sort by · jitter · edges · follow motion —
+      // seven of the eight lane cells, top to bottom in one column.
+      const sortRows = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'motionGate'].map((k) => q(`.row[data-key="${k}"]`));
       const cap = groupHead('video', 'sort');
       const vh = rect(q('#section-video'));
       const tops = sortRows.map((el) => rect(el).top);
-      const dial = rect(q('.row[data-key="angle"] .dial'));
-      const ar = rect(q('.row[data-key="angle"]'));
       check(
-        `at ${width} px the sort column is the Video header, the caption and six rows (amount · sort by · direction · flow · jitter · ribbons) in eight cells, the dial ${Math.round(dial.width)} px inside its ${Math.round(ar.height)} px row`,
-        sortRows.every(vis) && sortRows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
+        `at ${width} px the sort column is the Video header, the caption and five rows (amount · sort by · jitter · edges · follow motion), in one column inside the lane`,
+        cap.textContent === 'sort' && sortRows.every(vis) && sortRows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           Math.abs(vh.left - rect(cap).left + 8) <= 10 && vh.top < rect(cap).top &&
           tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
-          rect(sortRows[5]).bottom <= cr.bottom + 1 &&
-          Math.abs(dial.width - 24) < 1 && Math.abs(dial.height - 24) < 1 && dial.top >= ar.top - 0.5 && dial.bottom <= ar.bottom + 0.5
+          rect(sortRows[sortRows.length - 1]).bottom <= cr.bottom + 1
       );
     }
     {
-      // The where column (round 8 part 3): its caption, then follow motion
-      // and edges, top to bottom in one column — three of the eight cells.
-      const keys = ['motionGate', 'edgeGate'];
+      // The flow column (round 9): its caption, then direction (the dial, a
+      // 24 px circle inside its 28 px row) · flow · flow scale · flow speed,
+      // top to bottom in one column — five of the eight cells.
+      const keys = ['angle', 'flowAmount', 'flowScale', 'flowSpeed'];
       const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
-      const cap = groupHead('video', 'gate');
+      const cap = groupHead('video', 'flow');
       const tops = rows.map((el) => rect(el).top);
+      const dial = rect(q('.row[data-key="angle"] .dial'));
+      const ar = rect(q('.row[data-key="angle"]'));
       check(
-        `at ${width} px the where column is its caption and two rows (follow motion · edges), in one column`,
-        vis(cap) && cap.textContent === 'where' && rows.every(vis) &&
+        `at ${width} px the flow column is its caption and four rows (direction · flow · flow scale · flow speed), in one column, the dial ${Math.round(dial.width)} px inside its ${Math.round(ar.height)} px row`,
+        vis(cap) && cap.textContent === 'flow' && rows.every(vis) &&
           rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t > tops[i - 1]) &&
-          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
+          Math.abs(dial.width - 24) < 1 && Math.abs(dial.height - 24) < 1 && dial.top >= ar.top - 0.5 && dial.bottom <= ar.bottom + 0.5
       );
     }
     {
@@ -2266,10 +2318,24 @@ async function tier3() {
         .map((l) => l.textContent);
       check(`at ${width} px every lane label sits on one line (${wrapped.join(', ') || 'all do'})`, wrapped.length === 0);
     }
-    check(
-      `at ${width} px the Audio header and its status line share the column top without colliding with the body caption`,
-      rect(groupHead('audio', 'body')).top >= rect(q('#section-audio')).bottom - 1
-    );
+    {
+      // The Audio column (round 9): one effect, no caption. The header and
+      // its status line take the first two lane cells; the five handles —
+      // mix · dry · tail · level · wobble — fall straight beneath it, cells
+      // three to seven, in the header's own column.
+      const rows = AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`));
+      const ah = rect(q('#section-audio'));
+      const tops = rows.map((el) => rect(el).top);
+      check(
+        `at ${width} px the Audio column is its header (two cells, with the status line) and five rows (mix · dry · tail · level · wobble) straight beneath it, with no caption and no collision`,
+        rows.every(vis) && rows.every((el) => !el.closest('.group')) &&
+          rows.every((el) => Math.abs(rect(el).left + 4 - ah.left) <= 6) &&
+          tops[0] >= ah.bottom - 1 && Math.abs(tops[0] - cr.top - 56) <= 3 &&
+          tops.every((t, i) => i === 0 || Math.abs(t - tops[i - 1] - 28) <= 1) &&
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
+          !q('#controls .group[data-section="audio"]:not(.engine)')
+      );
+    }
     check(
       `at ${width} px the global block is a cluster at the left: A/B, the mediums, the presets and the prefs, all in view`,
       ['#ab', '.chips', '#presets', '#prefs'].every((s) => {
@@ -2310,9 +2376,9 @@ async function tier3() {
     }
     c.dispatchEvent(new w.MouseEvent('mouseover', { bubbles: true }));
     await sleep(320);
-    // The chip captions still jump. At 1280 the lane may scroll sideways
-    // (five columns, round 8 part 3), so the jump brings Audio into view if
-    // it is not, and flashes it where it lands.
+    // The chip captions still jump. With four columns the Audio header is
+    // already in the lane's view at 1280, so the jump flashes it in place
+    // (and would scroll the lane to it, were an engine unfolded before it).
     d.querySelector('.chip[data-key="audioEnabled"] .chip-name').click();
     let flashed = false;
     for (let i = 0; i < 60 && !flashed; i++) {

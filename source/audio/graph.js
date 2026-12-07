@@ -58,8 +58,8 @@ export function tapSafety(el) {
 // audioMix is deliberately absent: mix is the graph-side wet/dry, not DSP.
 export function workletParams(p) {
   return {
-    direct: p.audioDirect ?? 1,
-    bodyMix: p.audioBodyMix ?? 1,
+    direct: p.audioDirect ?? 0,
+    bodyMix: p.audioBodyMix ?? 2,
     sustain: p.audioSustain ?? 12,
     drive: p.audioDrive ?? 1.0,
     // Smear layer: fully self-contained since 2026-08-12. The wobble and the
@@ -70,10 +70,10 @@ export function workletParams(p) {
     // smear's decay.
     fb: p.audioFeedback ?? true,
     fbDecay: p.audioFbDecay ?? 0.999,
-    fbReturn: p.audioFbReturn ?? 0.25,
+    fbReturn: p.audioFbReturn ?? 0.75,
     fbClear: !!p.audioFbClear,
     fbClearS: p.audioFbClearS ?? 1,
-    wobble: p.audioFbWobble ?? 0,
+    wobble: p.audioFbWobble ?? 0.01,
     clearMinS: p.audioFbClearMinS ?? 1,
     clearMaxS: p.audioFbClearMaxS ?? 60,
   };

@@ -137,7 +137,20 @@ const BODY = {
   drive: 0.5,
   fb: false, // engine tests isolate the engine; DEFAULT_PARAMS has fb on
   direct: 0, // …and isolate the RESONATORS: since 2026-08-13 the body sums
-  bodyMix: 1, // the direct signal in, which these checks are not about
+  bodyMix: 1, // the direct signal in, which these checks are not about.
+  //            Pinned at 1 on purpose: the shipped default is 2 since
+  //            2026-12-06, and these bounds were measured at 1.
+};
+
+// The 2026-08-13 rework's own settings — dry 1, body amount 1, return 0.25,
+// no wobble — pinned here now that they are no longer the shipped defaults
+// (John's gallery settings became DEFAULTS on 2026-12-06: dry 0, body amount
+// 2, return 0.75, wobble 0.01). The conservation gate below is about what
+// the apparatus CAN do at these settings; the resting state is measured
+// separately, in tier2Resting.
+const REWORK = {
+  direct: 1, bodyMix: 1, sustain: 12, drive: 1,
+  fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false,
 };
 
 // The smear checks are about tail and clear semantics, not level, so they pin
@@ -345,6 +358,7 @@ async function tier2() {
   }
 
   await tier2Specificity();
+  await tier2Resting();
 }
 
 // --- Tier 2b: does the source survive? --------------------------------------
@@ -473,18 +487,15 @@ async function tier2Specificity() {
     check(`body conservation render (${e.message})`, false);
   }
 
-  // 2. The gate: at the shipped defaults the output must follow the source.
-  // This is the check whose absence let the piece drift into sounding the same
-  // on every video.
+  // 2. The gate: with the source let through (dry 1, body amount 1, return
+  // 0.25 — REWORK, the shipped defaults until 2026-12-06) the output must
+  // follow the source. This is the check whose absence let the piece drift
+  // into sounding the same on every video; it now guards that the knobs can
+  // still reach that sound, wherever they rest.
   try {
-    const { out, input } = await renderThrough(
-      { direct: 1, bodyMix: 1, sustain: 12, drive: 1,
-        fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false },
-      syllabic(0.25),
-      6
-    );
+    const { out, input } = await renderThrough(REWORK, syllabic(0.25), 6);
     const c = correlation(envelopeOf(input, 1), envelopeOf(out, 1));
-    check(`body: output follows the source at defaults (envelope corr ${c.toFixed(2)} ≥ 0.7)`, c >= 0.7);
+    check(`body: output follows the source at dry 1 / body amount 1 / return 0.25 (envelope corr ${c.toFixed(2)} ≥ 0.7)`, c >= 0.7);
   } catch (e) {
     check(`body envelope-tracking render (${e.message})`, false);
   }
@@ -492,8 +503,7 @@ async function tier2Specificity() {
   // 3. The return knob's direction, and that the old behaviour is still
   // reachable: fbReturn 1 with no direct path is what the piece used to be.
   try {
-    const base = { direct: 1, bodyMix: 1, sustain: 12, drive: 1,
-      fb: true, fbDecay: 0.999, wobble: 0, fbClear: false };
+    const { fbReturn: _pinned, ...base } = REWORK;
     const quiet = await renderThrough({ ...base, fbReturn: 0.1 }, syllabic(0.25), 6);
     const loud = await renderThrough({ ...base, fbReturn: 1 }, syllabic(0.25), 6);
     const cq = correlation(envelopeOf(quiet.input, 1), envelopeOf(quiet.out, 1));
@@ -516,16 +526,91 @@ async function tier2Specificity() {
   // 4. Bandwidth: the modal bank stops at 2310 Hz, so bright material used to
   // vanish. The direct path is what gives consonants and cymbals somewhere to go.
   try {
-    const { out } = await renderThrough(
-      { direct: 1, bodyMix: 1, sustain: 12, drive: 1,
-        fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false },
-      bright(0.3),
-      4
-    );
+    const { out } = await renderThrough(REWORK, bright(0.3), 4);
     const share = bandShare(out, 2300, 1);
-    check(`body: bright source survives above the bank (${(100 * share).toFixed(1)}% > 10% over 2.3 kHz)`, share > 0.1);
+    check(`body: with dry up, a bright source survives above the bank (${(100 * share).toFixed(1)}% > 10% over 2.3 kHz)`, share > 0.1);
   } catch (e) {
     check(`body bandwidth render (${e.message})`, false);
+  }
+}
+
+// --- Tier 2c: the resting state ---------------------------------------------
+//
+// Since 2026-12-06 the shipped defaults are John's gallery settings — dry 0,
+// body amount 2, return 0.75, wobble 0.01 — not the rework's. These pin that
+// there is ONE resting state (params.js, graph.js's fallbacks and the
+// worklet's built-in defaults agree), that it is safe (finite, under the
+// soft clip, silent on silence) and reproducible, and they MEASURE how
+// closely it follows the source, without gating on it: that number is the
+// aesthetic call's price tag, reported rather than judged.
+async function tier2Resting() {
+  const RESTING = workletParams(DEFAULTS);
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const peakOf = (buf) => buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+
+  check(
+    `resting state: graph.js falls back to the shipped defaults (dry ${RESTING.direct}, body amount ${RESTING.bodyMix}, return ${RESTING.fbReturn}, wobble ${RESTING.wobble})`,
+    JSON.stringify(workletParams({})) === JSON.stringify(RESTING) &&
+      RESTING.direct === 0 && RESTING.bodyMix === 2 && RESTING.fbReturn === 0.75 && RESTING.wobble === 0.01
+  );
+
+  try {
+    // Determinism (the last such check went with the comb): the probe is
+    // rebuilt from the same seed, so two renders must agree sample for sample
+    // — wobble LFO, smear and all.
+    const probe = () => {
+      seed = 4242;
+      return syllabic(0.25);
+    };
+    const a = await renderThrough(RESTING, probe(), 6);
+    const b = await renderThrough(RESTING, probe(), 6);
+    check('resting state: two identical renders are bit-identical', same(a.out, b.out));
+
+    // The worklet's own DEFAULT_PARAMS, reached by handing it no params.
+    const bare = await renderThrough({}, probe(), 6);
+    check(
+      'resting state: the worklet’s built-in defaults are the shipped defaults (no params → the same samples)',
+      same(bare.out, a.out)
+    );
+
+    const c = correlation(envelopeOf(a.input, 1), envelopeOf(a.out, 1));
+    const peak = peakOf(a.out);
+    check(
+      `resting state, MEASURED not gated: envelope correlation with the source is ${c.toFixed(2)} on the syllabic probe (the rework's settings read ≥ 0.7; peak ${peak.toFixed(3)})`,
+      Number.isFinite(c) && a.out.every(Number.isFinite)
+    );
+  } catch (e) {
+    check(`resting-state render (${e.message})`, false);
+  }
+
+  try {
+    // Loud and resonant: full-scale drive on the body's three fundamentals.
+    // The output soft clip is 0.5·tanh(2x), so nothing may pass 0.5.
+    const { out } = await renderThrough(
+      RESTING,
+      (data) => {
+        for (let i = 0; i < data.length; i++) {
+          let v = 0;
+          for (const f of BODY_FUNDAMENTALS) v += Math.sin((2 * Math.PI * f * i) / SR) / 3;
+          data[i] = v;
+        }
+      },
+      6
+    );
+    const peak = peakOf(out);
+    check(
+      `resting state: full-scale resonant drive stays finite and under the soft clip (peak ${peak.toFixed(3)} ≤ 0.5)`,
+      out.every(Number.isFinite) && peak <= 0.5
+    );
+  } catch (e) {
+    check(`resting-state loud render (${e.message})`, false);
+  }
+
+  try {
+    const { out } = await renderThrough(RESTING, () => {}, 1.5);
+    check('resting state: digital silence in → exact zeros out', peakOf(out) === 0);
+  } catch (e) {
+    check(`resting-state silence render (${e.message})`, false);
   }
 }
 
@@ -586,6 +671,8 @@ async function tier3() {
     audioMaxTaps: 4,
     audioSustain: 4,
     audioDrive: 0.5,
+    audioDirect: 1, // pinned: the live tier was written with the source let
+    audioBodyMix: 1, // through at body amount 1, not the resting 0 and 2
     audioFeedback: false,
   };
 

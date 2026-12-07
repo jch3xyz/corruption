@@ -345,7 +345,8 @@ at 0 and both preserving the symmetric-swap/permutation property:
 
 One more gate came with the panel's **where** group (round 8 part 3,
 John 2026-10-12: follow motion is the gate he likes; edges stacks with
-it). The rule is the one every gate above keeps: a condition **both
+it; since round 9 both rows sit in the sort group, the where group having
+dissolved once it was down to two). The rule is the one every gate above keeps: a condition **both
 members must meet, computed identically by both**, so a refusal is
 symmetric and every pass stays a permutation. The gates stack — a pair
 trades only where every gate that is up lets it — and each is exactly
@@ -619,6 +620,18 @@ audio cohere as one work.
 > sessions stop cohering, the fallback is a fixed transmission colour — a
 > permanent EQ signature that costs no specificity because it does not depend
 > on the content at all.
+>
+> **Where the knobs rest is a separate matter, and John's (2026-12-06).** The
+> numbers above are for `direct 1`, `bodyMix 1`, smear level 0.25 — the
+> defaults the rework shipped, and still the settings the harness pins for
+> its conservation gate. After performing and installing the piece John made
+> his gallery settings the defaults: **`audioDirect` 0, `audioBodyMix` 2,
+> `audioFbReturn` 0.75, `audioFbWobble` 0.01**. At rest only the bank is
+> heard — still a filter of the stream, since the drive is continuous, but
+> with no direct path the source's envelope does not survive (the harness
+> measures −0.01 at the resting state on its syllabic probe, without gating
+> on it). `audioDirect` — *dry*, a handle in the panel since round 9 — is the
+> one knob that brings the source back, and he plays it in performance.
 
 **48 modal resonators.** Three fundamentals in just intonation
 (55 / 82.5 / 137.5 Hz) × 16 partials, with a stretch:
@@ -670,7 +683,7 @@ echo  = interpolated read at 0.35 s · (1 + depth·sin(2π·0.1t))
 line ← tanh(in + loopGain · echo)   the TAIL; soft-clipped write-back bounds it
 out   = in + return · echo          the LEVEL, independent of the tail
 loopGain = 0.5 … 0.95   from fbDecay 0.8 … 0.999
-return   = loopGain · audioFbReturn  0.25 default; 1 = the pre-2026-08-13 layer
+return   = loopGain · audioFbReturn  0.75 default (0.25 until 2026-12-06); 1 = the pre-2026-08-13 layer
 depth    = audioFbWobble             its own knob (0–0.4) since 2026-08-12
 ```
 
@@ -699,9 +712,10 @@ visual sliders (`driftY` and `resetMinS`/`resetMaxS`, exactly as the first
 audio phase had them). That coupling was **detangled on John's request**
 (2026-08-12): `audioFbWobble` and `audioFbClearMinS`/`audioFbClearMaxS` own
 those behaviors now, and no visual parameter reaches the worklet at all —
-the harness asserts this structurally. At the default `audioFbWobble: 0`
-the smear is a static echo stack rather than a tape-warble, which is
-unchanged from the resting state the coupling produced.
+the harness asserts this structurally. At `audioFbWobble: 0` the smear is
+a static echo stack rather than a tape-warble; the default has been 0.01
+since 2026-12-06, John's gallery setting — a trace of warble, since more
+is hard to listen to for hours.
 
 ### 3.5 Silence in, silence out
 

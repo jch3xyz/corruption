@@ -17,7 +17,9 @@ for the stranger (design review M4/M8, finding 6), and since the handles
 round the same day, names for the result (amount, ribbons, trail, follow
 motion, level). The table is in panel order, group by group: each effect
 group holds only its handles, and the engines hold setup plus what shapes
-rather than steers.
+rather than steers. **Round 9 (John's field data, 2026-12-06)** redrew the
+groups: Video is sort · flow · feedback · engine, and Audio is one effect —
+five handles with no group, then its engine.
 
 | Param | Panel label | Default | Range | What it does |
 |---|---|---|---|---|
@@ -28,10 +30,14 @@ rather than steers.
 | **Video · sort** | | | | |
 | `threshold` | amount (shown inverted) | **0.05** | 0–1 | Luma above this is eligible for sorting (and feedback). Near-zero corrupts almost everything while true black holds as a barrier; 1 = untouched. The single most expressive knob. **Shown inverted, as amount = 1 − threshold** (the handles round, 2026-10-12): the slider, the typed value and the arrow keys all speak amount, so up is more of the picture sorted (0.95 at rest). Storage, presets and `DEFAULTS` keep `threshold` in the stored sense, unchanged. |
 | `sortKey` | sort by | **luma** | luma · hue · saturation · red · green · blue | What decides which pixel climbs (round 8 part 2; John: "visually impactful", and the name is his — *sort by* over *sort mode*). **luma** = the bright rises, the classic and the resting state, bit for bit. **hue** = colours stratify into bands (red 0 → green ⅓ → blue ⅔ → back toward red; grey counts as 0). **saturation** = the vivid rises over the drab (`(max − min) / max`; black is 0). **red / green / blue** = one channel leads. **The ordering only**: the barrier stays on luma, so `threshold` (amount) means the same under every key and dark material always holds the picture together — a dark but vivid blue still walls the sort off under hue. Every key is a permutation (harness-pinned); equal keys never trade. Shapes images too. |
+| `temperature` | jitter | **0** | 0–0.5 | Fraction of pair-verdicts inverted per pass. The sort simmers at its equilibrium instead of settling into it: ribbons boil at their edges and the picture never comes to rest. Applies in straight sort and feedback alike; barriers still hold (the boil stays inside bright spans). 0.5 = a pure random walk, no net sorting. |
+| `edgeGate` | edges | **0** | −1…1 | Where the sort may happen, by the picture's own edges (John: an automatic mask from the video that stacks with follow motion — "sounds fun"). An **edge map** is rendered each frame from the **clean** frame, never the sorted buffer (Sobel on luma, ÷ 8 × 4, clamped: a hard black/white edge reads 1, a 1/32-per-pixel gradient ~0.12, flat colour 0). **Right of centre (g > 0)**: a pair trades only where both members — and the span midpoint — read at least g: outlines shred, fills hold. **Left of centre (g < 0)**: only where they read at most 1 + g: flat regions tear, outlines hold. **0 = everywhere**, bit-identical, and no edge pass runs. Stacks with follow motion and the barrier. A permutation at every value (harness-pinned). Shapes images too. |
+| `motionGate` | follow motion | **0** | 0–1 | *Video feedback only* (its row sits in **sort** beside edges since round 9 — in feedback until round 8 part 3, then in the *where* group until that dissolved; it still reads the trail, so it still hides with feedback off). A pair may only trade when BOTH members' motion trail clears this, so damage stays strictly inside what the transmission itself is changing: action smears, stillness holds and heals. The trail decays ~1 s; each keyframe floods it hot, so a reset briefly sorts everywhere before confinement returns. 0 = sort regardless of motion. |
+| **Video · flow** (round 9) | | | | |
 | `angle` | direction (a knob) | **0** | 0–359°, wraps | Which way the sort climbs, in degrees **clockwise on screen from up**: **0 = up** (the classic: the higher key climbs to the top, bit for bit), **90 = right**, **180 = down**, **270 = left** (round 8 part 2). Applied *after* the flow field: added to the field's own angle before it is quantized, so with flow on the whole streamline pattern turns, at any flow amount. With flow off every pixel shares one direction through the same quantizer the flow mode uses — **facets** turns the sort in 45° steps (30 and 44 are the same picture), **paths** glides (16 sectors under the per-pass jitter, so the one direction dithers between neighbours and the average climb follows the true angle — measured 29° and 58° for 30 and 60). So `flowMode` matters with flow at 0 once the direction is off 0, and its row stays in reach then. Played on the panel's first **knob** (below); a typed value wraps rather than clamps (450 → 90, −30 → 330). Every angle is a permutation (harness-pinned). Shapes images too. |
 | `flowAmount` | flow | **0.5** | 0–1 | **The resting state flows** (John's sweet spot, 2026-08-12). 0 = the classic vertical grammar, bit-identical. Up = sorting follows a slowly morphing **curl-noise flow field**: ribbons meander and curl along streamlines instead of climbing columns. Directions quantize to 16 sectors with a per-pass dithered boundary, so material rounds curves instead of pooling at fixed seams. Still a permutation — nothing added, nothing lost, harness-pinned. **Every element draws its own seed, rerolled when its content changes** (a new video in YouTube's reused player is new content): pattern, phase, morph rate, swirl size, and handedness all differ per medium — no two screens show the same corruption, and no knob controls this (it is identity, not a parameter). |
-| `temperature` | jitter | **0** | 0–0.5 | Fraction of pair-verdicts inverted per pass. The sort simmers at its equilibrium instead of settling into it: ribbons boil at their edges and the picture never comes to rest. Applies in straight sort and feedback alike; barriers still hold (the boil stays inside bright spans). 0.5 = a pure random walk, no net sorting. |
-| `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob, promoted from the engine to the sort column in the handles round (2026-10-12). 1 = classic single-step odd-even. |
+| `flowScale` | flow scale | **2.5** | 1–12 | *Flow only.* **A handle in the flow group since round 9** (John, 2026-12-06: flow scale and speed are "impactful enough to be in the main controls"), right under the flow row that gates it. Noise cells across the frame: higher = tighter, busier swirls; lower = broad sweeping currents. |
+| `flowSpeed` | flow speed | **0.045** | 0–0.2 | *Flow only.* A handle in the flow group since round 9, with flow scale. How fast the field morphs (streamlines re-carve in place rather than marching). 0 = frozen geometry — flow without evolution. |
 | **Video · feedback** | | | | |
 | `feedbackVideo` | feedback | **on** | on/off | Temporal feedback on videos — **the resting state** (John, 2026-08-12; previously off): smear accumulates, drifts, decays, clears at slow 30–60 s keyframes. Off = straight per-frame pixel sorting. |
 | `decay` | trail | **0.81** | 0.8–0.999 | *Video feedback only.* Accumulator retention per frame. Higher = smear lingers longer. |
@@ -39,32 +45,27 @@ rather than steers.
 | `driftY` | drift (pad), y | **0.0020** | ±0.01 | *Video feedback only.* Vertical smear; **positive = upward** — the resting state climbs gently. Purely visual — the audio wobble it used to drive is now `audioFbWobble`. |
 | `feedbackBlend` | blend | **brighter** | brighter · mix · screen · add | *Video feedback only.* How the trail meets the new frame (design review M5). **brighter** = `max(history·decay, incoming)`, the codec-faithful rule and the resting state: the trail shows only where it outshines the frame, so it hides over bright moving footage. **mix** = a straight crossfade with history (blend amount *is* the crossfade; at 1 the picture freezes, fades and snaps back where the trail drops under the barrier). **screen** = the trail lightens the frame, visible over light material without clipping. **add** = the trail piles on and burns out: on still footage at trail 0.81 any channel above ~0.19 saturates to white. True black still holds as a barrier in every rule. |
 | `feedbackMix` | blend amount | **1** | 0–1 | *Video feedback only.* How much of the trail survives against the new frame: for brighter, screen and add, the composite lerps from the incoming frame (0, every frame fresh) to the full rule (1); for mix it is the crossfade itself. At brighter and 1 the composite is the pre-blend shader bit for bit. |
-| **Video · where** (round 8 part 3) | | | | |
-| `motionGate` | follow motion | **0** | 0–1 | *Video feedback only* (its row moved from feedback to **where** in round 8 part 3; it still reads the trail, so it still hides with feedback off). A pair may only trade when BOTH members' motion trail clears this, so damage stays strictly inside what the transmission itself is changing: action smears, stillness holds and heals. The trail decays ~1 s; each keyframe floods it hot, so a reset briefly sorts everywhere before confinement returns. 0 = sort regardless of motion. |
-| `edgeGate` | edges | **0** | −1…1 | Where the sort may happen, by the picture's own edges (John: an automatic mask from the video that stacks with follow motion — "sounds fun"). An **edge map** is rendered each frame from the **clean** frame, never the sorted buffer (Sobel on luma, ÷ 8 × 4, clamped: a hard black/white edge reads 1, a 1/32-per-pixel gradient ~0.12, flat colour 0). **Right of centre (g > 0)**: a pair trades only where both members — and the span midpoint — read at least g: outlines shred, fills hold. **Left of centre (g < 0)**: only where they read at most 1 + g: flat regions tear, outlines hold. **0 = everywhere**, bit-identical, and no edge pass runs. Stacks with follow motion and the barrier. A permutation at every value (harness-pinned). Shapes images too. |
+| `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: "a clear buffer button under the feedback tab"). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, and *default* and a double-click leave it alone. **The feedback group's last row since round 9**: it sat first in the engine only because the feedback column was full when it came, and follow motion has since left that column; the feedback switch's tip points down to it. |
 | **Video · engine (folded)** | | | | |
-| `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: a clear-buffer button, a utility rather than a headline handle). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, and *default* and a double-click leave it alone. First in the engine because the feedback column was full when it came; the feedback switch's tip points to it. |
+| `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob. A sort handle from the handles round (2026-10-12) until round 9, when John's field data (2026-12-06: he never plays it) filed it in the engine again. 1 = classic single-step odd-even. |
 | `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. |
 | `maxRes` | max res | 1920 | 480–1920 | Processing resolution cap, long axis. Lower it on weak GPUs; output upscales through the overlay. |
 | `maxVideos` | max videos | **12** | 1–16 | Concurrent video jobs, biggest visible first. Paused videos count too — they get a one-shot sorted still (rVFC never fires for them). Raised from 8 for grid feeds (Instagram explore) where a dozen previews are on screen at once. |
 | `flowMode` | flow mode | **facets** | paths / facets | *Flow — or a direction off 0.* Two quantizers, both kept (John liked both; facets is his resting pick). **facets**: 8 fixed sectors, no dither — straight runs inside each patch, pooling at anchored seams where the field bends. **paths**: 16 sectors, boundary dithered per pass — seams wander, material rounds curves, ribbons meander. |
-| `flowScale` | flow scale | **2.5** | 1–12 | *Flow only.* Noise cells across the frame: higher = tighter, busier swirls; lower = broad sweeping currents. |
-| `flowSpeed` | flow speed | **0.045** | 0–0.2 | *Flow only.* How fast the field morphs (streamlines re-carve in place rather than marching). 0 = frozen geometry — flow without evolution. |
 | `resetMinS` / `resetMaxS` | clear min s / clear max s | **30 / 60** | 1–30 / 2–60 | *Video feedback only.* Keyframe rhythm: the accumulator resets to a clean frame at a random interval in this window. Slow by default — damage accumulates for half a minute or more before clearing. |
 | `textScramble` | text chip | **on** | on/off | The text mode — **on in the resting state** (the call the proposal deferred to the room; John made it 2026-08-12). Letters rearrange inside each word, page-wide; anything that isn't a letter (space, punctuation, digit, emoji) is a barrier no glyph crosses, so every word keeps its length and the page keeps its shape. Off restores every run. **An on/off effect with no knobs** (John, 2026-10-11): the former `textMin` slider is gone and the minimum run length is the constant `TEXT_MIN` = 8 in `text-scramble.js` — prose and most labels dissolve, the shortest furniture (Home, OK) survives. A `textMin` left in an older profile is ignored. |
 | `audioEnabled` | audio chip | on | on/off | Audio master — the **audio** chip (its section row went 2026-10-11; chip and key are one control). Off ramps every tap to dry — the tap itself is permanent by design. |
-| **Audio · body** | | | | |
-| `audioMix` | mix | 1 | 0–1 | Wet/dry for the whole sound, in the tap graph after everything else (30 ms ramps). 0 = the internet as transmitted, 1 = all apparatus. Leads the body group since round 3: it is the first level a player reaches for. Distinct from `audioDirect`, which is inside the DSP. |
-| `audioBodyMix` | body amount | **1** | 0–2 | Resonant part against the direct path — the identity dial. Up for more fixed voice, down for more of the video. Making the bank a filter costs lattice salience (25 → ~7 measured, raw audio being 5.6); this is the knob that buys some back. |
-| `audioSustain` | ring time | **12** | 2–12 | T60 at the lowest string (55 Hz), seconds. Higher modes always die faster ((55/f)^0.7) — the ring-length knob. |
-| `audioDrive` | drive | **1.0** | 0–1 | Strike force into the resonators. Per-mode caps bound runaway, so drive shapes attack more than loudness. |
-| **Audio · smear** | | | | |
-| `audioFeedback` | smear | **on** | on/off | The smear: the engine's output recirculates through a 0.35 s delay line (0.1 Hz wobble, tanh-clipped write-back), continuously — see `audioFbClear`. |
+| **Audio** (one effect: five handles under the section header, no group; round 9) | | | | |
+| `audioMix` | mix | 1 | 0–1 | Wet/dry for the whole sound, in the tap graph after everything else (30 ms ramps). 0 = the internet as transmitted, 1 = all apparatus. The first of Audio's five handles: it is the first level a player reaches for. Distinct from `audioDirect` (dry, the next row), which is inside the DSP. |
+| `audioDirect` | dry | **0** | 0–1 | Direct signal level *inside* the DSP: the body sums its resonant part with this (`direct·x + bodyMix·resonant`, ahead of the smear), so at any value above 0 the source itself passes through the apparatus. **0 since 2026-12-06 — John's gallery setting**: only the body is heard, rung by the source. **A played handle since round 9** (second of Audio's five; it was an engine row "kept for comparison"): in performance John brings it up so some of the original stays intelligible. 1 was the default from the 2026-08-13 rework; see the resting-state note below for what 0 measures. |
 | `audioFbDecay` | tail | **0.999** | 0.8–0.999 | *Audio fb only.* The smear's **tail length** — and only that since 2026-08-13. Maps to loop gain 0.5–0.95, the visual `decay` (trail) knob's range, so it feels like the same knob. |
-| `audioFbReturn` | level | **0.25** | 0–1 | *Audio fb only.* How loud the wash sits, as a **fraction of the loop gain**. Tail and level used to be one number, which is why nothing survived it: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20× above whatever just arrived and buries it. **1 = the old behaviour exactly.** Measured: dropping to 0.25 takes envelope correlation with the source from 0.22 to 0.89 with the 47 s tail untouched. |
-| `audioFbWobble` | wobble | **0** | 0–0.4 | *Audio fb only.* Delay wobble depth — the tape-warble on the echo stack. **0 = no wobble, a static echo stack** (the resting state). Until 2026-08-12 this rode the visual `driftY` slider; detangled so performing the video never bends the sound. |
+| `audioFbReturn` | level | **0.75** | 0–1 | *Audio fb only.* How loud the wash sits, as a **fraction of the loop gain**. Tail and level used to be one number: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20× above whatever just arrived and buries it; **1 = that old behaviour exactly.** **0.75 since 2026-12-06**: John rides it between 0.5 and 0.99, and the default is the middle of that. It was 0.25 from the 2026-08-13 rework, the measured setting at which the output follows the source (with dry 1 — envelope correlation 0.94; see the resting-state note below). |
+| `audioFbWobble` | wobble | **0.01** | 0–0.4 | *Audio fb only.* Delay wobble depth — the tape-warble on the echo stack. 0 = no wobble, a static echo stack. **0.01 since 2026-12-06**, John's gallery setting: a trace that keeps the wash alive, and "any higher becomes harder to listen to continuously" — though in performance he rides it for an audible change. Until 2026-08-12 this rode the visual `driftY` slider; detangled so performing the video never bends the sound. |
 | **Audio · engine (folded)** | | | | |
-| `audioDirect` | dry | **1** | 0–1 | Direct signal level *inside* the DSP: the body sums its resonant part with this, so the source passes through the apparatus instead of only driving it. **0 = the pre-2026-08-13 behaviour**, where the output never contained the input and every video sounded alike. |
+| `audioFeedback` | smear | **on** | on/off | The smear: the engine's output recirculates through a 0.35 s delay line (0.1 Hz wobble, tanh-clipped write-back), continuously — see `audioFbClear`. **Its switch is in the engine since round 9** (John never turns it off); tail, level and wobble, among the handles, still hide when it is off. |
+| `audioBodyMix` | body amount | **2** | 0–2 | How loud the resonant part sits beside the direct path: the output is `direct·x + bodyMix·resonant`. **2, the top, since 2026-12-06** — John always runs it there, so the row is filed in the engine (it was 1, and a body handle, from the 2026-08-13 rework until round 9). Making the bank a filter cost lattice salience (25 → ~7 measured at 1, raw audio being 5.6); this is the knob that buys it back. |
+| `audioSustain` | ring time | **12** | 2–12 | T60 at the lowest string (55 Hz), seconds. Higher modes always die faster ((55/f)^0.7) — the ring-length knob. In the engine since round 9: John leaves it at the top. |
+| `audioDrive` | drive | **1.0** | 0–1 | Strike force into the resonators. Per-mode caps bound runaway, so drive shapes attack more than loudness. In the engine since round 9: John leaves it at the top. |
 | `audioMaxTaps` | max sources | **8** | 1–8 | Concurrent *engaged* taps, most recently playing first — the audio sibling of `maxVideos`. Everything safe gets tapped; beyond the cap, elements play dry (idle processors cost ~nothing). Matters on feed pages with several sounding videos; each engaged tap is its own worklet. |
 | `audioFbClear` | smear clear | **off** | on/off | *Audio fb only.* Whether the smear clears on its own `audioFbClearMinS`/`audioFbClearMaxS` rhythm at all (its own window since 2026-08-12 — the visual `resetMinS`/`resetMaxS` no longer reach the audio). **Off is the piece**: the loop gain (< 1) is already a natural decay, so unlike the video accumulator the smear needs no clearing — it stays continuous. |
 | `audioFbClearS` | clear fade s | 1 | 0–4 | *Audio fb clear only.* When clearing is on, the keyframe fades the wash out over ~this many seconds before the line wipes, instead of cutting in one sample. **0 = the original hard cut.** The video keyframe stays a hard cut by design — one frame hides in a glitching image; a vanished wash doesn't. |
@@ -88,6 +89,21 @@ never the problem; *time* was. Output energy above 2.3 kHz was 1.5%, because
 the bank tops out at 2310 Hz and its 48 modes accept 54.3 Hz of the 24 kHz
 band — 0.23%. After: envelope correlation 0.94 (harness-asserted),
 91% of a bright source's energy above 2.3 kHz.
+
+**The resting state is no longer the rework's (John, 2026-12-06).** Those
+numbers are for dry 1 / body amount 1 / level 0.25, the defaults the rework
+shipped. After performing and installing the piece John made his gallery
+settings the defaults — **dry 0, body amount 2, level 0.75, wobble 0.01**
+(ring time 12, drive 1, smear on at tail 0.999 as before): only the body is
+heard, with a loud wash. In performance he brings **dry** up when the words
+should come through, which is why dry is now a handle. The rework made the
+knobs; where they rest is his call. The audio harness keeps the conservation
+gate at the rework's settings, pinned explicitly (envelope correlation 0.94),
+and *measures without gating* the same number at the resting state: **−0.01
+on the syllabic probe** — the pre-rework figure, as expected with no direct
+path (peak 0.081 at input 0.25; full-scale resonant drive peaks 0.494 under
+the 0.5 soft clip). The source's envelope does not survive at rest; one knob
+(dry) brings it back.
 
 **The body** — 48 modal resonators, three just-intonation fundamentals
 (55/82.5/137.5 Hz) × 16 stretched partials (`f_k = k·f₀·√(1+4e-4k²)`). The
@@ -227,10 +243,11 @@ always shows your requested values.
 
 Rebuilt 2026-08-20 for performing rather than for reading source; the global
 block redesigned 2026-10-12 for the stranger (design review M1, M2, M3, M7).
-Three sections under a global block — Video and Audio each in three groups
-(effect, effect, engine; regrouped 2026-10-12, M4/M8), Video since round 8
-part 3 in four (where, the gates, between feedback and the engine) — and
-the whole thing explains itself on hover.
+Two sections under a global block — Video in four groups (sort · flow ·
+feedback · engine) and Audio as one effect with its engine (round 9, John's
+field data 2026-12-06; before it, regrouped 2026-10-12 into effect / effect /
+engine, M4/M8, with a *where* group from round 8 part 3) — and the whole
+thing explains itself on hover.
 
 **The global block** is everything above the first divider, in order:
 
@@ -271,36 +288,54 @@ their own (image feedback and its animation ticker were removed
 So: if a knob shapes images at all, it is under Video. Each section header
 is a jump target (`#section-video`, `#section-audio`).
 
-**Groups: effect, effect, engine** (2026-10-12, design review M4/M8). Video
-and Audio each split into three groups under small captions, so the effect
-you can see or hear comes first and the setup folds away. Since the
-**handles round** (John, 2026-10-12) each effect group holds only its
-handles — three or four controls named for what they do — and whatever
-shapes rather than steers is filed in the engine:
+**Groups: the handles, then the engine** (2026-10-12, design review M4/M8;
+redrawn in round 9). The effect you can see or hear comes first and the
+setup folds away. Since the **handles round** (John, 2026-10-12) an effect
+group holds only its handles — controls named for what they do — and
+whatever shapes rather than steers is filed in the engine. **Round 9 (John's
+field data after performing and installing the piece, 2026-12-06)** redrew
+the groups around what he actually plays:
 
-- **Video** — **sort** (amount, sort by, direction, flow, jitter, ribbons), **feedback** (its
-  own switch, then trail, the drift pad, blend and blend amount, how the
-  trail meets the new frame), **where** (round 8 part 3: the gates — follow
-  motion, which reads the feedback trail and so still hides with feedback
-  off, then edges, which shapes images too and hides
-  only with both mediums off; each a condition both pixels must meet, and
-  they stack), **engine** (clear buffer, a button that wipes the trail
-  now; sort passes, max res, max videos; the flow's shape: flow mode, flow scale, flow speed, shown while flow is
-  above 0; the clear rhythm: clear min s, clear max s).
-- **Audio** — **body** (mix, the whole-sound wet/dry, then body amount,
-  the identity dial, ring time, drive), **smear** (its own switch, tail,
-  level, wobble), **engine** (dry, max sources, smear clear, clear fade s,
-  clear min/max s). Mix leads body and dry sits in the engine since round
-  3: mix is the level a player reaches for; dry is setup. The `audio`
-  master is the chip above.
+- **Video** — **sort** (amount, sort by, jitter, then the two gates: edges,
+  which shapes images too, and follow motion, which reads the feedback trail
+  and so still hides with feedback off; each gate a condition both pixels
+  must meet, and they stack), **flow** (direction — the knob — then flow,
+  flow scale and flow speed; scale and speed hide at flow 0, directly under
+  the row that brings them back), **feedback** (its own switch, then trail,
+  the drift pad, blend and blend amount, and **clear buffer**, a button that
+  wipes the trail now), **engine** (ribbons; sort passes, max res, max
+  videos; flow mode, shown while flow is above 0 or the direction is off 0;
+  the clear rhythm: clear min s, clear max s). What moved, and why: flow
+  scale and flow speed came up from the engine (John: "impactful enough to
+  be in the main controls"); ribbons went down (he never plays it); the
+  *where* group dissolved into sort once span and the soft barrier were cut
+  — two rows do not earn a column; clear buffer came home to feedback, where
+  John first asked for it, now that the column has room.
+- **Audio** — **one effect, five handles, no group caption**: mix (the
+  whole-sound wet/dry), **dry** (the source let through the process — up
+  from the engine: John plays it in performance and rests it at 0), tail,
+  level, wobble. John: with the body always at full and the smear always on
+  "it basically feels like there's only one audio effect". The rows sit
+  directly under the Audio header (`group` is absent in the control table).
+  The **engine** holds the smear's own switch, body amount, ring time, drive
+  (all three always at the top in his use), max sources, smear clear, clear
+  fade s and clear min/max s. The `audio` master is the chip above.
 - **Text** has no section: it is the chip and nothing else.
 
-In the mixer the effect columns fit their eight lane cells (sort 8 —
-exactly full since direction, feedback 7 since follow motion moved to
-where, where 3, body 7, smear 5); the Video engine is 9 rows (since clear
-buffer), so unfolded it spills into a second column; the Audio engine is 6. Five effect columns are in view with
-no sideways scroll from 1440 px up; at 1280 the lane scrolls sideways
-(below).
+The trade-off, stated (Nielsen 8 against 6): the smear's switch now sits in
+the fold while the rows it gates (tail, level, wobble) are handles, so a
+player who switches smear off loses three handles to a switch they can no
+longer see. Accepted because the switch is never used off in practice, the
+engine is one click away, and the row count in view is what the round was
+for.
+
+In the mixer the effect columns fit their eight lane cells: sort 7 (the
+Video header, the caption, five rows), flow 5, feedback 8 — exactly full
+since clear buffer — and Audio 7 (its header takes two cells for the status
+line, then the five handles). The Video engine is 7 rows, one column when
+unfolded; the Audio engine is 9 (6 with smear clear off, as at rest), so
+with smear clear on it spills two rows into a second column. **Four effect
+columns are in view with no sideways scroll from 1280 px up** (below).
 
 Both **engine** groups start folded behind a disclosure (`engine ▸`; click
 for `engine ▾`). The folded rows still exist — presets and storage
@@ -372,11 +407,14 @@ a failure only stops the reporter.
 **Gated rows hide, they do not grey** (John, 2026-10-11: a control that
 waits on another switch should not be visible until that switch is on).
 Feedback off hides every feedback knob beneath the *feedback* switch, which
-stays as the group's header, and the clear timings and clear buffer in
-the engine with them; flow at 0 hides the three flow-shape knobs in the engine (a
-demoted row can be hidden twice, by the fold and by its gate);
-smear off hides tail, level, wobble and smear clear under the *smear*
-switch; clear off hides the clear timings.
+stays as the group's header — clear buffer, the group's last row, and
+follow motion over in sort included — and the clear timings in the engine
+with them; flow at 0 hides flow scale and flow speed directly under the
+flow row, and flow mode in the engine (a demoted row can be hidden twice, by
+the fold and by its gate); smear off hides tail, level and wobble among
+Audio's handles and smear clear in the engine, though the *smear* switch
+itself now sits in the engine (round 9; the trade-off is stated above);
+clear off hides the clear timings.
 When a whole medium is off the section keeps its header and shows one
 italic line instead of its groups — *off — switch video or images on
 above*, *off — switch audio on above* — so the stranger is told where the
@@ -553,25 +591,23 @@ talks to the strip (`toggle`, `ready`).
   - **The mixer (240 px).** The panel's mixer layout: the global block as a
     260 px cluster at the left (title, A/B, chips, presets and the prefs
     line, which wraps inside the cluster). Then the sections as columns in a lane — **sort ·
-    feedback · where · body · smear, all five in view with no sideways
-    scroll from 1440 px up** (John: video and audio controls at hand
-    without horizontal scrolling). **At 1280 the lane scrolls sideways**
-    (round 8 part 3: where took a column of its own, and five columns do
-    not fit a 1280 lane; John had already called 1280 an untypical laptop
-    width): every column is still laid out, sort and feedback start in
-    view, nothing is cut vertically, and the audio chip's jump scrolls
-    Audio into view. The lane is eight rows of 28 px:
+    flow · feedback · audio, all four in view with no sideways scroll from
+    1280 px up** (John: video and audio controls at hand without horizontal
+    scrolling; round 9 — round 8 part 3's five columns, with *where*, body
+    and smear, needed 1440 and scrolled sideways at 1280). The Audio column
+    has no caption: its header and status line take the first two cells and
+    the five handles fall beneath. The lane is eight rows of 28 px:
     12 px type, a 6 px slider track with a 16 px thumb, 58 px value fields
     (so *-0.0025* fits). **The columns spread with the width** (John,
     2026-10-12: the mixer left most of a wide screen empty):
-    `grid-auto-columns: minmax(204px, 340px)` (220 until round 8 part 3:
-    204 is what fits five columns in 1440 — cluster 260 + 5 × 204 + the
-    gaps + the fold button's 40), measured for the sort column at 204 px
-    at 1280, 209 at 1440, 223 at 1512, 266 at 1728 and 305 at 1920. The
-    slider pays for the narrow end — about 40 px at 1440, the label and
-    value cells keeping their 98 and 58 — and selects show a clipped face
+    `grid-auto-columns: minmax(220px, 340px)` (220 again since round 9; it
+    was 204 while five columns had to fit 1440 — four fit 1280 at 220:
+    cluster 260 + 4 × 220 + the gaps + the fold button's 40), measured for
+    the sort column at 225 px at 1280, 265 at 1440, 283 at 1512, 337 at 1728
+    and the 340 cap at 1920. The slider pays for the narrow end, the label
+    and value cells keeping their 98 and 58 — and selects show a clipped face
     with the value spelled out beside them. Each lane row is a size
-    container: in a column under 250 px (1440 and under) selects drop to
+    container: in a column under 250 px (around 1280) selects drop to
     11 px. A section
     header starts a column, its first group's caption sits beneath it, and
     every later group starts a fresh column. A folded engine costs no
@@ -622,10 +658,11 @@ talks to the strip (`toggle`, `ready`).
 **Verified** (headless Chrome, `node test/headless.mjs panel strip text`,
 2026-10-12: panel 299/299, strip 52/52, text 35/35): the prefs row, its
 three options and its storage; the mixer at 240 px tall and 1280, 1440,
-1512, 1728 and 1920 wide (since round 8 part 3: five effect columns in
-view with no sideways scroll from 1440 up, and at 1280 all five laid out
-with the lane allowed to scroll; each its own column, rows fitting, the
-where column its caption and four rows, the sort column more than 40 px wider at
+1512, 1728 and 1920 wide (since round 9: four effect columns — sort · flow ·
+feedback · audio — in view with no sideways scroll at every one of them,
+1280 included; each its own column, rows fitting, the flow column its
+caption and four rows, the Audio column its header and five rows with no
+caption, clear buffer ending the feedback column, the sort column more than 40 px wider at
 1920 than at 1280 and never narrower as the width grows, the cluster in
 view, and **no descendant of the cluster crossing the lane's left edge** —
 the guard the *panel lives in* / *flow scale* overlap escaped, because the

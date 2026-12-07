@@ -67,17 +67,21 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 // (images are one-shot stills; there is no image feedback).
 // motionGate lives here: it judges motion via the alpha trail, which only
 // exists where a composite runs — without a feedback mode it has nothing
-// to read (its row sits in the where group since round 8 part 3, but its
-// gate is still the feedback switch's). temperature is NOT here: it bites in straight sort too. The
-// clear timings (resetMinS/resetMaxS) sit in the engine since the handles
-// round but still answer to the feedback switch, as do the blend and its
-// amount (design review M5): they shape only the composite. So does the
-// clear-buffer trigger (`keyframe`, round 8): it clears a trail that does
-// not exist while feedback is off.
+// to read (its row sits in the sort group since round 9, beside edges, but
+// its gate is still the feedback switch's). temperature is NOT here: it
+// bites in straight sort too. The clear timings (resetMinS/resetMaxS) sit
+// in the engine since the handles round but still answer to the feedback
+// switch, as do the blend and its amount (design review M5): they shape
+// only the composite. So does the clear-buffer trigger (`keyframe`, round
+// 8; the feedback group's last row since round 9): it clears a trail that
+// does not exist while feedback is off.
 const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
 
-// Audio rows gray out when the audio master toggle is off; the smear rows
-// additionally require their own toggles.
+// Audio rows hide when the audio master toggle is off; the smear rows
+// additionally require their own toggles. Since round 9 the five handles
+// (mix · dry · tail · level · wobble) carry no group and sit under the
+// section header, and the smear's switch is in the engine: tail, level and
+// wobble still answer to it wherever it lives.
 const AUDIO_ONLY = [
   'audioMix',
   'audioDirect',
@@ -109,23 +113,24 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 
 // The sort knobs shape video and images alike; with both mediums off they
 // have nothing to act on. The feedback group is video only (round 3, item 7).
-// These gate by key, not by group: since the handles round the flow shape
-// knobs sit in the engine and `streak` (ribbons) in sort, and each still
-// answers to the medium (and the flow shape to flow, FLOW_ONLY). The other
-// engine rows (passes, max res, max videos) are not gated row by row; the
-// engine group hides with the mediums.
-// The where group's other gate (edges; round 8 part 3) shapes images too,
-// so it answers to the mediums like any sort key.
-const SORT_KEYS = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak', 'edgeGate', 'flowMode', 'flowScale', 'flowSpeed'];
+// These gate by key, not by group: the sort and flow groups' rows (round
+// 9: sort = amount · sort by · jitter · edges, flow = direction · flow ·
+// flow scale · flow speed) and two engine rows, `streak` (ribbons) and
+// `flowMode`, each answer to the medium (and the flow's shape to flow,
+// FLOW_ONLY). The other engine rows (passes, max res, max videos) are not
+// gated row by row; the engine group hides with the mediums. follow motion
+// sits in the sort group but is a feedback key (FEEDBACK_SHARED).
+const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'flowMode'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
 const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle'];
 
-// The flow shape knobs only mean anything while flow amount is above zero.
-// They live in the folded engine, so with flow at 0 they are hidden twice:
-// by the fold and by this gate (data-gate="flow"). One exception: flow
-// mode is also the direction's quantizer (round 8 part 2: facets turns the
-// sort in 45° steps, paths glides), so it stays in reach whenever the
-// direction is off 0, flow or no flow.
+// The flow shape knobs only mean anything while flow amount is above zero
+// (data-gate="flow"). Scale and speed sit in the flow group, right under
+// the flow row that gates them (round 9); flow mode is in the folded
+// engine, so with flow at 0 it is hidden twice. One exception: flow mode is
+// also the direction's quantizer (round 8 part 2: facets turns the sort in
+// 45° steps, paths glides), so it stays in reach whenever the direction is
+// off 0, flow or no flow.
 const FLOW_ONLY = ['flowMode', 'flowScale', 'flowSpeed'];
 const ANGLE_TOO = ['flowMode'];
 
@@ -1079,8 +1084,9 @@ function flashEl(el) {
   for (const section of SECTIONS) {
     controls.appendChild(buildSection(section));
     const defs = bySection.get(section.id);
-    // Ungrouped rows (none at present) come first, then each group in
-    // GROUPS order with its rows in DEFS order.
+    // Ungrouped rows (Audio's five handles, round 9) come first, straight
+    // under the section header, then each group in GROUPS order with its
+    // rows in DEFS order.
     for (const def of defs.filter((d) => !d.group)) {
       const r = rowFor(def);
       if (r) controls.appendChild(r);
@@ -1256,11 +1262,11 @@ function syncVideoUI() {
   for (const key of FEEDBACK_KEYS) {
     setGated(key, !video ? GATE.video : key !== 'feedbackVideo' && !fbOn ? GATE.feedback : null);
   }
+  // sort holds follow motion too (a feedback key, hidden row by row); the
+  // group itself shows whenever either medium is on, as does flow.
   setGroupShown('video', 'sort', anyMedium);
+  setGroupShown('video', 'flow', anyMedium);
   setGroupShown('video', 'feedback', video);
-  // where: follow motion answers to feedback, the other three to a medium,
-  // so the group shows whenever either medium is on.
-  setGroupShown('video', 'gate', anyMedium);
   setGroupShown('video', 'engine', anyMedium);
   setSectionOff('video', anyMedium ? null : SECTION_OFF.medium);
 }
@@ -1282,7 +1288,9 @@ function syncAudioUI() {
             : null,
     );
   }
-  for (const id of ['body', 'smear', 'engine']) setGroupShown('audio', id, on);
+  // The five handles are group-less rows, hidden one by one above; the
+  // engine is Audio's only group.
+  setGroupShown('audio', 'engine', on);
   setSectionOff('audio', on ? null : SECTION_OFF.audio);
 }
 

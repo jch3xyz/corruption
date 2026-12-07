@@ -67,23 +67,31 @@ export const DEFAULTS = {
                       // (2026-10-11) and the reach is TEXT_MIN in the module.
 
   // --- audio (a process done to the audio, since 2026-08-13: the body
-  // sums its resonant part with the DIRECT signal, so the source passes
-  // through the apparatus instead of merely driving it. Before that the
-  // output never contained the input and every video sounded alike.) ---
+  // sums its resonant part with the DIRECT signal, so the source can pass
+  // through the apparatus instead of merely driving it, and the smear's
+  // tail and level are separate knobs. That rework made the knobs; where
+  // they REST is John's gallery setting (2026-12-06, after performing and
+  // installing the piece): the body at full, no dry, the wash loud and a
+  // trace of wobble. He plays dry up in performance when the words should
+  // come through; dry 1 / body amount 1 / level 0.25 are the measured
+  // settings of the rework, which the audio harness still pins.) ---
   audioEnabled: true,
   audioMix: 1,       // wet/dry in the tap graph, not DSP
-  audioDirect: 1,    // direct signal level inside the DSP; 0 = the old
-                     // synth-like behaviour, kept reachable for comparison
-  audioBodyMix: 1,   // resonant part against the direct path — the identity
-                     // dial: up for more fixed voice, down for more video
+  audioDirect: 0,    // direct signal level inside the DSP. 0 = only the body
+                     // is heard, rung by the source — John's resting state;
+                     // up = the source itself comes through (a played knob)
+  audioBodyMix: 2,   // how loud the resonant part sits; 2 = the top, where
+                     // John always leaves it
   audioFeedback: true,  // echo/smear layer on the engine output
   audioFbDecay: 0.999,  // smear TAIL only; maps to loop gain 0.5–0.95
-  audioFbReturn: 0.25,  // how loud the wash sits, as a fraction of the loop
-                        // gain. 1 = pre-2026-08-13, where the wash settled
-                        // ~20× over the direct sound and buried the source.
-  audioFbWobble: 0,     // delay wobble depth 0–0.4 (tape warble); 0 = static echo stack.
-                        // Was coupled to driftY; detangled 2026-08-12 — audio knobs
-                        // only, so performing the video never bends the sound.
+  audioFbReturn: 0.75,  // how loud the wash sits, as a fraction of the loop
+                        // gain (John rides 0.5–0.99; 0.75 is the middle).
+                        // 1 = the wash settling ~20× over what feeds it.
+  audioFbWobble: 0.01,  // delay wobble depth 0–0.4 (tape warble); 0 = a static
+                        // echo stack. 0.01 is John's gallery trace: any more is
+                        // hard to live with for hours. Was coupled to driftY;
+                        // detangled 2026-08-12 — audio knobs only, so performing
+                        // the video never bends the sound.
   audioFbClear: false,  // the smear never clears by default: gain < 1 IS its decay
   audioFbClearS: 1,     // when clearing is on: fade the wash over ~this long; 0 = hard cut
   audioFbClearMinS: 1,  // when clearing is on: the smear's own keyframe window,
