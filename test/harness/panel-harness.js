@@ -68,6 +68,8 @@ import {
   fmtNumber,
   toView,
   fromView,
+  logValue,
+  logFrac,
   decimals,
   defaultFor,
   PRESET_SLOTS,
@@ -347,13 +349,34 @@ function tier1() {
     const r = byKey.audioFbWobbleRate;
     const src = Object.keys(DEFAULTS);
     check(
-      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.1, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS',
-      DEFAULTS.audioFbWobbleRate === 0.1 && r?.min === 0.1 && r.max === 8 && r.step === 0.1 && r.label === 'wobble rate' &&
+      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.01 on a log curve, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS',
+      DEFAULTS.audioFbWobbleRate === 0.1 && r?.min === 0.1 && r.max === 8 && r.step === 0.01 && r.curve === 'log' && r.label === 'wobble rate' &&
         r.section === 'audio' && r.group === undefined && r.type === undefined && numeric.includes(r) &&
-        quantize(r, DEFAULTS.audioFbWobbleRate) === 0.1 && quantize(r, 0) === 0.1 && quantize(r, 99) === 8 && quantize(r, 2.04) === 2 &&
-        fmtNumber(r, 0.1) === '0.1' && DEFS.indexOf(byKey.audioFbWobble) === DEFS.indexOf(r) + 1 &&
+        quantize(r, DEFAULTS.audioFbWobbleRate) === 0.1 && quantize(r, 0) === 0.1 && quantize(r, 99) === 8 && quantize(r, 2.044) === 2.04 &&
+        quantize(r, 0.894) === 0.89 && fmtNumber(r, 0.1) === '0.10' && fmtNumber(r, 8) === '8.00' &&
+        DEFS.indexOf(byKey.audioFbWobble) === DEFS.indexOf(r) + 1 &&
         src.indexOf('audioFbWobbleRate') === src.indexOf('audioFbWobble') + 1 &&
-        r.tip.startsWith('How fast the echoes warble.') && byKey.audioFbWobble.tip.startsWith('How deep the echoes warble.')
+        r.tip.startsWith('How fast the warble turns over, in Hz.') && byKey.audioFbWobble.tip.startsWith('How deep the echoes warble.') &&
+        DEFS.filter((d) => d.curve).map((d) => d.key).join() === 'audioFbWobbleRate'
+    );
+  }
+  // The log axis (round 11): position f on the pad is min · (max/min)^f, so
+  // the middle of the wobble pad is √(0.1 · 8) = √0.8 Hz. The two helpers are
+  // inverses, hit the ends exactly, and fall back to linear where a ratio
+  // means nothing (a range that touches zero).
+  {
+    const r = byKey.audioFbWobbleRate;
+    const fs = [0, 0.01, 0.1, 0.25, 0.5, 0.75, 0.99, 1];
+    const vs = [0.1, 0.11, 0.25, 0.89, 1, 2.5, 7.99, 8];
+    const lin = { min: 0, max: 0.4, step: 0.005 };
+    check(
+      'the log-axis helpers: f 0 → 0.1 and f 1 → 8 exactly, f 0.5 → √0.8 ≈ 0.894; logFrac inverts logValue (and back) to 1e-12, is 0 and 1 at the ends and clamps outside them; monotonic; a range from zero falls back to linear',
+      logValue(r, 0) === 0.1 && logValue(r, 1) === 8 && Math.abs(logValue(r, 0.5) - Math.sqrt(0.8)) < 1e-12 &&
+        logFrac(r, 0.1) === 0 && logFrac(r, 8) === 1 && logFrac(r, 0.05) === 0 && logFrac(r, 9) === 1 &&
+        fs.every((f) => Math.abs(logFrac(r, logValue(r, f)) - f) < 1e-12) &&
+        vs.every((v) => Math.abs(logValue(r, logFrac(r, v)) - v) < 1e-12) &&
+        fs.slice(1).every((f, i) => logValue(r, f) > logValue(r, fs[i])) &&
+        logValue(lin, 0.5) === 0.2 && logFrac(lin, 0.1) === 0.25 && logValue(lin, 0) === 0 && logValue(lin, 1) === 0.4
     );
   }
   // -- pads: two numeric keys played as one 2-D surface --
@@ -2364,14 +2387,16 @@ async function tier2() {
   }
 
   // -- the wobble pad (round 11): the tape warble's rate × depth —
-  // audioFbWobbleRate (new, 0.1–8 Hz) across, audioFbWobble up. --
+  // audioFbWobbleRate (new, 0.1–8 Hz) across on a LOG axis (its def's
+  // `curve: 'log'`: the middle is √0.8 ≈ 0.89 Hz), audioFbWobble up,
+  // linear. --
   {
     const padRow = row('audioFbWobbleRate');
     const pad = padRow.querySelector('.pad');
     const dot = pad.querySelector('.pad-dot');
     const rt = byKey.audioFbWobbleRate;
     const dp = byKey.audioFbWobble;
-    const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    const frac = (def, v) => (def.curve === 'log' ? logFrac(def, v) : (v - def.min) / (def.max - def.min));
     const dotIs = (rate, depth) => {
       const r = pad.getBoundingClientRect();
       const d = dot.getBoundingClientRect();
@@ -2402,7 +2427,7 @@ async function tier2() {
     check(
       'at rest the wobble is slow and slight: rate 0.1 on the left edge, depth 0.010 a hair above the floor, the origin in the bottom-left corner; nothing stored',
       !('audioFbWobbleRate' in store) && !('audioFbWobble' in store) && dotIs(0.1, 0.01) &&
-        field('audioFbWobbleRate').value === '0.1' && field('audioFbWobble').value === '0.010' &&
+        field('audioFbWobbleRate').value === '0.10' && field('audioFbWobble').value === '0.010' &&
         win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '0%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '100%'
     );
     const r = pad.getBoundingClientRect();
@@ -2410,48 +2435,119 @@ async function tier2() {
     pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
     await sleep(90);
     const topRight = store.audioFbWobbleRate === 8 && store.audioFbWobble === 0.4 && dotIs(8, 0.4) &&
-      field('audioFbWobbleRate').value === '8.0' && field('audioFbWobble').value === '0.400';
-    pointer(pad, 'pointerdown', at(0.25, 0.5));
+      field('audioFbWobbleRate').value === '8.00' && field('audioFbWobble').value === '0.400';
+    pointer(pad, 'pointerdown', at(0.5, 0.5));
     await sleep(60);
-    const quarter = store.audioFbWobbleRate === 2.1 && store.audioFbWobble === 0.2 && dotIs(2.1, 0.2);
+    const middle = store.audioFbWobbleRate === 0.89 && store.audioFbWobble === 0.2 && dotIs(0.89, 0.2) &&
+      field('audioFbWobbleRate').value === '0.89';
+    pointer(pad, 'pointermove', at(0.25, 0.5));
+    await sleep(60);
+    const quarter = store.audioFbWobbleRate === 0.3 && store.audioFbWobble === 0.2 && dotIs(0.3, 0.2);
     pointer(pad, 'pointermove', at(0, 0));
     await sleep(60);
     pointer(pad, 'pointerup', at(0, 0));
     check(
-      `right is faster and up is deeper, each on its own range: the top-right corner stores rate 8 and depth 0.4; a quarter across and halfway up is rate 2.1 (0.1 + a quarter of 7.9, on its 0.1 grid) and depth 0.2; dragged to the bottom-left corner it is the slowest, 0.1, and steady, 0 (${store.audioFbWobbleRate}, ${store.audioFbWobble})`,
-      topRight && quarter && store.audioFbWobbleRate === 0.1 && store.audioFbWobble === 0 && dotIs(0.1, 0)
+      `right is faster on a log axis and up is deeper on a linear one: the top-right corner stores rate 8 and depth 0.4; the middle of the pad is rate 0.89 (√0.8 on its 0.01 grid, not the linear 4.05) and depth 0.2; a quarter across is 0.30 (0.1 · 80^¼); dragged to the bottom-left corner it is the slowest, 0.1, and steady, 0 (${store.audioFbWobbleRate}, ${store.audioFbWobble})`,
+      topRight && middle && quarter && store.audioFbWobbleRate === 0.1 && store.audioFbWobble === 0 && dotIs(0.1, 0)
     );
+    // The dot lands where the log axis puts known values: 0.1 on the left
+    // edge, √0.8 Hz in the middle, 8 on the right edge.
+    {
+      const dotFx = () => {
+        const r = pad.getBoundingClientRect();
+        const d = dot.getBoundingClientRect();
+        return (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth;
+      };
+      const tol = 1.5 / pad.clientWidth;
+      const xs = [];
+      for (const v of [0.1, Math.sqrt(0.8), 8]) {
+        win.chrome.storage.local.set({ audioFbWobbleRate: v });
+        await sleep(40);
+        xs.push(dotFx());
+      }
+      win.chrome.storage.local.set({ audioFbWobbleRate: 0.1 });
+      await sleep(40);
+      check(
+        `the dot sits by ratio: rate 0.1 at the left edge, √0.8 ≈ 0.89 Hz at the middle, 8 at the right edge (${xs.map((x) => x.toFixed(3)).join(', ')})`,
+        Math.abs(xs[0]) <= tol && Math.abs(xs[1] - 0.5) <= tol && Math.abs(xs[2] - 1) <= tol
+      );
+    }
     pad.focus();
     press(pad, 'ArrowRight');
     await sleep(60);
-    const right = store.audioFbWobbleRate === 0.2 && store.audioFbWobble === 0;
+    const right = store.audioFbWobbleRate === 0.11 && store.audioFbWobble === 0;
+    press(pad, 'ArrowUp');
+    await sleep(60);
+    const upOne = store.audioFbWobble === 0.005 && store.audioFbWobbleRate === 0.11;
     press(pad, 'ArrowUp', { shiftKey: true });
     await sleep(60);
-    const up = store.audioFbWobble === 0.05 && store.audioFbWobbleRate === 0.2;
+    const up = store.audioFbWobble === 0.055 && store.audioFbWobbleRate === 0.11;
     press(pad, 'ArrowLeft', { shiftKey: true });
     await sleep(60);
-    pad.blur();
+    const floor = store.audioFbWobbleRate === 0.1;
+    press(pad, 'ArrowLeft');
+    await sleep(60);
     check(
-      'arrows nudge one step on their own axis (→ rate +0.1; shift+↑ depth +0.050), and the rate stops at its floor, 0.1, never 0',
-      right && up && store.audioFbWobbleRate === 0.1 && dotIs(0.1, 0.05)
+      'arrows on the log axis move by travel: → from the floor steps one grid step (1% of travel would snap back to 0.10) to 0.11; ↑ and shift+↑ still step the depth by 0.005 and 0.050; shift+← from 0.11 stops at the floor, 0.1, and ← there stays, never under it',
+      right && upOne && up && floor && store.audioFbWobbleRate === 0.1 && dotIs(0.1, 0.055)
     );
+    // Every press moves, the whole way across and back, and never leaves
+    // the range (read off the holder, which is synchronous).
+    {
+      const hold = slider('audioFbWobbleRate');
+      const walk = (key, shiftKey) => {
+        let presses = 0;
+        let ok = true;
+        for (let i = 0; i < 400; i++) {
+          const before = Number(hold.value);
+          if ((key === 'ArrowRight' && before >= 8) || (key === 'ArrowLeft' && before <= 0.1)) break;
+          press(pad, key, { shiftKey });
+          const after = Number(hold.value);
+          presses++;
+          if (!(key === 'ArrowRight' ? after > before : after < before) || after < 0.1 || after > 8) ok = false;
+        }
+        return { presses, ok, end: Number(hold.value) };
+      };
+      const up1 = walk('ArrowRight', false);
+      const nearTop = (() => {
+        press(pad, 'ArrowLeft');
+        return Number(hold.value);
+      })();
+      const down1 = walk('ArrowLeft', false);
+      const up10 = walk('ArrowRight', true);
+      const down10 = walk('ArrowLeft', true);
+      await sleep(60);
+      pad.blur();
+      check(
+        `every arrow press moves the rate and none leaves 0.1–8: → walks the floor to 8 in ${up1.presses} presses, ← from 8 lands on ${nearTop} (1% of travel), ← walks back to 0.1 in ${down1.presses}; shift walks it in ${up10.presses} and ${down10.presses}`,
+        up1.ok && up1.end === 8 && nearTop === 7.66 && down1.ok && down1.end === 0.1 &&
+          up10.ok && up10.end === 8 && down10.ok && down10.end === 0.1 &&
+          up1.presses >= 90 && up1.presses <= 110 && up10.presses >= 9 && up10.presses <= 12 &&
+          store.audioFbWobbleRate === 0.1
+      );
+    }
     type('audioFbWobbleRate', '99');
     await sleep(60);
     press(field('audioFbWobbleRate'), 'Enter');
     await sleep(60);
-    const hi = store.audioFbWobbleRate === 8 && field('audioFbWobbleRate').value === '8.0';
+    const hi = store.audioFbWobbleRate === 8 && field('audioFbWobbleRate').value === '8.00';
+    type('audioFbWobbleRate', '2.5');
+    await sleep(60);
+    press(field('audioFbWobbleRate'), 'Enter');
+    await sleep(60);
+    const plain = store.audioFbWobbleRate === 2.5 && field('audioFbWobbleRate').value === '2.50' && dotIs(2.5, 0.055);
     type('audioFbWobbleRate', '0');
     await sleep(60);
     press(field('audioFbWobbleRate'), 'Enter');
     await sleep(60);
     check(
-      'a typed rate clamps to 0.1–8 (99 → 8.0, 0 → 0.1) and stores as audioFbWobbleRate; the depth stays',
-      hi && store.audioFbWobbleRate === 0.1 && field('audioFbWobbleRate').value === '0.1' && store.audioFbWobble === 0.05
+      'a typed rate is plain Hz (2.5 stores 2.5, shows 2.50, the dot by ratio) and clamps to 0.1–8 (99 → 8.00, 0 → 0.10), stored as audioFbWobbleRate; the depth stays',
+      hi && plain && store.audioFbWobbleRate === 0.1 && field('audioFbWobbleRate').value === '0.10' && store.audioFbWobble === 0.055
     );
     field('audioFbWobbleRate').blur();
     win.chrome.storage.local.set({ audioFbWobbleRate: 4, audioFbWobble: 0.3 });
     await sleep(60);
-    check('a wobble written elsewhere (the other window) moves the dot and both fields', dotIs(4, 0.3) && field('audioFbWobbleRate').value === '4.0' && field('audioFbWobble').value === '0.300');
+    check('a wobble written elsewhere (the other window) moves the dot and both fields', dotIs(4, 0.3) && field('audioFbWobbleRate').value === '4.00' && field('audioFbWobble').value === '0.300');
 
     const smear = row('audioFeedback').querySelector('input');
     smear.checked = false;

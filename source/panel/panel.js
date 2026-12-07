@@ -31,6 +31,8 @@ import {
   fmtNumber,
   toView,
   fromView,
+  logValue,
+  logFrac,
   defaultFor,
   PRESET_SLOTS,
   PRESET_EXCLUDED,
@@ -606,8 +608,13 @@ function buildPadRow(pad) {
   dot.className = 'pad-dot';
   surface.appendChild(dot);
 
-  // Where each axis is in its range, 0..1, from a view value.
-  const frac = (def, view) => (view - def.min) / (def.max - def.min);
+  // Where each axis is in its range, 0..1, from a view value, and back. A
+  // def with `curve: 'log'` (the wobble rate) is laid out by ratio, not by
+  // difference (logFrac / logValue in defs.js); every other axis is linear.
+  const isLog = (def) => def.curve === 'log';
+  const frac = (def, view) =>
+    isLog(def) ? logFrac(def, view) : (view - def.min) / (def.max - def.min);
+  const along = (def, f) => (isLog(def) ? logValue(def, f) : def.min + f * (def.max - def.min));
   const clamp01 = (n) => Math.min(1, Math.max(0, n));
   // The cross marks zero on each axis: the middle of a symmetric range, the
   // near edge of a range that starts at zero or never reaches it (dry ·
@@ -727,8 +734,8 @@ function buildPadRow(pad) {
         const r = surface.getBoundingClientRect();
         const fx = clamp01((e.clientX - r.left - surface.clientLeft) / surface.clientWidth);
         const fy = clamp01(1 - (e.clientY - r.top - surface.clientTop) / surface.clientHeight);
-        put(dx, dx.min + fx * (dx.max - dx.min));
-        put(dy, dy.min + fy * (dy.max - dy.min));
+        put(dx, along(dx, fx));
+        put(dy, along(dy, fy));
       };
   let dragging = null;
   surface.addEventListener('pointerdown', (e) => {
@@ -780,7 +787,18 @@ function buildPadRow(pad) {
     e.preventDefault();
     const [def, sign] = nudge;
     const step = (Number(def.step) || 1) * (e.shiftKey ? 10 : 1);
-    put(def, Number(holders[def.key].value) + sign * step);
+    const now = Number(holders[def.key].value);
+    if (!polar && isLog(def)) {
+      // A log axis steps by travel, not by value: 1% of the pad (shift
+      // 10%), snapped to the stored grid. Where the grid is coarser than 1%
+      // (the slow end), a move that snaps back to where it was takes one
+      // grid step that way instead, so a press always moves.
+      let v = settle(def, along(def, clamp01(frac(def, now) + sign * (e.shiftKey ? 0.1 : 0.01))));
+      if (v === settle(def, now)) v = settle(def, now + sign * (Number(def.step) || 1));
+      put(def, v);
+      return;
+    }
+    put(def, now + sign * step);
   });
 
   // Double-click the name or the pad: both keys back to the marked preset

@@ -622,15 +622,21 @@ export const DEFS = [
   // other distorts pitch"): the x of the wobble pad, ahead of the depth so
   // the pad's keys read x then y. 0.1 Hz is the fixed rate the wobble always
   // had, so at rest nothing changes. A smear key, gated as the depth is.
+  // `curve: 'log'` (round 11): the pad plays it on a logarithmic axis —
+  // the middle of the pad is √(0.1·8) ≈ 0.89 Hz, so the slow end, where
+  // most of the music is, gets half the travel instead of a ninth. Only the
+  // pad's position ↔ value mapping bends (logFrac / logValue below);
+  // storage, presets, the field and the 0.01 grid stay plain Hz.
   {
     key: 'audioFbWobbleRate',
     label: 'wobble rate',
     pad: 'warble', // x axis of the wobble pad
+    curve: 'log',
     min: 0.1,
     max: 8,
-    step: 0.1,
+    step: 0.01,
     section: 'audio',
-    tip: 'How fast the echoes warble. 0.1 = a slow drift, where the piece rests; up = a flutter, and with depth a tear in the pitch. The wobble’s speed in cycles per second (Hz).',
+    tip: 'How fast the warble turns over, in Hz. Left = slow drift; right = flutter, then a tearing buzz. 0.1 is where the piece rests.',
   },
   {
     key: 'audioFbWobble',
@@ -883,6 +889,30 @@ export function toView(def, v) {
 }
 
 export const fromView = toView;
+
+// A logarithmic axis (a def with `curve: 'log'`, the wobble rate): where a
+// value sits along a pad, 0…1, and back. Position f is the value
+// min · (max/min)^f, so equal travel is an equal ratio — every octave the
+// same width. The ends are exact (f 0 is min, f 1 is max, no float drift),
+// and a range that touches zero or below, where a ratio means nothing,
+// falls back to linear. Neither snaps: the caller settles on the def's grid.
+const logOk = (def) => Number(def.min) > 0 && Number(def.max) > Number(def.min);
+export function logValue(def, f) {
+  const min = Number(def.min);
+  const max = Number(def.max);
+  if (f <= 0) return min;
+  if (f >= 1) return max;
+  if (!logOk(def)) return min + f * (max - min);
+  return min * Math.pow(max / min, f);
+}
+export function logFrac(def, v) {
+  const min = Number(def.min);
+  const max = Number(def.max);
+  if (!logOk(def)) return (Number(v) - min) / (max - min);
+  if (!(Number(v) > min)) return 0;
+  if (Number(v) >= max) return 1;
+  return Math.log(Number(v) / min) / Math.log(max / min);
+}
 
 export const fmtValue = (def, v) => {
   if (def.type === 'trigger') return ''; // a counter, never shown
