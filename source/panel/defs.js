@@ -93,7 +93,7 @@ export const TRIGGER_HINT = 'A button, not a setting: presets, default and doubl
 export const NUM_HINT = 'Type + Enter; ↑/↓ steps (shift ×10); out of range clamps.';
 
 // Labels are the player's words (synth vocabulary: wet/dry, decay, gate,
-// ring time); keys are the machine's and never change — storage, MIDI maps
+// ring time); keys are the machine's and never change — storage, presets
 // and parameters.md all speak in keys, and every tooltip ends with its key.
 // Tips lead with what you see or hear, then the author's precise sentence.
 // Order here is render order within each section and group.
@@ -147,8 +147,7 @@ export const DEFS = [
   // an angle is a direction to point, not an amount to push (John's pick;
   // other knobs deferred). `wrap: true`: past 359 it comes round to 0, and a
   // typed value wraps rather than clamps (450 → 90). 0–359 rather than
-  // 0–360, so every direction has exactly one value and a full MIDI sweep
-  // (CC 0 → 0, CC 127 → 359) goes once round.
+  // 0–360, so every direction has exactly one value.
   {
     key: 'angle',
     label: 'direction',
@@ -287,14 +286,14 @@ export const DEFS = [
   // when it came (follow motion has since moved to where); the feedback
   // switch's tip points here. Stored as a counter the panel
   // increments (`keyframe`); gated with the feedback keys; excluded from
-  // presets (PRESET_EXCLUDED); a MIDI CC fires it once per rise through 64.
+  // presets (PRESET_EXCLUDED).
   {
     key: 'keyframe',
     label: 'clear buffer',
     type: 'trigger',
     section: 'video',
     group: 'engine',
-    tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs. Bind a MIDI button to it for a rhythm.',
+    tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs.',
   },
   {
     key: 'passes',
@@ -571,10 +570,9 @@ export const DEFS = [
 ];
 
 // Pads: two numeric keys played as one 2-D surface (handles round,
-// 2026-10-12). Each key keeps its own def, storage, preset slot, MIDI
-// binding and tip (the tips feed the pad's two small fields); a def names
-// its pad with `pad`, and the pad renders where the first of its keys sits
-// in DEFS. x runs left → right from min to max, y bottom → top, so up on the
+// 2026-10-12). Each key keeps its own def, storage, preset slot and tip
+// (the tips feed the pad's two small fields); a def names its pad with
+// `pad`, and the pad renders where the first of its keys sits in DEFS. x runs left → right from min to max, y bottom → top, so up on the
 // pad is up on the picture.
 export const PADS = {
   drift: {
@@ -627,7 +625,7 @@ export function settle(def, n) {
 // The view a row shows and edits. A def with `invert: true` is played
 // upside down — the panel shows and takes `max − (v − min)` (for 0–1 that is
 // 1 − v) — so a knob whose stored sense runs against "more" still reads more
-// = up. Everything stored (the key, presets, MIDI maps, DEFAULTS) stays in
+// = up. Everything stored (the key, presets, DEFAULTS) stays in
 // the stored sense; only what the player sees and types is the view. The
 // mapping is its own inverse. Results are rounded at the step's precision so
 // no float noise reaches a field; quantize and fmtNumber act on the stored

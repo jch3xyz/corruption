@@ -1,7 +1,6 @@
 # Parameters
 
-Every effect parameter, its range, and what it does. This doubles as the
-MIDI mapping sheet — tape it to the desk during install. All values live in
+Every effect parameter, its range, and what it does. All values live in
 `chrome.storage.local`; the panel writes them, every tab follows within a
 frame or two.
 
@@ -10,8 +9,8 @@ Kill switch: Ctrl+Shift+D toggles `enabled` without the panel.
 How the panel itself works — the A/B, the medium chips, presets, sections
 and their groups, typed values, tooltips — is [below](#the-panel).
 
-**Keys and labels.** The `Param` column is the key: what storage, MIDI
-maps, presets and the code use, and what every tooltip names on its last
+**Keys and labels.** The `Param` column is the key: what storage,
+presets and the code use, and what every tooltip names on its last
 line. It never changes. The *panel label* is the player's word for the same
 knob — synth vocabulary (wet/dry, tail, ring time), relabelled 2026-10-12
 for the stranger (design review M4/M8, finding 6), and since the handles
@@ -27,9 +26,9 @@ rather than steers.
 | `video` | video chip | on | on/off | Video on/off (the **video** chip, 2026-10-12). Off suspends every video job exactly as `enabled: false` does — overlay dropped, the video shown as transmitted — while images, text and audio carry on. |
 | `images` | images chip | on | on/off | Images on/off (the **images** chip, 2026-10-12). Off suspends every image job — the still shown as it arrived. Image look comes from the sort knobs under Video. |
 | **Video · sort** | | | | |
-| `threshold` | amount (shown inverted) | **0.05** | 0–1 | Luma above this is eligible for sorting (and feedback). Near-zero corrupts almost everything while true black holds as a barrier; 1 = untouched. The single most expressive knob. **Shown inverted, as amount = 1 − threshold** (the handles round, 2026-10-12): the slider, the typed value, the arrow keys and a MIDI sweep all speak amount, so up is more of the picture sorted (0.95 at rest). Storage, presets, MIDI maps and `DEFAULTS` keep `threshold` in the stored sense, unchanged. |
+| `threshold` | amount (shown inverted) | **0.05** | 0–1 | Luma above this is eligible for sorting (and feedback). Near-zero corrupts almost everything while true black holds as a barrier; 1 = untouched. The single most expressive knob. **Shown inverted, as amount = 1 − threshold** (the handles round, 2026-10-12): the slider, the typed value and the arrow keys all speak amount, so up is more of the picture sorted (0.95 at rest). Storage, presets and `DEFAULTS` keep `threshold` in the stored sense, unchanged. |
 | `sortKey` | sort by | **luma** | luma · hue · saturation · red · green · blue | What decides which pixel climbs (round 8 part 2; John: "visually impactful", and the name is his — *sort by* over *sort mode*). **luma** = the bright rises, the classic and the resting state, bit for bit. **hue** = colours stratify into bands (red 0 → green ⅓ → blue ⅔ → back toward red; grey counts as 0). **saturation** = the vivid rises over the drab (`(max − min) / max`; black is 0). **red / green / blue** = one channel leads. **The ordering only**: the barrier stays on luma, so `threshold` (amount) means the same under every key and dark material always holds the picture together — a dark but vivid blue still walls the sort off under hue. Every key is a permutation (harness-pinned); equal keys never trade. Shapes images too. |
-| `angle` | direction (a knob) | **0** | 0–359°, wraps | Which way the sort climbs, in degrees **clockwise on screen from up**: **0 = up** (the classic: the higher key climbs to the top, bit for bit), **90 = right**, **180 = down**, **270 = left** (round 8 part 2). Applied *after* the flow field: added to the field's own angle before it is quantized, so with flow on the whole streamline pattern turns, at any flow amount. With flow off every pixel shares one direction through the same quantizer the flow mode uses — **facets** turns the sort in 45° steps (30 and 44 are the same picture), **paths** glides (16 sectors under the per-pass jitter, so the one direction dithers between neighbours and the average climb follows the true angle — measured 29° and 58° for 30 and 60). So `flowMode` matters with flow at 0 once the direction is off 0, and its row stays in reach then. Played on the panel's first **knob** (below); a typed value wraps rather than clamps (450 → 90, −30 → 330), and a MIDI CC sweeps once round (127 → 359). Every angle is a permutation (harness-pinned). Shapes images too. |
+| `angle` | direction (a knob) | **0** | 0–359°, wraps | Which way the sort climbs, in degrees **clockwise on screen from up**: **0 = up** (the classic: the higher key climbs to the top, bit for bit), **90 = right**, **180 = down**, **270 = left** (round 8 part 2). Applied *after* the flow field: added to the field's own angle before it is quantized, so with flow on the whole streamline pattern turns, at any flow amount. With flow off every pixel shares one direction through the same quantizer the flow mode uses — **facets** turns the sort in 45° steps (30 and 44 are the same picture), **paths** glides (16 sectors under the per-pass jitter, so the one direction dithers between neighbours and the average climb follows the true angle — measured 29° and 58° for 30 and 60). So `flowMode` matters with flow at 0 once the direction is off 0, and its row stays in reach then. Played on the panel's first **knob** (below); a typed value wraps rather than clamps (450 → 90, −30 → 330). Every angle is a permutation (harness-pinned). Shapes images too. |
 | `flowAmount` | flow | **0.5** | 0–1 | **The resting state flows** (John's sweet spot, 2026-08-12). 0 = the classic vertical grammar, bit-identical. Up = sorting follows a slowly morphing **curl-noise flow field**: ribbons meander and curl along streamlines instead of climbing columns. Directions quantize to 16 sectors with a per-pass dithered boundary, so material rounds curves instead of pooling at fixed seams. Still a permutation — nothing added, nothing lost, harness-pinned. **Every element draws its own seed, rerolled when its content changes** (a new video in YouTube's reused player is new content): pattern, phase, morph rate, swirl size, and handedness all differ per medium — no two screens show the same corruption, and no knob controls this (it is identity, not a parameter). |
 | `temperature` | jitter | **0** | 0–0.5 | Fraction of pair-verdicts inverted per pass. The sort simmers at its equilibrium instead of settling into it: ribbons boil at their edges and the picture never comes to rest. Applies in straight sort and feedback alike; barriers still hold (the boil stays inside bright spans). 0.5 = a pure random walk, no net sorting. |
 | `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob, promoted from the engine to the sort column in the handles round (2026-10-12). 1 = classic single-step odd-even. |
@@ -44,7 +43,7 @@ rather than steers.
 | `motionGate` | follow motion | **0** | 0–1 | *Video feedback only* (its row moved from feedback to **where** in round 8 part 3; it still reads the trail, so it still hides with feedback off). A pair may only trade when BOTH members' motion trail clears this, so damage stays strictly inside what the transmission itself is changing: action smears, stillness holds and heals. The trail decays ~1 s; each keyframe floods it hot, so a reset briefly sorts everywhere before confinement returns. 0 = sort regardless of motion. |
 | `edgeGate` | edges | **0** | −1…1 | Where the sort may happen, by the picture's own edges (John: an automatic mask from the video that stacks with follow motion — "sounds fun"). An **edge map** is rendered each frame from the **clean** frame, never the sorted buffer (Sobel on luma, ÷ 8 × 4, clamped: a hard black/white edge reads 1, a 1/32-per-pixel gradient ~0.12, flat colour 0). **Right of centre (g > 0)**: a pair trades only where both members — and the span midpoint — read at least g: outlines shred, fills hold. **Left of centre (g < 0)**: only where they read at most 1 + g: flat regions tear, outlines hold. **0 = everywhere**, bit-identical, and no edge pass runs. Stacks with follow motion and the barrier. A permutation at every value (harness-pinned). Shapes images too. |
 | **Video · engine (folded)** | | | | |
-| `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: a clear-buffer button, a utility rather than a headline handle). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, *default* and a double-click leave it alone, and a learned MIDI CC fires it once per rise through 64 (bind a button for a rhythm). First in the engine because the feedback column was full when it came; the feedback switch's tip points to it. |
+| `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: a clear-buffer button, a utility rather than a headline handle). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, and *default* and a double-click leave it alone. First in the engine because the feedback column was full when it came; the feedback switch's tip points to it. |
 | `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. |
 | `maxRes` | max res | 1920 | 480–1920 | Processing resolution cap, long axis. Lower it on weak GPUs; output upscales through the overlay. |
 | `maxVideos` | max videos | **12** | 1–16 | Concurrent video jobs, biggest visible first. Paused videos count too — they get a one-shot sorted still (rVFC never fires for them). Raised from 8 for grid feeds (Instagram explore) where a dozen previews are on screen at once. |
@@ -304,8 +303,7 @@ the whole thing explains itself on hover.
   back exactly where the press began, so a stranger can hold to see the
   page untouched and let go to return. The flip itself shows under the
   finger at 250 ms, so a compare is seen before the latch window closes; a
-  release before 600 ms keeps it. Space/Enter latch. Its ⊙ MIDI learn sits
-  beside it. Loading a preset or *default* while the piece is OFF puts
+  release before 600 ms keeps it. Space/Enter latch. Loading a preset or *default* while the piece is OFF puts
   *switch ON to see it* on the face for ~1.5 s, since the load landed but
   nothing shows.
 - **The four medium chips** — video · images · text · audio. The pill
@@ -316,8 +314,7 @@ the whole thing explains itself on hover.
   the help strip says *images are shaped by SORT*. **The chips are the only
   face of all four keys** (2026-10-11): text has no knobs, so its caption is
   a plain label and there is no Text section, and audio's master row went
-  the same way. Each chip carries its own ⊙ MIDI learn, shown with a
-  controller connected. Chips dim while the A/B is off, because it governs
+  the same way. Chips dim while the A/B is off, because it governs
   all four; a chip still switches then, and the strip says *switch ON to
   see it*.
 - **Presets** (below), under a small muted *PRESETS* caption.
@@ -366,7 +363,7 @@ no sideways scroll from 1440 px up; at 1280 the lane scrolls sideways
 (below).
 
 Both **engine** groups start folded behind a disclosure (`engine ▸`; click
-for `engine ▾`). The folded rows still exist — presets, MIDI and storage
+for `engine ▾`). The folded rows still exist — presets and storage
 reach them exactly as before; they are only out of sight. The open state is
 remembered per section in the storage key `engineOpen` (`{video, audio}`),
 panel furniture outside `DEFAULTS` like `tooltips`.
@@ -378,9 +375,8 @@ panel furniture outside `DEFAULTS` like `tooltips`.
   sorted more), so its def carries `invert: true` and the row is played
   upside down: the pure helpers `toView` / `fromView` in `defs.js` map
   `max + min − v` (for 0–1, amount = 1 − threshold), and the slider, the
-  typed value cell, the arrow keys and a MIDI CC all speak the view — a
-  controller turned up is more amount. Presets, storage, MIDI maps and
-  `DEFAULTS` keep `threshold` in the stored sense; the tip's key line
+  typed value cell and the arrow keys all speak the view — turned up is
+  more amount. Presets, storage and `DEFAULTS` keep `threshold` in the stored sense; the tip's key line
   still reads `key: threshold`. Threshold carried *more* / *less* captions
   at its ends until John removed them (confusing for anyone who knows what
   a threshold is); the question that left open — show it as an amount —
@@ -392,7 +388,7 @@ panel furniture outside `DEFAULTS` like `tooltips`.
   (0, 0), and **up on the pad is up on the picture**. Drag it, or focus it
   and nudge with the arrow keys (shift ×10, each arrow on its own axis);
   two small typed fields (x above y) take exact values; double-click the
-  name or the pad to restore both; each key keeps its own ⊙ MIDI learn.
+  name or the pad to restore both.
   Each key keeps its def, storage, preset slot and tip. In the column it
   is a 72 px square; in the mixer it spans two lane rows (56 px, a 50 px
   square), the two cells its two rows used to take.
@@ -407,8 +403,7 @@ panel furniture outside `DEFAULTS` like `tooltips`.
   instead of stopping — past 359 to 0, below 0 to 359, a typed 450 to 90
   (the row flashes, as a clamp does) — through `settle` in `defs.js`
   (`quantize` everywhere else). Like the pad, the state lives in a hidden
-  range input, so presets, MIDI (a CC sweeps 0–359, 127 → 359), the
-  gates and the storage subscriber treat it exactly as a slider. 40 px in
+  range input, so presets, the gates and the storage subscriber treat it exactly as a slider. 40 px in
   the column, 24 px in a mixer row.
 
 **Trigger rows** (round 8). A def with `type: 'trigger'` is a button that
@@ -418,9 +413,7 @@ empty; the key stores a counter, a click writes it up by one (from the
 stored value, so two panels never collide) and flashes the row, and the
 content side acts once per increase. A trigger is excluded from presets
 (`PRESET_EXCLUDED`), a double-click does nothing (its hint says so: there
-is nothing to put back), it hides with its gate like any row, and a MIDI
-CC fires it once per rise through 64, so a held button or a knob parked
-high fires once.
+is nothing to put back), and it hides with its gate like any row.
 
 **Audio status line.** One muted line under the Audio header says what the
 tab you are looking at is putting through the body: *3 sources through the
@@ -462,7 +455,7 @@ text settles at the parameter's own precision. Values outside the range
 to the parameter's step, so the field, the knob and storage can never
 disagree. ↑/↓ step by one increment, shift+↑/↓ by ten; Escape abandons the
 edit. A field that has your caret in it is never reformatted mid-keystroke,
-but a value arriving from elsewhere — MIDI, a preset load, the other panel
+but a value arriving from elsewhere — a preset load, the other panel
 window — does update it.
 
 **Presets.** Every move is already kept (storage persists across restarts);
@@ -547,11 +540,9 @@ the strip (2026-10-11). Testing the strip on YouTube he then asked for a
 detached window that answers to its own shape, and once both were built
 **he made the window the default** (2026-10-12): it opens apart from the
 page, the column when tall and the mixer when dragged wide. The strip stays
-one choice away under *panel lives in*; it stayed opt-in because of two
-problems it showed on real pages — every site's permissions policy answered
-its MIDI request on load with a console violation or a prompt (the strip now
-asks only on demand, under MIDI below), and a frame
-error still to be diagnosed from the console text. `panelHome` is
+one choice away under *panel lives in*; it stayed opt-in because of a
+problem it showed on real pages: a frame error still to be diagnosed from
+the console text. `panelHome` is
 a **panel preference, not a parameter**: it lives outside `DEFAULTS` beside
 `tooltips`, so no content script's param filter sees it, and the harness's
 "every stored key has a row" check excludes it. Its row is **panel lives
@@ -620,11 +611,8 @@ talks to the strip (`toggle`, `ready`).
     click-anywhere is the flexible path, with the tab and ▴ kept as the
     explicit affordances (recognition over recall).
   - **The mixer (240 px).** The panel's mixer layout: the global block as a
-    260 px cluster at the left (title, A/B, chips, presets, the prefs line,
-    and the MIDI line only when a controller is present; both lines wrap
-    inside the cluster). **The strip asks for MIDI only on demand**: the
-    prefs line carries a small **MIDI…** button, and nothing requests MIDI
-    until it is clicked (see MIDI below). Then the sections as columns in a lane — **sort ·
+    260 px cluster at the left (title, A/B, chips, presets and the prefs
+    line, which wraps inside the cluster). Then the sections as columns in a lane — **sort ·
     feedback · where · body · smear, all five in view with no sideways
     scroll from 1440 px up** (John: video and audio controls at hand
     without horizontal scrolling). **At 1280 the lane scrolls sideways**
@@ -659,8 +647,8 @@ talks to the strip (`toggle`, `ready`).
   every tab). The iframe is out of the page's tab order (`tabindex="-1"`)
   and nothing in the housing ever takes focus; it is dropped while the tab
   is hidden, so only the visible tab runs a panel. The strip hides while
-  anything is fullscreen (the panel keeps running, so a MIDI controller
-  still plays). If the panel inside does not report that it booted within
+  anything is fullscreen (hidden, not removed: leaving fullscreen brings
+  it back as it was, with no reboot of the panel inside). If the panel inside does not report that it booted within
   8 s, the strip removes itself and the page is as it was; the toolbar and
   shortcut then open the window instead.
 - **The window.** `openWindow()` in the service worker. The first time it
@@ -704,8 +692,8 @@ the guard the *panel lives in* / *flow scale* overlap escaped, because the
 old check measured only the four containers, whose own boxes never crossed;
 with the old prefs rules put back it fails at every width), and at 1280 the
 engine disclosure on the title line, an unfolded engine adding a captioned
-column, gates closing a column up, the bubble beside a row inside the frame,
-and a MIDI-device boot whose MIDI line joins the cluster without crossing;
+column, gates closing a column up, and the bubble beside a row inside the
+frame;
 the rail at 40 px tall and the same five widths (one aligned line, every
 target there and at least 26 px tall, nothing spilling out, the fold button
 26 × 26 at the right, sections and prefs hidden, no bubble, the A/B
@@ -732,15 +720,7 @@ after a minute idle focuses it rather than opening another); that
 `sidePanel.open()` from the shortcut is accepted as a gesture, including
 when the shortcut is what woke the service worker (the code falls back to
 the window if it is refused); whether a second toolbar click closes the
-side panel; that the MIDI grant from the window carries to the side panel
-(same origin, so it should); MIDI inside the strip at all (the iframe
-carries `allow="midi"`, but the permission prompt in a cross-origin frame
-and a page's own Permissions-Policy may refuse it — which is why the strip
-now asks only when MIDI… is clicked); MIDI rows in the mixer
-at 1280 and 1440 (known: with a device the ⊙ column squeezes the lane's
-sliders — to about 10 px at 1440 since the where column narrowed the
-lane's columns to ~209 px — and truncates the selects; too little width
-for MIDI rows below ~1600; not addressed); that Chrome's command takes Ctrl+Shift+P before a page that
+side panel; that Chrome's command takes Ctrl+Shift+P before a page that
 binds it; a site with a strict Content Security Policy, which could refuse
 the extension's iframe (untested; the 8 s failure path should then open the
 window — github.com is the checklist case); how the rail and the mixer sit
@@ -762,42 +742,3 @@ Open visual notes: *CORRUPTION* reads twice at rest (the rail's title and
 the tab); at 1920 the rail's controls end around x = 840 and the rest of the
 line is empty, and the mixer's capped columns leave ~230 px empty at the
 right.
-
-## MIDI
-
-1. Open the panel on the kiosk once and grant the MIDI permission (it
-   persists in the profile). **The window and the side panel ask at boot;
-   the strip asks only on demand** (round 8): the strip's frame sits inside
-   whatever page is open, and that page's permissions policy decides whether
-   a frame may use MIDI, so asking on load drew a console violation or a
-   prompt from site after site. In the strip, click **MIDI…** in the prefs
-   line (beside *tooltips* and *panel lives in*): it makes the one request;
-   granted, it steps aside and the MIDI line takes over when a device is
-   there (a moment of *no device* first if none is); refused — the page
-   does not allow MIDI in frames — it flashes *refused* and stays, so it can
-   be tried on a page that does. The strip's iframe keeps `allow="midi"`,
-   which is what lets the on-demand request succeed where the page permits
-   it. The rail has no MIDI… (its prefs line is out of sight): unfold the
-   mixer.
-2. With a controller connected, the MIDI block appears at the bottom of
-   the panel and every row, the A/B and the four chips show a ⊙ button
-   (without a controller the block and every ⊙ are out of sight — MIDI is a
-   feature, not the primary mode, John 2026-10-11). Click one (it arms,
-   highlighted), move a knob — that CC is now bound and the button shows
-   its number. Folded engine rows have theirs too: unfold the engine first. Mappings persist in
-   storage; re-learn to change, one CC per param.
-3. Toggle params (`enabled`, the A/B) treat CC value ≥64 as on. A trigger
-   (`keyframe`, *clear buffer*) fires once each time its CC rises through
-   64: bind a pad or a button and tap it in rhythm; holding it, or parking
-   a knob high, fires once.
-
-A knob (`angle`, *direction*) sweeps once round: CC 0 is 0°, CC 127 is
-359°.
-
-Any class-compliant controller works. Suggested performance set (panel
-labels in brackets): `threshold` (amount — the CC sweeps amount, so up is
-more), `angle` (direction, on an endless encoder or a knob), `decay` (trail), `driftY` (the drift pad's y axis), `passes` (sort
-passes), and `keyframe` (clear buffer) on a button. For audio: `audioMix` (mix), `audioSustain` (ring time),
-`audioBodyMix` (body amount) and `audioFbReturn` (level) — the two that
-move the balance between the apparatus and the video — `audioFbDecay`
-(tail), `audioFbWobble` (wobble).

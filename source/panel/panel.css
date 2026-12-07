@@ -53,7 +53,7 @@ h1 {
 /* The A/B: the biggest thing in the panel, readable from across a room. */
 .ab-row {
   display: grid;
-  grid-template-columns: 1fr 28px;
+  grid-template-columns: 1fr;
   gap: 10px;
   align-items: center;
 }
@@ -152,9 +152,6 @@ h1 {
 /* A plain caption (a medium with no knobs to jump to) is not a link. */
 .chip-name:not(button) { cursor: default; }
 .chip-name:not(button):hover { color: #9a9a70; text-decoration: none; }
-
-/* The chip's MIDI learn, under its pill; hidden with the rest until a device. */
-.chip .learn { width: 100%; height: 18px; }
 
 /* Presets: default · A · B · C · save… (· undo), under a small caption. */
 .group-head.presets-head { margin: 18px 0 5px; }
@@ -278,7 +275,7 @@ h2 {
 .row {
   display: grid;
   /* 104px is the widest label in the table — no label wraps. */
-  grid-template-columns: 104px 1fr 62px 28px;
+  grid-template-columns: 104px 1fr 62px;
   gap: 10px;
   align-items: center;
   margin: 6px -4px;
@@ -296,7 +293,6 @@ h2 {
 .row > .knob.trigger { justify-self: start; padding: 3px 14px; }
 .btn.trigger:active:not(:disabled) { border-color: #e8e864; color: #e8e864; }
 .row > .value { grid-column: 3; }
-.row > :nth-child(4) { grid-column: 4; }
 
 .row label { color: #9a9aa2; }
 
@@ -376,7 +372,7 @@ input[type='range']::-webkit-slider-thumb {
    the trail goes that way. The square is the knob cell; faint axes cross at
    zero (--zx/--zy, set by panel.js), the dot is the current pair, the two
    typed fields stand x above y in the value cell with their axis letter in
-   the gap beside them, and the ⊙ pair stacks the same way. */
+   the gap beside them. */
 .row.pad-row { margin-top: 8px; margin-bottom: 8px; }
 
 .pad.knob {
@@ -431,8 +427,6 @@ input[type='range']::-webkit-slider-thumb {
   font-size: 10px;
 }
 
-.pad-learn { display: flex; flex-direction: column; gap: 6px; }
-
 /* A knob (round 8 part 2): one value as a rotary — the direction. The dial
    is the knob cell: a ring, a small tick at 0 above it, and the pointer at
    the value, clockwise (0 up, 90 right). Drawn in a 40-unit SVG box, so the
@@ -471,33 +465,6 @@ select {
   padding: 3px 4px;
 }
 
-/* MIDI learn stays hidden until a controller is connected (finding 10),
-   and its column goes with it, so the knobs get the width back. */
-body:not(.midi-device) .learn { display: none; }
-body:not(.midi-device) .row { grid-template-columns: 104px 1fr 62px; }
-body:not(.midi-device) .row > :nth-child(4) { display: none; }
-body:not(.midi-device) .ab-row { grid-template-columns: 1fr; }
-
-.learn {
-  width: 26px;
-  height: 22px;
-  background: #1e1e24;
-  color: #777;
-  border: 1px solid #2e2e36;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 10px;
-  padding: 0;
-}
-
-.learn.armed {
-  background: #4a4a20;
-  color: #e8e864;
-  border-color: #e8e864;
-}
-
-.learn.mapped { color: #b8b860; }
-
 .btn {
   background: #1e1e24;
   color: #b8b8c0;
@@ -517,18 +484,6 @@ body:not(.midi-device) .ab-row { grid-template-columns: 1fr; }
   border-color: #e8e864;
   color: #e8e864;
 }
-
-.midi {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid #232329;
-}
-
-/* MIDI is a feature, not the primary mode (John, 2026-10-11): the whole
-   block waits out of sight until a controller is connected. */
-body:not(.midi-device) .midi { display: none; }
-
-#midi-status { color: #7a9a7a; }
 
 .hint { color: #55555c; margin: 6px 0 0; }
 
@@ -622,13 +577,11 @@ body:not(.midi-device) .midi { display: none; }
 :root[data-layout='mixer'] .chips { grid-column: 1; grid-row: 3; margin: 0; gap: 5px; }
 :root[data-layout='mixer'] #presets { grid-column: 1; grid-row: 4; margin: 0; align-self: start; gap: 4px; }
 :root[data-layout='mixer'] #prefs { grid-column: 1; grid-row: 5; margin: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; min-width: 0; }
-:root[data-layout='mixer'] .midi { grid-column: 1; grid-row: 6; margin: 0; padding: 0; border: none; align-self: start; }
 :root[data-layout='mixer'] #controls { grid-column: 2; grid-row: 1 / -1; }
 :root[data-layout='mixer'] #persist-note,
 :root[data-layout='mixer'] .lede,
 :root[data-layout='mixer'] .keys,
-:root[data-layout='mixer'] .presets-head,
-:root[data-layout='mixer'] .midi .hint { display: none; }
+:root[data-layout='mixer'] .presets-head { display: none; }
 
 :root[data-layout='mixer'] h1 { font-size: 12px; margin: 0; }
 :root[data-layout='mixer'] .ab { min-height: 34px; padding: 4px 8px; border-radius: 4px; }
@@ -643,16 +596,11 @@ body:not(.midi-device) .midi { display: none; }
 /* The prefs as a compact line in the cluster, wrapping onto a second line
    rather than running into the lane (the select once covered the lane's
    first column: round 4b). */
-:root[data-layout='mixer'] #prefs .row,
-:root[data-layout='mixer'] body:not(.midi-device) #prefs .row { display: flex; gap: 5px; align-items: center; min-width: 0; max-width: 100%; height: 24px; margin: 0; padding: 0; font-size: 11px; }
-:root[data-layout='mixer'] #prefs .row > .value,
-:root[data-layout='mixer'] #prefs .row > :nth-child(4) { display: none; }
+:root[data-layout='mixer'] #prefs .row { display: flex; gap: 5px; align-items: center; min-width: 0; max-width: 100%; height: 24px; margin: 0; padding: 0; font-size: 11px; }
+:root[data-layout='mixer'] #prefs .row > .value { display: none; }
 :root[data-layout='mixer'] #prefs .row > label { white-space: nowrap; }
 :root[data-layout='mixer'] #prefs .row select { min-width: 0; max-width: 100%; font-size: 11px; padding: 2px 3px; }
 :root[data-layout='mixer'] #prefs input[type='checkbox'] { width: 13px; height: 13px; }
-:root[data-layout='mixer'] body.midi-device .midi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; }
-:root[data-layout='mixer'] .midi h2 { display: inline; margin: 0; font-size: 10px; }
-:root[data-layout='mixer'] #midi-status { display: inline; min-width: 0; overflow-wrap: anywhere; font-size: 11px; }
 
 /* The fold button: top-right corner of the mixer, end of the rail. */
 :root[data-layout='mixer'] .fold {
@@ -742,8 +690,7 @@ body:not(.midi-device) .midi { display: none; }
    handles round: about 96 px of SF Mono, so 98 with a hair to spare and
    no wrapping), and the value field holds the widest value ("-0.0025",
    seven characters). The slider takes whatever the column's spread adds. */
-:root[data-layout='mixer'] .row { grid-template-columns: 98px 1fr 58px 24px; gap: 6px; font-size: 12px; }
-:root[data-layout='mixer'] body:not(.midi-device) .row { grid-template-columns: 98px 1fr 58px; }
+:root[data-layout='mixer'] .row { grid-template-columns: 98px 1fr 58px; gap: 6px; font-size: 12px; }
 :root[data-layout='mixer'] #controls .row > label { white-space: nowrap; }
 :root[data-layout='mixer'] .row input.value.num { font-size: 12px; padding: 2px 2px; }
 
@@ -757,13 +704,11 @@ body:not(.midi-device) .midi { display: none; }
 :root[data-layout='mixer'] .row input[type='range'] { height: 6px; border-radius: 3px; }
 
 /* A pad takes two lane cells (the two rows it replaced): 56 px, its square
-   50 px, its fields and ⊙ stacked small. */
+   50 px, its fields stacked small. */
 :root[data-layout='mixer'] .row.pad-row { grid-row: span 2; height: 56px; margin: 0 -4px; }
 :root[data-layout='mixer'] .pad.knob { width: 50px; height: 50px; }
-:root[data-layout='mixer'] .pad-fields,
-:root[data-layout='mixer'] .pad-learn { gap: 3px; }
+:root[data-layout='mixer'] .pad-fields { gap: 3px; }
 :root[data-layout='mixer'] .row .pad-fields input.value.num { font-size: 11px; padding: 1px 2px; }
-:root[data-layout='mixer'] .pad-learn .learn { height: 20px; }
 :root[data-layout='mixer'] .row input[type='range']::-webkit-slider-thumb { width: 16px; height: 16px; }
 
 /* A knob in a lane row: a 24 px dial inside the 28 px cell. */
@@ -787,10 +732,7 @@ body:not(.midi-device) .midi { display: none; }
   }
   :root[data-layout='mixer'] #controls,
   :root[data-layout='mixer'] #prefs,
-  :root[data-layout='mixer'] .midi,
-  :root[data-layout='mixer'] .ab .ab-say,
-  :root[data-layout='mixer'] .ab-row .learn,
-  :root[data-layout='mixer'] .chip .learn { display: none; }
+  :root[data-layout='mixer'] .ab .ab-say { display: none; }
   :root[data-layout='mixer'] .masthead { flex: none; }
   :root[data-layout='mixer'] h1 { font-size: 12px; letter-spacing: 0.3em; }
   :root[data-layout='mixer'] .ab-row { flex: none; display: block; width: auto; }

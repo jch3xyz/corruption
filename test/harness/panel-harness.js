@@ -16,8 +16,7 @@
 // 2026-10-12, later (M4/M8 + round-1 findings 6–10): Video and Audio regroup
 // into effect / effect / engine with the engine folded away (`engineOpen`),
 // labels in the player's vocabulary (keys unchanged), an audio status line,
-// gate captions on inert rows, ⊙ hidden until a MIDI device appears, the
-// slider out of the row double-click, clamp flashes, and the tooltip moved
+// gate captions on inert rows, the slider out of the row double-click, clamp flashes, and the tooltip moved
 // to a fixed strip under the scroller.
 //
 // Round 3 (three heuristic reviewers): the A/B latches on any press under
@@ -63,7 +62,7 @@ import {
 // where the panel opens (M9); `stripOpen` is written by the in-page strip;
 // `panelBounds` (the window's remembered size and place, round 4b) by the
 // service worker, which no suite here can run — it is only listed.
-const PANEL_ONLY = ['tooltips', 'midiMap', 'presets', 'presetBase', 'engineOpen', 'panelHome', 'stripOpen', 'panelBounds'];
+const PANEL_ONLY = ['tooltips', 'presets', 'presetBase', 'engineOpen', 'panelHome', 'stripOpen', 'panelBounds'];
 // Sectionless keys: the global block's own controls — the A/B and the four
 // chips, which since 2026-10-11 are the only face of all four mediums.
 const GLOBAL_KEYS = ['enabled', 'video', 'images', 'textScramble', 'audioEnabled'];
@@ -322,7 +321,7 @@ function tier1() {
       byKey.keyframe.section === 'video' && byKey.keyframe.group === 'engine' &&
       DEFS.find((d) => d.section === 'video' && d.group === 'engine') === byKey.keyframe &&
       byKey.keyframe.tip.startsWith('Wipe the trail to a clean frame right now, on every video.') &&
-      /MIDI button/.test(byKey.keyframe.tip) && /clear buffer, under engine, wipes the trail now/.test(byKey.feedbackVideo.tip) &&
+      byKey.keyframe.tip.endsWith('The random keyframe clock still runs.') && /clear buffer, under engine, wipes the trail now/.test(byKey.feedbackVideo.tip) &&
       fmtValue(byKey.keyframe, 3) === '' && !numeric.includes(byKey.keyframe)
   );
   check('presets never capture or load the clear-buffer counter', PRESET_EXCLUDED.includes('keyframe'));
@@ -577,7 +576,7 @@ async function tier2() {
 
   // The global block above the first divider (2026-10-12): title line, the
   // A/B, the four medium chips — then the preset row and its note — and
-  // nothing else; the tooltips switch moved down beside MIDI.
+  // nothing else; the tooltips switch moved down to the prefs.
   const globals = [...$('#globals').children];
   check(
     'the global block is the A/B then the four medium chips',
@@ -594,11 +593,11 @@ async function tier2() {
   );
   const ab = $('#ab');
   check(
-    'the A/B is one full-width button bound to enabled, with its MIDI learn beside it',
+    'the A/B is one full-width button bound to enabled, alone in its row',
     ab?.tagName === 'BUTTON' &&
       ab.dataset.key === 'enabled' &&
       ab.getBoundingClientRect().width > 0.8 * $('#globals').getBoundingClientRect().width &&
-      !!$('.ab-row .learn')
+      $('.ab-row').children.length === 1
   );
   check(
     'the A/B dominates: taller than any other one-line control in the panel, and bigger than the drift pad and the direction dial',
@@ -681,10 +680,10 @@ async function tier2() {
   );
   const prefRow = $('#prefs .row.pref');
   check(
-    'the tooltips switch sits at the bottom, after the MIDI block',
+    'the tooltips switch sits at the bottom, after the controls',
     !!prefRow &&
       !!$('#tooltips') &&
-      (doc.querySelector('.midi').compareDocumentPosition(prefRow) & win.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+      ($('#controls').compareDocumentPosition(prefRow) & win.Node.DOCUMENT_POSITION_FOLLOWING) !== 0
   );
   check(
     'the tooltips switch lines up with the parameter rows',
@@ -912,39 +911,13 @@ async function tier2() {
       !shown($('#audio-status'))
   );
 
-  // -- MIDI learn hidden until a device is present --
-  const learns = [...doc.querySelectorAll('.learn')];
+  // -- three cells a row: label · control · value --
   check(
-    'with no MIDI device every ⊙ is hidden — the rows’, the A/B’s and the four chips’ — and the (hidden) status reads "no device"',
-    !doc.body.classList.contains('midi-device') &&
-      learns.length === DEFS.filter((d) => d.section).length + 1 + CHIP_KEYS.length &&
-      CHIP_KEYS.every((k) => !!chip(k).querySelector('.learn')) &&
-      learns.every((el) => !shown(el)) &&
-      /no device|unavailable|denied/i.test($('#midi-status').textContent)
+    'every row is three cells, label · control · value, and the chips are name · switch: no fourth cell anywhere',
+    [...doc.querySelectorAll('#controls .row, #prefs .row')].every((r) => r.children.length === 3) &&
+      CHIP_KEYS.every((k) => chip(k).children.length === 2) &&
+      win.getComputedStyle(row('threshold')).gridTemplateColumns.split(' ').length === 3
   );
-  check(
-    'with no MIDI device the whole MIDI block is out of sight (keyboard and mouse are the primary mode)',
-    !shown($('.midi')) && !shown($('#midi-status')) && !shown($('.midi .midi-hint'))
-  );
-  doc.body.classList.add('midi-device');
-  await sleep(30);
-  check('a connected device brings the MIDI block and its learn instruction into view', shown($('.midi')) && shown($('.midi .midi-hint')) && shown($('#midi-status')));
-  check(
-    'a connected device (the midi-device class) brings every visible row’s ⊙ back',
-    learns.filter((el) => shown(el.closest('.row, .ab-row, .chip'))).every((el) => shown(el)) &&
-      shown($('.ab-row .learn')) && CHIP_KEYS.every((k) => shown(chip(k).querySelector('.learn')))
-  );
-  check(
-    'outside the strip there is no MIDI… button: the window and side panel ask at boot',
-    !!$('#midi-connect') && $('#midi-connect').hidden && !shown($('#midi-connect'))
-  );
-  check(
-    'and the tooltips switch still lines up with the rows in that layout',
-    win.getComputedStyle($('#prefs .row.pref')).gridTemplateColumns ===
-      win.getComputedStyle(row('threshold')).gridTemplateColumns
-  );
-  doc.body.classList.remove('midi-device');
-  await sleep(30);
 
   // -- the A/B --
   ab.click(); // keyboard-style activation (detail 0): Space/Enter
@@ -1222,7 +1195,7 @@ async function tier2() {
   check('the restored row acknowledges the double-click', row('decay').classList.contains('flash'));
 
   // A focused field must still show news that arrived from elsewhere —
-  // MIDI, a restore, the other panel window — not the number under the caret.
+  // a restore, the other panel window — not the number under the caret.
   type('streak', '77');
   await sleep(90);
   win.chrome.storage.local.set({ streak: 128 });
@@ -1313,12 +1286,12 @@ async function tier2() {
     );
     const holders = [...pad.querySelectorAll('input[type=range]')];
     check(
-      'the knob cell is a focusable 2-D surface with a dot; the keys’ state lives in hidden ranges; two fields stand x above y, two ⊙ beside them',
+      'the knob cell is a focusable 2-D surface with a dot; the keys’ state lives in hidden ranges; two fields stand x above y, the row’s last cell',
       pad.getAttribute('role') === 'group' && pad.tabIndex === 0 && !!dot && shown(pad) &&
         holders.map((h) => h.dataset.for).join() === 'driftX,driftY' && holders.every((h) => !shown(h)) &&
         [...padRow.querySelectorAll('.pad-field')].map((f) => f.dataset.axis).join() === 'x,y' &&
         field('driftX').getBoundingClientRect().bottom <= field('driftY').getBoundingClientRect().top + 0.5 &&
-        [...padRow.querySelectorAll('.learn')].map((b) => b.dataset.param).join() === 'driftX,driftY'
+        padRow.children.length === 3 && padRow.lastElementChild.classList.contains('pad-fields')
     );
     {
       const pr = pad.getBoundingClientRect();
@@ -1391,7 +1364,7 @@ async function tier2() {
     win.chrome.storage.local.set({ driftX: 0.004 });
     await sleep(60);
     check(
-      'a drift change from elsewhere (MIDI, the other window) moves the dot and the x field',
+      'a drift change from elsewhere (the other window) moves the dot and the x field',
       dotIs(0.004, -0.008) && field('driftX').value === '0.0040'
     );
 
@@ -1470,14 +1443,13 @@ async function tier2() {
     const dial = r.querySelector('.dial');
     const holder = r.querySelector('input[type=range]');
     const turn = () => dial.querySelector('.dial-pointer').getAttribute('transform');
-    const learns = r.querySelectorAll('.learn');
     check(
-      'the direction row is a knob between sort by and flow: a focusable dial (role slider) over a hidden range holder, one typed field, one ⊙',
+      'the direction row is a knob between sort by and flow: a focusable dial (role slider) over a hidden range holder, one typed field',
       r.classList.contains('knob-row') && text(r.querySelector('label')) === 'direction' &&
         r.previousElementSibling === row('sortKey') && r.nextElementSibling === row('flowAmount') &&
         dial?.getAttribute('role') === 'slider' && dial.tabIndex === 0 && shown(dial) &&
         holder?.hidden && holder.dataset.for === 'angle' && slider('angle') === holder &&
-        !!field('angle') && learns.length === 1 && r.children.length === 4 &&
+        !!field('angle') && r.children.length === 3 &&
         !!dial.querySelector('.dial-zero') && !!dial.querySelector('.dial-ring')
     );
     const dr = dial.getBoundingClientRect();
@@ -1831,9 +1803,8 @@ async function tier2() {
       threshold: 0.6,
       presets: { A: null, B: { threshold: 0.21 }, C: null },
       engineOpen: { audio: true },
-      keyframe: 7, // a counter left from an earlier session
     };
-    const f = await bootFrame(`./panel-frame.html?midi=1&seed=${encodeURIComponent(JSON.stringify(seed))}`);
+    const f = await bootFrame(`./panel-frame.html?seed=${encodeURIComponent(JSON.stringify(seed))}`);
     const w = f.contentWindow;
     const s2 = w.__store;
     check(
@@ -1842,19 +1813,6 @@ async function tier2() {
     );
     check('the legacy key is removed', !('userDefaults' in s2));
     check('the migration leaves other slots alone', s2.presets.B?.threshold === 0.21);
-    {
-      const wd = w.document;
-      for (let i = 0; i < 20 && !wd.body.classList.contains('midi-device'); i++) await sleep(50);
-      const vis = (el) => !!el && el.getClientRects().length > 0;
-      check(
-        'with a (stubbed) controller connected, the panel (not hosted) asks at boot, once, shows the ⊙ column and names the device',
-        w.__midiAsks === 1 && wd.getElementById('midi-connect').hidden &&
-        wd.body.classList.contains('midi-device') &&
-          vis(wd.querySelector('.row[data-key="threshold"] .learn')) &&
-          vis(wd.querySelector('.ab-row .learn')) &&
-          wd.getElementById('midi-status').textContent === 'harness controller'
-      );
-    }
     check(
       'a stored engineOpen is honoured on boot (audio open, video still folded)',
       w.document.querySelector('.group[data-section="audio"][data-group="engine"] .group-rows').hidden === false &&
@@ -1872,83 +1830,6 @@ async function tier2() {
       'after migration a double-click returns to the old saved value',
       s2.threshold === 0.33 && w.document.querySelector('.slot[data-slot="A"]').classList.contains('base')
     );
-    // MIDI sweeps the view: CC 127 is amount 1, threshold 0.
-    {
-      const wd = w.document;
-      const fake = (await w.navigator.requestMIDIAccess()).inputs.get('fake');
-      const cc = (n, v) => fake.onmidimessage({ data: [0xb0, n, v] });
-      wd.querySelector('.row[data-key="threshold"] .learn').click();
-      cc(21, 64);
-      await sleep(60);
-      const bound = s2.midiMap?.[21] === 'threshold';
-      cc(21, 127);
-      await sleep(90);
-      const top = s2.threshold === 0 && wd.querySelector('.row[data-key="threshold"] input.value.num').value === '1.00';
-      cc(21, 0);
-      await sleep(90);
-      check(
-        'a MIDI CC sweeps the amount: 127 stores threshold 0 (amount 1), 0 stores threshold 1 (amount 0)',
-        bound && top && s2.threshold === 1 && wd.querySelector('.row[data-key="threshold"] input[type=range]').value === '0'
-      );
-      // The pad's two ⊙: learning one binds that key alone.
-      const padLearns = [...wd.querySelectorAll('.row.pad-row .learn')];
-      const vis2 = (el) => !!el && el.getClientRects().length > 0;
-      const x0 = s2.driftX ?? DEFAULTS.driftX;
-      padLearns[1].click();
-      cc(22, 64);
-      await sleep(60);
-      cc(22, 127);
-      await sleep(90);
-      check(
-        'with a controller both of the pad’s ⊙ show, and learning y binds driftY alone (CC 127 → 0.01; x untouched)',
-        padLearns.length === 2 && padLearns.every(vis2) &&
-          s2.midiMap[22] === 'driftY' && !Object.values(s2.midiMap).includes('driftX') &&
-          s2.driftY === 0.01 && (s2.driftX ?? DEFAULTS.driftX) === x0 &&
-          padLearns[1].textContent === '22' && padLearns[0].textContent === '⊙'
-      );
-      // A learned trigger fires once per rise through 64: a held button, or a
-      // knob parked high, does not fire on every message.
-      const kRow = wd.querySelector('.row[data-key="keyframe"]');
-      kRow.querySelector('.learn').click();
-      cc(23, 64);
-      await sleep(60);
-      const kBound = s2.midiMap[23] === 'keyframe' && s2.keyframe === 7;
-      cc(23, 127);
-      await sleep(60);
-      const first = s2.keyframe === 8;
-      cc(23, 127);
-      await sleep(60);
-      cc(23, 100);
-      await sleep(60);
-      const held = s2.keyframe === 8;
-      cc(23, 0);
-      await sleep(60);
-      const low = s2.keyframe === 8;
-      cc(23, 127);
-      await sleep(60);
-      check(
-        'MIDI on the clear button counts from the stored counter (7): 127 fires once, 127 again and 100 do not, 0 then 127 fires again',
-        kBound && first && held && low && s2.keyframe === 9 && kRow.querySelector('.learn').textContent === '23'
-      );
-      // The direction knob: a CC sweeps 0–359 once round, 127 → 359.
-      const aRow = wd.querySelector('.row[data-key="angle"]');
-      aRow.querySelector('.learn').click();
-      cc(24, 0);
-      await sleep(60);
-      const aZero = s2.midiMap[24] === 'angle';
-      cc(24, 127);
-      await sleep(90);
-      const aTop = s2.angle === 359 && aRow.querySelector('input.value.num').value === '359';
-      cc(24, 64);
-      await sleep(90);
-      const aMid = s2.angle === 181;
-      cc(24, 0);
-      await sleep(90);
-      check(
-        `MIDI on the direction knob sweeps once round: CC 127 → 359, 64 → 181, 0 → 0 (${s2.angle})`,
-        aZero && aTop && aMid && s2.angle === 0 && aRow.querySelector('.learn').textContent === '24'
-      );
-    }
     f.remove();
   }
 
@@ -2046,7 +1927,7 @@ async function tier2() {
   // -- everything explains itself --
   const bare = [];
   for (const el of doc.querySelectorAll(
-    'h1, .lede, .keys, .ab, .chip-name, .chip-toggle, #persist-note, .section, .row, .row input.value.num, .pad, .learn, .btn, .midi h2, #midi-status, .midi .hint, .group-head, #audio-status'
+    'h1, .lede, .keys, .ab, .chip-name, .chip-toggle, #persist-note, .section, .row, .row input.value.num, .pad, .btn, .group-head, #audio-status'
   )) {
     if (el.hidden) continue;
     if (!el.dataset.tip || el.dataset.tip.length < 20) bare.push(el.className || el.tagName);
@@ -2412,7 +2293,7 @@ async function tier3() {
       ['#ab', '.chips', '#presets', '#prefs'].every((s) => {
         const r = rect(q(s));
         return r.width > 0 && r.right <= cr.left && r.top >= 0 && r.bottom <= w.innerHeight;
-      }) && !!q('#panelHome') && rect(q('#panelHome')).width > 0 && q('.midi').getClientRects().length === 0
+      }) && !!q('#panelHome') && rect(q('#panelHome')).width > 0
     );
     // The guard the prefs overlap escaped (John's screenshot, 2026-10-12):
     // not only the cluster's containers but everything inside them must
@@ -2499,62 +2380,6 @@ async function tier3() {
     sortWidth[1920] > sortWidth[1280] + 40 && WIDTHS.every((x, i) => i === 0 || sortWidth[x] >= sortWidth[WIDTHS[i - 1]] - 0.5)
   );
 
-  // -- the same cluster with a MIDI controller: its line joins the cluster
-  // and must wrap inside it, like the prefs --
-  {
-    const f = await bootFrame('./panel-frame.html?layout=strip&midi=1', WIDTHS[0], STRIP_HEIGHT);
-    const w = f.contentWindow;
-    const d = w.document;
-    await sleep(120);
-    const btn = d.getElementById('midi-connect');
-    const crossingBefore = clusterCrossing(d);
-    check(
-      `in the strip nothing asks for MIDI at boot: no request, no device class, and a MIDI… button in the prefs line instead, inside the cluster (${crossingBefore.join(', ') || 'nothing crosses'})`,
-      w.__midiAsks === 0 && !d.body.classList.contains('midi-device') &&
-        !!btn && !btn.hidden && btn.getClientRects().length > 0 && btn.closest('#prefs') === d.getElementById('prefs') &&
-        btn.classList.contains('btn') && btn.classList.contains('subtle') && btn.textContent === 'MIDI…' &&
-        /only when you click/.test(btn.dataset.tip) && crossingBefore.length === 0 &&
-        btn.getBoundingClientRect().bottom <= STRIP_HEIGHT + 0.5
-    );
-    btn.click();
-    for (let i = 0; i < 20 && !d.body.classList.contains('midi-device'); i++) await sleep(50);
-    await sleep(60);
-    btn.click(); // hidden by now; a second click must not ask again
-    await sleep(60);
-    check(
-      'clicking MIDI… asks once: the device class arrives, the status names the controller, and the button steps aside',
-      w.__midiAsks === 1 && d.body.classList.contains('midi-device') && btn.hidden &&
-        d.getElementById('midi-status').textContent === 'harness controller'
-    );
-    const midi = d.querySelector('.midi');
-    const mr = midi.getBoundingClientRect();
-    const crossing = clusterCrossing(d);
-    check(
-      `with a MIDI device the cluster shows its line, inside the strip, and nothing in it crosses into the lane (${crossing.join(', ') || 'nothing'})`,
-      d.body.classList.contains('midi-device') && mr.height > 0 && mr.bottom <= STRIP_HEIGHT + 0.5 && crossing.length === 0
-    );
-    f.remove();
-  }
-  // -- a page that refuses MIDI to frames: the click says so, nothing else changes --
-  {
-    const f = await bootFrame('./panel-frame.html?layout=strip&midi=deny', WIDTHS[0], STRIP_HEIGHT);
-    const w = f.contentWindow;
-    const d = w.document;
-    await sleep(60);
-    const btn = d.getElementById('midi-connect');
-    const before = w.__midiAsks;
-    btn.click();
-    await sleep(120);
-    const said = btn.textContent === 'refused' && btn.classList.contains('done');
-    await sleep(950);
-    check(
-      'refused: MIDI… flashes "refused", stays to be tried again, and the panel stays without a device',
-      before === 0 && w.__midiAsks === 1 && said && !btn.hidden && btn.textContent === 'MIDI…' &&
-        !d.body.classList.contains('midi-device')
-    );
-    f.remove();
-  }
-
   // -- the strip at rest: the rail, RAIL_HEIGHT tall, at laptop-to-desktop widths --
   for (const width of WIDTHS) {
     const first = width === WIDTHS[0];
@@ -2605,8 +2430,8 @@ async function tier3() {
       continue;
     }
     check(
-      'the rail hides the sections, the prefs, the MIDI block and the A/B’s caption',
-      !vis(q('#controls')) && !vis(q('#prefs')) && !vis(q('.midi')) && !vis(q('.ab .ab-say'))
+      'the rail hides the sections, the prefs and the A/B’s caption',
+      !vis(q('#controls')) && !vis(q('#prefs')) && !vis(q('.ab .ab-say'))
     );
     check('the rail’s empty space says it can be pressed (pointer cursor, a title on the masthead)', w.getComputedStyle(q('#scroll')).cursor === 'pointer' && /unfold/.test(q('.masthead').title));
     // Click anywhere that is not a control: the panel asks the strip to unfold.

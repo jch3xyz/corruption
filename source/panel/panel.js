@@ -3,9 +3,9 @@
 // Outside the extension (dev preview, panel harness) a local shim stands in
 // for storage so the UI is testable in a plain tab.
 //
-// Eight storage keys live OUTSIDE params.js DEFAULTS on purpose, so the
+// Seven storage keys live OUTSIDE params.js DEFAULTS on purpose, so the
 // content scripts (which filter on `key in DEFAULTS`) never see them:
-// `midiMap`, `presets` (slots A/B/C), `presetBase` (the last-loaded or
+// `presets` (slots A/B/C), `presetBase` (the last-loaded or
 // last-saved preset, which a row double-click returns to), `tooltips`,
 // `engineOpen` ({video, audio}: whether each section's engine group is
 // unfolded), `panelHome` ('window' | 'strip' | 'side': where the panel
@@ -37,7 +37,6 @@ import {
   PANEL_HOME,
   PANEL_HOMES,
 } from './defs.js';
-import { initMIDI } from './midi.js';
 
 // Layout (design review M9; round 4b): the layout follows the shape of the
 // page, not where it lives. The same markup serves three homes — the popup
@@ -212,7 +211,6 @@ const globals = document.getElementById('globals');
 // face, the chips — register a renderer and are redrawn on every setUI.
 const inputs = {};
 const valueEls = {};
-const learnEls = {};
 const rowEls = {};
 const sectionEls = {}; // section id → { head, note }
 const groupEls = {}; // `${section}.${group}` → { wrap, head }
@@ -227,7 +225,7 @@ function buildRow(def) {
   row.dataset.key = def.key;
   row.dataset.tip = def.tip;
   row.dataset.hint = ROW_HINT;
-  row.dataset.param = def.key; // the tooltip's last line: the key, for John and the MIDI sheet
+  row.dataset.param = def.key; // the tooltip's last line: the key, for John
 
   const label = document.createElement('label');
   label.textContent = def.label;
@@ -287,11 +285,6 @@ function buildRow(def) {
     value.className = 'value';
   }
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
   // Double-click the row to restore this one parameter — the alternative to
   // all-or-nothing (John, 2026-08-20). The number field is excluded so that
   // double-clicking inside it still selects the text, and the slider is
@@ -302,19 +295,17 @@ function buildRow(def) {
     resetParam(def.key);
   });
 
-  row.append(label, knob, value, learn);
+  row.append(label, knob, value);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   inputs[def.key] = input;
   valueEls[def.key] = value;
-  learnEls[def.key] = learn;
   rowEls[def.key] = row;
   return row;
 }
 
 // --- Triggers (round 8): a button that fires, not a value that is set ---
-// The key stores a counter; a click (or a MIDI CC rising through 64) writes
-// counter + 1, and every content script that sees it larger than the last
-// one it answered acts once (`keyframe`: every video job wipes its trail on
+// The key stores a counter; a click writes counter + 1, and every content
+// script that sees it larger than the last one it answered acts once (`keyframe`: every video job wipes its trail on
 // its next tick). The knob cell is the button, the value cell stays empty,
 // and inputs[key] is a plain holder ({ value, button }) that setUI keeps
 // level with storage, so the next click counts from the stored value even
@@ -344,16 +335,10 @@ function buildTriggerRow(def) {
   const value = document.createElement('span');
   value.className = 'value';
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
-  row.append(label, button, value, learn);
+  row.append(label, button, value);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   inputs[def.key] = { value: 0, button };
   valueEls[def.key] = value;
-  learnEls[def.key] = learn;
   rowEls[def.key] = row;
   return row;
 }
@@ -369,10 +354,9 @@ function fireTrigger(key) {
 // The direction (`angle`) is an angle to point, not an amount to push, so
 // its knob cell is a dial: a ring with a tick at 0 (the top) and a pointer
 // at the value, clockwise. Like the pad, the state lives in a hidden range
-// input (inputs[key]), so setUI, currentValues, presets, MIDI, resetParam,
+// input (inputs[key]), so setUI, currentValues, presets, resetParam,
 // setGated and attachNumberField treat it exactly as a slider; the value
-// cell is the usual typed field (degrees) and the learn cell one ⊙. A drag
-// turns it — vertical travel, up = clockwise, 1° per 2 px, shift ×0.25 —
+// cell is the usual typed field (degrees). A drag turns it — vertical travel, up = clockwise, 1° per 2 px, shift ×0.25 —
 // and a def with `wrap: true` comes round past 359/0 (settle in defs.js)
 // rather than stopping. Focused, the arrows turn it ±1 (shift ±10).
 const KNOB_HINT =
@@ -446,11 +430,6 @@ function buildKnobRow(def) {
   value.dataset.param = def.key;
   attachNumberField(def, value, holder);
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
   // The pointer turns clockwise from the top: 0 up, 90 right — the way the
   // sort climbs on the picture.
   const turnOf = (v) => ((v - def.min) / (def.max - def.min + (Number(def.step) || 1))) * 360;
@@ -513,14 +492,13 @@ function buildKnobRow(def) {
   // Double-click the name or the dial: back to the marked preset. The typed
   // field keeps double-click for selecting its text.
   row.addEventListener('dblclick', (e) => {
-    if (e.target.closest('input.value.num, .learn')) return;
+    if (e.target.closest('input.value.num')) return;
     resetParam(def.key);
   });
 
-  row.append(label, dial, value, learn);
+  row.append(label, dial, value);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   valueEls[def.key] = value;
-  learnEls[def.key] = learn;
   rowEls[def.key] = row;
   return row;
 }
@@ -529,9 +507,9 @@ function buildKnobRow(def) {
 // One row stands in for both keys' rows. Each key keeps a hidden range
 // input as its state holder (inputs[key], holding the view like any
 // slider), and the row element is registered as rowEls for both, so setUI,
-// currentValues, presets, MIDI, resetParam, setGated and the storage
+// currentValues, presets, resetParam, setGated and the storage
 // subscriber treat the pair exactly as two sliders. The value cell holds
-// one small typed field per key (x above y), the learn cell one ⊙ per key.
+// one small typed field per key (x above y).
 // The dot repaints from the holders whenever either key renders.
 const PAD_HINT =
   'Drag the point; focused, arrows nudge it (shift ×10). Double-click the name or the pad to put both back to the marked preset.';
@@ -610,18 +588,6 @@ function buildPadRow(pad) {
     valueEls[def.key] = f;
   }
 
-  const learns = document.createElement('div');
-  learns.className = 'pad-learn';
-  for (const [, def] of axes) {
-    const b = document.createElement('button');
-    b.className = 'learn';
-    b.textContent = '⊙';
-    b.dataset.param = def.key; // the tooltip's key line says which axis
-    b.addEventListener('click', () => armLearn(def.key));
-    learns.appendChild(b);
-    learnEls[def.key] = b;
-  }
-
   const paint = () => {
     const fx = clamp01(frac(dx, Number(holders[dx.key].value)));
     const fy = clamp01(frac(dy, Number(holders[dy.key].value)));
@@ -693,11 +659,11 @@ function buildPadRow(pad) {
   // Double-click the name or the pad: both keys back to the marked preset.
   // The typed fields keep double-click for selecting their text.
   row.addEventListener('dblclick', (e) => {
-    if (e.target.closest('input.value.num, .learn')) return;
+    if (e.target.closest('input.value.num')) return;
     for (const [, def] of axes) resetParam(def.key);
   });
 
-  row.append(label, surface, fields, learns);
+  row.append(label, surface, fields);
   row.addEventListener('animationend', () => row.classList.remove('flash'));
   rowEls[dx.key] = row;
   rowEls[dy.key] = row;
@@ -754,7 +720,7 @@ function buildSection(section) {
 
 // A group inside a section: a small caption, then its rows. An engine group
 // folds away behind a disclosure; its rows stay in the DOM (hidden), so
-// presets, MIDI and storage reach them exactly as before.
+// presets and storage reach them exactly as before.
 const engineGroups = {}; // section id → { head, rows }
 
 function buildGroup(group, defs) {
@@ -820,8 +786,8 @@ function paintEngine(sectionId, open) {
 
 // The tooltips switch is panel furniture rather than a parameter of the
 // piece. It sat in the global block until the 2026-10-12 redesign gave that
-// block to the A/B, the mediums and the presets; it now lives at the bottom
-// beside the MIDI block, as a small row.
+// block to the A/B, the mediums and the presets; it now lives at the bottom,
+// as a small row.
 function buildTooltipRow() {
   const row = document.createElement('div');
   row.className = 'row pref';
@@ -843,7 +809,7 @@ function buildTooltipRow() {
   value.className = 'value';
   value.id = 'tooltips-value';
 
-  row.append(label, input, value, document.createElement('span'));
+  row.append(label, input, value);
   return row;
 }
 
@@ -872,26 +838,8 @@ function buildPanelHomeRow() {
   }
   input.value = PANEL_HOME.default;
 
-  row.append(label, input, document.createElement('span'), document.createElement('span'));
+  row.append(label, input, document.createElement('span'));
   return row;
-}
-
-// MIDI on demand (round 8): the strip's frame lives inside whatever page is
-// open, and that page's permissions policy answers a MIDI request — so
-// asking at boot drew a console violation or a prompt from every site. In
-// the strip the request waits for this button; the window and the side
-// panel are extension pages of their own and still ask at boot, so the
-// button exists only when HOSTED. Wired up beside the MIDI plumbing below.
-function buildMidiButton() {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.id = 'midi-connect';
-  b.className = 'btn subtle';
-  b.textContent = 'MIDI…';
-  b.dataset.tip =
-    'Connect a MIDI controller to this strip. Asked for only when you click, because the page hosting the strip decides whether a frame may use MIDI.';
-  b.hidden = !HOSTED;
-  return b;
 }
 
 // --- The A/B (M1): one large button bound to `enabled` ---
@@ -924,14 +872,8 @@ function buildAB(def) {
   say.className = 'ab-say';
   ab.append(state, say);
 
-  const learn = document.createElement('button');
-  learn.className = 'learn';
-  learn.textContent = '⊙';
-  learn.addEventListener('click', () => armLearn(def.key));
-
   inputs[def.key] = { checked: true };
   rowEls[def.key] = ab;
-  learnEls[def.key] = learn;
 
   let held = false; // past LATCH_MS: the "holding" face
   let nudge = null; // a transient line on the face
@@ -1021,7 +963,7 @@ function buildAB(def) {
   });
   ab.addEventListener('contextmenu', (e) => e.preventDefault()); // long-press on touch
 
-  wrap.append(ab, learn);
+  wrap.append(ab);
   return wrap;
 }
 
@@ -1087,22 +1029,16 @@ function buildChips() {
     });
 
     // The chip is its key's only face (no row anywhere), so it holds the
-    // state and carries the MIDI learn for that key — shown, like every ⊙,
-    // only while a controller is connected.
+    // state for that key.
     inputs[chip.key] = { checked: true };
     rowEls[chip.key] = cell;
-    const learn = document.createElement('button');
-    learn.className = 'learn';
-    learn.textContent = '⊙';
-    learn.addEventListener('click', () => armLearn(chip.key));
-    learnEls[chip.key] = learn;
     onRender(chip.key, (on) => {
       cell.classList.toggle('on', on);
       pill.setAttribute('aria-pressed', String(on));
       pill.textContent = on ? 'on' : 'off';
     });
 
-    cell.append(name, pill, learn);
+    cell.append(name, pill);
     strip.appendChild(cell);
   }
   return strip;
@@ -1169,7 +1105,7 @@ function flashEl(el) {
     }
   }
   globals.appendChild(buildChips());
-  document.getElementById('prefs').append(buildTooltipRow(), buildPanelHomeRow(), buildMidiButton());
+  document.getElementById('prefs').append(buildTooltipRow(), buildPanelHomeRow());
 }
 
 // Column or mixer, painted now and again whenever the page changes shape (a
@@ -1198,7 +1134,7 @@ function writeValueCell(def, v) {
     return;
   }
   // Don't reformat a half-typed number under the caret — but a value that
-  // arrived from somewhere else (MIDI, restore, the other panel window) is
+  // arrived from somewhere else (restore, the other panel window) is
   // news, and a focused field must not sit there showing the old one. `v`
   // is stored; the field holds the view, so the typed text is compared in
   // the stored sense.
@@ -1904,129 +1840,6 @@ store.onChanged((changes) => {
     }
   }
 });
-
-// --- MIDI: CC → param map, persisted; learn-mode per param ---
-
-let midiMap = (await store.get({ midiMap: {} })).midiMap; // { cc: paramKey }
-let learnKey = null;
-// The last CC value seen per trigger key, so a trigger fires once per rise
-// through 64 — a held button, or a knob parked high, fires once, not on
-// every message it sends.
-const lastCC = {};
-
-function armLearn(key) {
-  learnKey = learnKey === key ? null : key;
-  for (const [k, el] of Object.entries(learnEls)) {
-    el.classList.toggle('armed', k === learnKey);
-  }
-}
-
-function refreshMapped() {
-  const mapped = new Set(Object.values(midiMap));
-  for (const [k, el] of Object.entries(learnEls)) {
-    el.classList.toggle('mapped', mapped.has(k));
-    const cc = Object.keys(midiMap).find((c) => midiMap[c] === k);
-    el.textContent = cc !== undefined ? cc : '⊙';
-    el.dataset.tip =
-      cc !== undefined
-        ? `MIDI learn — this parameter is bound to CC ${cc}. Click to arm, then move a controller knob to rebind it.`
-        : 'MIDI learn: click to arm this parameter, then move a controller knob to bind it. Click again to cancel.';
-  }
-}
-refreshMapped();
-
-// The ⊙ learn buttons stay out of sight until a controller is connected
-// (finding 10): `midi-device` on <body> shows them. No Web MIDI, a refused
-// permission or zero inputs all leave them hidden; the MIDI block's status
-// line says which.
-function setMidiDevices(count) {
-  document.body.classList.toggle('midi-device', count > 0);
-  if (count === 0 && learnKey) armLearn(learnKey); // disarm a learn nobody can answer
-}
-
-let midiDevices = 0;
-const midiHandlers = {
-  onStatus(text) {
-    document.getElementById('midi-status').textContent = text;
-  },
-  onDevices(count) {
-    midiDevices = count;
-    setMidiDevices(count);
-  },
-  onCC(cc, value) {
-    if (learnKey) {
-      // Unmap any previous CC for this param, then bind.
-      for (const c of Object.keys(midiMap)) {
-        if (midiMap[c] === learnKey) delete midiMap[c];
-      }
-      midiMap[cc] = learnKey;
-      store.set({ midiMap });
-      learnKey = null;
-      for (const el of Object.values(learnEls)) el.classList.remove('armed');
-      refreshMapped();
-      return;
-    }
-    const key = midiMap[cc];
-    if (!key) return;
-    const def = defByKey[key];
-    if (!def) return;
-    if (def.type === 'trigger') {
-      const was = lastCC[key] ?? 0;
-      lastCC[key] = value;
-      if (value >= 64 && was < 64) fireTrigger(key);
-      return;
-    }
-    let v;
-    if (def.type === 'toggle') {
-      v = value >= 64;
-    } else if (def.type === 'select') {
-      v = def.options[Math.round((value / 127) * (def.options.length - 1))];
-    } else {
-      // The CC sweeps the VIEW, so turning a controller up is more of what
-      // the row shows (amount up = threshold down).
-      v = quantize(def, fromView(def, def.min + (value / 127) * (def.max - def.min)));
-    }
-    queueWrite(key, v);
-    setUI(key, v);
-  },
-};
-
-// One request per panel: the window and side panel ask at boot; the strip's
-// frame asks when MIDI… is clicked (buildMidiButton). Granted, the button
-// steps aside and the MIDI line takes over once a device is there (a moment
-// of "no device" first if none is); refused, it says so and stays, so the
-// player can try again on a page that allows it.
-let midiAsk = null;
-const startMIDI = () => (midiAsk ??= initMIDI(midiHandlers));
-
-if (!HOSTED) {
-  startMIDI();
-} else {
-  const btn = document.getElementById('midi-connect');
-  let flashTimer = 0;
-  const flashBtn = (text, then) => {
-    clearTimeout(flashTimer);
-    btn.textContent = text;
-    btn.classList.add('done');
-    flashTimer = setTimeout(() => {
-      btn.textContent = 'MIDI…';
-      btn.classList.remove('done');
-      then?.();
-    }, 900);
-  };
-  btn.addEventListener('click', async () => {
-    if (midiAsk) return; // already asking, or already granted
-    const granted = await startMIDI();
-    if (!granted) {
-      midiAsk = null; // a refusal can be asked again
-      flashBtn('refused');
-    } else if (midiDevices > 0) {
-      btn.hidden = true;
-    } else {
-      flashBtn('no device', () => (btn.hidden = true));
-    }
-  });
-}
 
 // --- Audio status line (finding 7): what the active tab is processing ---
 // Content scripts post `{type: 'deflection:stats', op: 'put', audio}` to the

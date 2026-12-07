@@ -82,10 +82,6 @@ The registry gates jobs in `rebalance()`: `enabled` off suspends every job
 `images: false` the image jobs at the same point, each reactivating on the
 next rebalance once switched back. Audio and text answer to their own keys.
 
-Web MIDI maps one CC per parameter, learned in the panel and persisted under a
-`midiMap` key that is deliberately *not* in `DEFAULTS` (which is what keeps it
-from leaking into content scripts through the whitelist).
-
 ---
 
 ## 2. The visual side
@@ -860,7 +856,7 @@ source/
 │   └── metrics.js         FrameGovernor
 ├── gl/    context.js · pipeline.js · shaders/{common,passthrough,composite,sort}.js
 ├── audio/ graph.js · worklet.js · dsp.js · fft.js
-└── panel/ panel.html · panel.js · panel.css · midi.js
+└── panel/ panel.html · panel.js · panel.css
 ```
 
 Three rejected designs are preserved as tags and should not be resurrected:

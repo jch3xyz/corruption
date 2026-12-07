@@ -140,7 +140,7 @@ async function run() {
     tab.dispatchEvent(md);
     check('pressing the tab never takes focus (mousedown default prevented)', md.defaultPrevented && document.activeElement === input);
   }
-  check('the iframe is the shipped panel in strip layout, allowed MIDI, out of the page’s tab order', strip.frame.getAttribute('src') === SRC && strip.frame.allow === 'midi' && strip.frame.tabIndex === -1);
+  check('the iframe is the shipped panel in strip layout, asks for no permissions, out of the page’s tab order', strip.frame.getAttribute('src') === SRC && !strip.frame.hasAttribute('allow') && strip.frame.tabIndex === -1);
   check('mounting did not take the page’s focus', document.activeElement === input);
   check('the panel inside boots and says so', await until(() => strip.ready));
   const pd = () => strip.frame.contentDocument;

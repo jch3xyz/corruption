@@ -163,7 +163,6 @@ export function mountStrip({
         frame.src = src;
         frame.title = 'CORRUPTION controls';
         frame.tabIndex = -1;
-        frame.setAttribute('allow', 'midi');
         bar.appendChild(frame);
         if (!ready) {
           clearTimeout(readyTimer);
@@ -187,8 +186,8 @@ export function mountStrip({
 
     const fullscreenEl = () => doc.fullscreenElement || doc.webkitFullscreenElement || null;
     const syncFullscreen = () => {
-      // Hidden, not destroyed: a MIDI controller keeps playing under a
-      // fullscreen video.
+      // Hidden, not destroyed: leaving fullscreen brings the strip back as
+      // it was, with no reboot of the panel inside it.
       host.style.setProperty('display', fullscreenEl() ? 'none' : 'block', 'important');
     };
 

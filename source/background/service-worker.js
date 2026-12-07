@@ -1,7 +1,5 @@
 // Module service worker. Opens the control panel (toolbar icon or
-// Ctrl+Shift+P) and toggles the effect (Ctrl+Shift+D). The panel is an
-// extension page — Web MIDI permission is per-origin, so granting it once
-// there persists in the kiosk profile.
+// Ctrl+Shift+P) and toggles the effect (Ctrl+Shift+D).
 //
 // Where the panel opens is the stored preference `panelHome` (design review
 // M9; John chose the strip 2026-10-11, then the window 2026-10-12 once the
@@ -12,7 +10,7 @@
 //              of the page (source/content/strip.js): a one-line rail at
 //              rest, the mixer when unfolded;
 //   'side'   — Chrome's side panel, docked in the browser window (Chrome
-//              114+; same extension origin, so the MIDI grant should carry).
+//              114+).
 // A change applies on the next open. Every side-panel and strip call is
 // guarded: a Chrome without the API, a page with no content script
 // (chrome://, the Web Store), or a strip that failed to mount all fall
