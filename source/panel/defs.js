@@ -65,7 +65,7 @@ export const GROUPS = [
     id: 'flow',
     section: 'video',
     title: 'flow',
-    tip: 'Which way the sort runs and how much the ribbons curl along a slowly changing current; then the size of its swirls and how fast they change; then the shape of the current, facets or paths. Every image takes these too.',
+    tip: 'Which way the sort runs and how much the ribbons curl along a slowly changing current; then one pad for the size of its swirls and how fast they change; then the shape of the current, facets or paths. Every image takes these too.',
   },
   {
     id: 'feedback',
@@ -246,7 +246,7 @@ export const DEFS = [
     tip: 'How settled the ribbons get each frame. 0 = no sort; fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
   },
 
-  // --- Video · flow: which way the sort runs, then the current's size, pace and shape ---
+  // --- Video · flow: which way the sort runs (one pad), then the current's size and pace (one pad), then its shape ---
   // The direction (round 8 part 2) was the panel's first KNOB — a rotary,
   // since an angle is a direction to point, not an amount to push. Since
   // round 11 (John's notes, 2026-12-07: "it would be better as an XY pad")
@@ -282,10 +282,21 @@ export const DEFS = [
   // The flow's size and pace came up from the engine in round 9 (John: they
   // are "impactful enough to be in the main controls"). Still gated on curl:
   // at curl 0 (the aim pad's rim) they hide, directly under the pad that
-  // brings them back.
+  // brings them back. Round 11, later (John, 2026-12-07, after the ribbons ·
+  // passes pad: "Might as well continue the theme and combine flow scale and
+  // flow speed into an XY pad"): the two rows are one pad, the swirl (PADS
+  // below) — scale across, speed up — in the two cells the rows had. Their
+  // labels stay (John, the same day: "Flow scale and Flow speed still make
+  // sense to me"); they name the typed fields.
+  // `curve: 'log'` on flow scale: John plays it low ("it looks best with a
+  // low value"), and on a linear axis 1–4 would be the left quarter of the
+  // pad; by ratio it is about half, the middle √12 ≈ 3.5. Storage, presets,
+  // the field and the 0.5 grid stay plain numbers.
   {
     key: 'flowScale',
     label: 'flow scale',
+    pad: 'swirl', // x axis of the scale · speed pad
+    curve: 'log',
     min: 1,
     max: 12,
     step: 0.5,
@@ -296,6 +307,7 @@ export const DEFS = [
   {
     key: 'flowSpeed',
     label: 'flow speed',
+    pad: 'swirl', // y axis: how fast the current changes, linear
     min: 0,
     max: 0.2,
     step: 0.005,
@@ -308,14 +320,15 @@ export const DEFS = [
   // came out to the top of the flow column ("Bring 'flow mode' out of the
   // engine back to the flow column at the top of it", b052503), and later
   // the same day, after playing that build, to its foot: "And move 'flow
-  // mode' below 'flow speed'." In the engine it hid while curl was 0 unless
+  // mode' below 'flow speed'" — below the scale · speed pad since that pad
+  // took the two rows' cells). In the engine it hid while curl was 0 unless
   // the direction was off 0 (it is also the direction's quantizer: facets
   // turns the sort in 45° steps, paths glides). It stays ungated, as it was
   // at the top: it is reachable at every pad position, curl 0 included,
-  // where it still sets the direction's steps; and the rows above it that
-  // hide (flow scale and flow speed, at curl 0) sit below the pad, so they
-  // never move the pad under the hand — flow mode just rises to sit right
-  // under it. Its tip says when it changes nothing instead.
+  // where it still sets the direction's steps; and the pad above it that
+  // hides (scale · speed, at curl 0) sits below the direction · curl pad, so
+  // it never moves that pad under the hand — flow mode just rises to sit
+  // right under it. Its tip says when it changes nothing instead.
   {
     key: 'flowMode',
     label: 'flow mode',
@@ -798,7 +811,8 @@ export const DEFS = [
 // two typed fields when "x" and "y" would not say which is which, and
 // `fields` orders them (default x above y). The cross marks zero on each
 // axis: the middle of a pad whose ranges straddle it (drift, spin, split),
-// the bottom-left corner of one that starts there (voice, warble, weave).
+// the bottom-left corner of one that starts there (voice, warble, weave,
+// swirl — whose x starts at 1, so the corner is its least, not a zero).
 //
 // `polar: true` (round 11) is the second pad form: a round surface whose
 // point is read by bearing and distance rather than across and up. `x` is
@@ -834,6 +848,22 @@ export const PADS = {
     label: 'direction · curl',
     caps: { x: '°', y: 'c' },
     tip: 'Which way the sort runs and how much it wanders. Push the point the way the pixels should climb: at the rim they run straight; inward they curl along a slow current; the centre is all current. Shapes images too.',
+  },
+  // scale · speed (round 11, 2026-12-07; John, after the ribbons · passes
+  // pad: "Might as well continue the theme and combine flow scale and flow
+  // speed into an XY pad"): the current's size and pace as one surface,
+  // under the aim pad in the two cells the rows had. Right = tighter, busier
+  // swirls (`flowScale`, on a log axis: John plays it low, and by ratio
+  // 1–4 gets about half the travel instead of a quarter); up = they change
+  // faster (`flowSpeed`), linear, the bottom edge frozen. Gated on curl as
+  // the rows were: at curl 0 it hides whole. John's rest (2.5, 0.045) is
+  // the lower left.
+  swirl: {
+    x: 'flowScale',
+    y: 'flowSpeed',
+    label: 'scale · speed',
+    caps: { x: 'sc', y: 'sp' },
+    tip: 'The current’s size and pace. Right = tighter, busier swirls; left = broad sweeping currents. Up = they change faster; bottom edge = frozen shapes.',
   },
   drift: {
     x: 'driftX',
@@ -943,8 +973,8 @@ export function toView(def, v) {
 
 export const fromView = toView;
 
-// A logarithmic axis (a def with `curve: 'log'`: the wobble rate, and
-// ribbons on the weave pad): where a
+// A logarithmic axis (a def with `curve: 'log'`: the wobble rate, ribbons
+// on the weave pad and flow scale on the swirl pad): where a
 // value sits along a pad, 0…1, and back. Position f is the value
 // min · (max/min)^f, so equal travel is an equal ratio — every octave the
 // same width. The ends are exact (f 0 is min, f 1 is max, no float drift),

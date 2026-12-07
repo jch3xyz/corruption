@@ -126,7 +126,8 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // These gate by key, not by group: the sort and flow groups' rows (round
 // 11, after John tried the panel on 2026-12-07: sort = amount · edges ·
 // jitter · ribbons · sort passes, flow = direction · curl · flow scale ·
-// flow speed · flow mode) and one engine row, `sortKey` (sort by), each
+// flow speed · flow mode; since then two pairs are pads, ribbons · passes
+// and scale · speed) and one engine row, `sortKey` (sort by), each
 // answer to the medium (and the flow's size and pace to curl, FLOW_ONLY).
 // Sort passes joined the list when it came back from the engine with
 // ribbons: in the engine it was not gated row by row, since the engine
@@ -173,7 +174,11 @@ const COLOUR_KEYS = ['splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 // stays ungated there: it is reachable at every pad position (at curl 0 it
 // still picks the direction's 45° steps or the glide), and scale and speed
 // hiding above it never move the pad — flow mode just rises to sit right
-// under it. Its tip says when it changes nothing.
+// under it. Its tip says when it changes nothing. Later still (John: "Might
+// as well continue the theme and combine flow scale and flow speed into an
+// XY pad") scale and speed are one pad, the swirl; both its keys are gated
+// here, so at curl 0 the whole pad hides (setGated: a pad row hides when
+// both keys are gated) and flow mode sits right under the aim pad.
 const FLOW_ONLY = ['flowScale', 'flowSpeed'];
 
 // A gated row is HIDDEN, not greyed (John, 2026-10-11: "if controls are
@@ -624,8 +629,9 @@ function buildPadRow(pad) {
   surface.appendChild(dot);
 
   // Where each axis is in its range, 0..1, from a view value, and back. A
-  // def with `curve: 'log'` (the wobble rate) is laid out by ratio, not by
-  // difference (logFrac / logValue in defs.js); every other axis is linear.
+  // def with `curve: 'log'` (ribbons, flow scale, the wobble rate) is laid
+  // out by ratio, not by difference (logFrac / logValue in defs.js); every
+  // other axis is linear.
   const isLog = (def) => def.curve === 'log';
   const frac = (def, view) =>
     isLog(def) ? logFrac(def, view) : (view - def.min) / (def.max - def.min);
@@ -633,7 +639,8 @@ function buildPadRow(pad) {
   const clamp01 = (n) => Math.min(1, Math.max(0, n));
   // The cross marks zero on each axis: the middle of a symmetric range, the
   // near edge of a range that starts at zero or never reaches it (dry ·
-  // wash and the wobble have their origin in the bottom-left corner).
+  // wash, the wobble, ribbons · passes and scale · speed have their origin
+  // in the bottom-left corner).
   const zero = (def) => frac(def, toView(def, Math.min(def.max, Math.max(def.min, 0))));
   if (!polar) {
     surface.style.setProperty('--zx', `${zero(dx) * 100}%`);

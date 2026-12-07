@@ -61,6 +61,11 @@
 // Then, after John played that build (2026-12-07): "And move 'flow mode'
 // below 'flow speed'." Flow mode is the flow column's last row, still
 // ungated: at curl 0 it sits right under the pad, else under flow speed.
+// Then two more pairs became pads (John, 2026-12-07): ribbons · passes in
+// the sort column, and ("Might as well continue the theme and combine flow
+// scale and flow speed into an XY pad") scale · speed in the flow column —
+// flow scale across on a log axis, flow speed up — under the aim pad and
+// above flow mode, hidden whole at curl 0.
 //
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/panel.html
 
@@ -111,7 +116,8 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 // above it went the same day; later that day, after John tried the panel,
 // sort = amount · edges · follow motion · jitter · ribbons · sort passes,
 // flow mode ends the flow column, and the Video engine is setup and the
-// clear rhythm alone), in
+// clear rhythm alone; the keys of a pad stay listed one by one — ribbons ·
+// passes and scale · speed among them — and shownLabel names their row), in
 // render order: rows
 // that sit above the groups,
 // then each group's rows. Key → the player's label.
@@ -346,7 +352,7 @@ function tier1() {
   // Round 9: the flow's size and pace are handles (John: "impactful enough
   // to be in the main controls"), right under the curl row that gates them.
   check(
-    'flow scale and flow speed are handles in the flow group, directly under curl',
+    'flow scale and flow speed are handles in the flow group, directly under curl (since round 11, later, played on one pad, scale · speed)',
     byKey.flowScale.group === 'flow' && byKey.flowSpeed.group === 'flow' &&
       DEFS.indexOf(byKey.flowScale) === DEFS.indexOf(byKey.flowAmount) + 1 &&
       DEFS.indexOf(byKey.flowSpeed) === DEFS.indexOf(byKey.flowScale) + 1
@@ -359,7 +365,7 @@ function tier1() {
   {
     const col = (g) => DEFS.filter((d) => d.section === 'video' && d.group === g).map((d) => d.key).join();
     check(
-      'the three columns John regrouped, exactly: sort = amount · edges · follow motion · jitter · ribbons · sort passes; flow = direction · curl · flow scale · flow speed · flow mode; the Video engine = sort by · max res · max videos · clear buffer · clear min s · clear max s',
+      'the three columns John regrouped, exactly: sort = amount · edges · follow motion · jitter · ribbons · sort passes; flow = direction · curl · flow scale · flow speed (the scale · speed pad, in DEFS order) · flow mode; the Video engine = sort by · max res · max videos · clear buffer · clear min s · clear max s',
       col('sort') === 'threshold,edgeGate,motionGate,temperature,streak,passes' &&
         col('flow') === 'angle,flowAmount,flowScale,flowSpeed,flowMode' &&
         col('engine') === 'sortKey,maxRes,maxVideos,keyframe,resetMinS,resetMaxS'
@@ -389,7 +395,7 @@ function tier1() {
     const r = byKey.audioFbWobbleRate;
     const src = Object.keys(DEFAULTS);
     check(
-      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.01 on a log curve, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS; two defs carry a curve, ribbons and the wobble rate, both log over a range above zero',
+      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.01 on a log curve, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS; three defs carry a curve, ribbons, flow scale and the wobble rate, all log over a range above zero',
       DEFAULTS.audioFbWobbleRate === 0.1 && r?.min === 0.1 && r.max === 8 && r.step === 0.01 && r.curve === 'log' && r.label === 'wobble rate' &&
         r.section === 'audio' && r.group === undefined && r.type === undefined && numeric.includes(r) &&
         quantize(r, DEFAULTS.audioFbWobbleRate) === 0.1 && quantize(r, 0) === 0.1 && quantize(r, 99) === 8 && quantize(r, 2.044) === 2.04 &&
@@ -397,7 +403,7 @@ function tier1() {
         DEFS.indexOf(byKey.audioFbWobble) === DEFS.indexOf(r) + 1 &&
         src.indexOf('audioFbWobbleRate') === src.indexOf('audioFbWobble') + 1 &&
         r.tip.startsWith('How fast the warble turns over, in Hz.') && byKey.audioFbWobble.tip.startsWith('How deep the echoes warble.') &&
-        DEFS.filter((d) => d.curve).map((d) => d.key).join() === 'streak,audioFbWobbleRate' &&
+        DEFS.filter((d) => d.curve).map((d) => d.key).join() === 'streak,flowScale,audioFbWobbleRate' &&
         DEFS.filter((d) => d.curve).every((d) => d.curve === 'log' && d.min > 0)
     );
   }
@@ -427,7 +433,7 @@ function tier1() {
     check(
       'the drift pad is declared: driftX and driftY both carry pad "drift", PADS.drift names them x and y, labelled drift',
       padKeys.map((d) => `${d.key}:${d.pad}`).join() ===
-        'streak:weave,passes:weave,angle:aim,flowAmount:aim,driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split,audioDirect:voice,audioFbReturn:voice,audioFbWobbleRate:warble,audioFbWobble:warble' &&
+        'streak:weave,passes:weave,angle:aim,flowAmount:aim,flowScale:swirl,flowSpeed:swirl,driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split,audioDirect:voice,audioFbReturn:voice,audioFbWobbleRate:warble,audioFbWobble:warble' &&
         pad?.x === 'driftX' && pad.y === 'driftY' && pad.label === 'drift' &&
         byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift' && !pad.caps && !pad.fields
     );
@@ -556,14 +562,51 @@ function tier1() {
       );
     }
     {
+      // Round 11, later still (John, 2026-12-07, after the ribbons · passes
+      // pad: "Might as well continue the theme and combine flow scale and
+      // flow speed into an XY pad"): the flow column's two rows under the aim
+      // pad are one pad. Flow scale across on a LOG axis (John plays it low:
+      // "it looks best with a low value"), flow speed up, linear. Both keep
+      // their keys, ranges, steps, rests and labels ("Flow scale and Flow
+      // speed still make sense to me").
+      const swirl = PADS.swirl;
+      const sc = byKey.flowScale;
+      const sp = byKey.flowSpeed;
+      check(
+        'the scale · speed pad is declared: flowScale is its x (right = tighter swirls, on a log axis) and flowSpeed its y (up = faster, linear), labelled scale · speed, fields captioned sc above sp; flow scale still 1–12 by 0.5 and flow speed 0–0.2 by 0.005, resting at 2.5 and 0.045, both in flow right after curl, labels kept, neither inverted',
+        swirl?.x === 'flowScale' && swirl.y === 'flowSpeed' && swirl.label === 'scale · speed' && !swirl.polar &&
+          swirl.caps?.x === 'sc' && swirl.caps?.y === 'sp' && !swirl.fields &&
+          sc.min === 1 && sc.max === 12 && sc.step === 0.5 && sc.curve === 'log' && sc.label === 'flow scale' &&
+          sp.min === 0 && sp.max === 0.2 && sp.step === 0.005 && !sp.curve && sp.label === 'flow speed' &&
+          DEFAULTS.flowScale === 2.5 && DEFAULTS.flowSpeed === 0.045 && !sc.invert && !sp.invert &&
+          sc.group === 'flow' && sp.group === 'flow' && sc.section === 'video' &&
+          DEFS.indexOf(sc) === DEFS.indexOf(byKey.flowAmount) + 1 && DEFS.indexOf(sp) === DEFS.indexOf(sc) + 1 &&
+          DEFS.indexOf(byKey.flowMode) === DEFS.indexOf(sp) + 1 && sc.pad === 'swirl' && sp.pad === 'swirl'
+      );
+      // The log axis on the 0.5 grid from 1: the left edge is 1, the right
+      // 12, the middle √12 ≈ 3.46, which settles on 3.5; 1–4 is a little
+      // over half the travel (log 4 / log 12 ≈ 0.56), where on a linear
+      // axis it was the left quarter. John's rest, 2.5, sits about 37% across.
+      check(
+        `the flow scale axis by ratio: f 0 → 1, f 1 → 12, f ½ → √12 ≈ 3.46, settled on the 0.5 grid to 3.5; 4 sits ${logFrac(sc, 4).toFixed(3)} across (a linear axis put it at 0.273), the rest 2.5 at ${logFrac(sc, 2.5).toFixed(3)}; typed values clamp to 1–12 and snap to halves; speed clamps to 0–0.2 and snaps to 0.005`,
+        logValue(sc, 0) === 1 && logValue(sc, 1) === 12 && Math.abs(logValue(sc, 0.5) - Math.sqrt(12)) < 1e-12 &&
+          settle(sc, logValue(sc, 0.5)) === 3.5 && logFrac(sc, 4) > 0.55 && logFrac(sc, 4) < 0.57 &&
+          logFrac(sc, 2.5) > 0.36 && logFrac(sc, 2.5) < 0.38 &&
+          quantize(sc, 0) === 1 && quantize(sc, 99) === 12 && quantize(sc, 3.2) === 3 && quantize(sc, 3.3) === 3.5 &&
+          fmtNumber(sc, 3.5) === '3.5' && fmtNumber(sc, 12) === '12.0' &&
+          quantize(sp, -1) === 0 && quantize(sp, 1) === 0.2 && quantize(sp, 0.0437) === 0.045 && fmtNumber(sp, 0.1) === '0.100'
+      );
+    }
+    {
       // A pad's cross marks zero. Three pads straddle it (drift, spin,
-      // split: the cross is the centre); two start there or just above it
-      // (dry · wash, the wobble: the origin is the bottom-left corner); the
+      // split: the cross is the centre); four start there or just above it
+      // (ribbons · passes, scale · speed, dry · wash, the wobble: the origin
+      // is the bottom-left corner); the
       // polar pad has no cross — its centre is the far end of its radius key.
       const bipolar = ['drift', 'spin', 'split'];
-      const corner = ['voice', 'warble', 'weave'];
+      const corner = ['voice', 'warble', 'weave', 'swirl'];
       check(
-        'a pad’s two keys are numeric and sit next to each other in DEFS, x then y; drift, zoom · twist and split are symmetric about 0 (the cross is the centre), ribbons · passes, dry · wash and the wobble start at 0 or just above it (the origin is the bottom-left corner), and aim is the polar one; the drift’s two share one range and step',
+        'a pad’s two keys are numeric and sit next to each other in DEFS, x then y; drift, zoom · twist and split are symmetric about 0 (the cross is the centre), ribbons · passes, scale · speed, dry · wash and the wobble start at 0 or just above it (the origin is the bottom-left corner), and aim is the polar one; the drift’s two share one range and step',
         Object.entries(PADS).every(([id, p]) => {
           const [a, b] = [byKey[p.x], byKey[p.y]];
           const i = DEFS.indexOf(a);
@@ -573,7 +616,7 @@ function tier1() {
               ? a.min >= 0 && b.min >= 0 && a.min < a.max / 10 && b.min === 0 && !p.polar
               : id === 'aim' && p.polar === true && a.wrap === true && !b.wrap;
           return numeric.includes(a) && numeric.includes(b) && shape && DEFS[i + 1] === b && a.pad === id && b.pad === id;
-        }) && Object.keys(PADS).join() === 'weave,aim,drift,spin,split,voice,warble' &&
+        }) && Object.keys(PADS).join() === 'weave,aim,swirl,drift,spin,split,voice,warble' &&
           byKey.driftX.min === byKey.driftY.min && byKey.driftX.max === byKey.driftY.max && byKey.driftX.step === byKey.driftY.step
       );
     }
@@ -599,6 +642,22 @@ function tier1() {
         [byKey.streak, byKey.passes].every((d) => /Shapes images too/.test(d.tip)) && /Every image takes these too/.test(GROUPS.find((g) => g.id === 'sort').tip) &&
         /wobble pad fold away/.test(byKey.audioFeedback.tip) && /dry · wash pad plays dry only/.test(byKey.audioFeedback.tip)
     );
+    {
+      // The scale · speed pad's copy, and the flow caption read in column
+      // order: the aim pad, then the one pad for size and pace, then the
+      // shape. Each def's own tip still says what its axis does alone.
+      const flowTip = GROUPS.find((g) => g.id === 'flow').tip;
+      const at = (s) => flowTip.indexOf(s);
+      check(
+        'the scale · speed pad says what each direction does — right tighter and busier, left broad sweeping currents, up faster, the bottom edge frozen; flow scale’s own tip still says higher is tighter, flow speed’s that 0 is frozen; the flow caption reads in column order: direction and curl, then one pad for the swirls’ size and pace, then the shape, facets or paths',
+        PADS.swirl.tip.startsWith('The current’s size and pace.') && /Right = tighter, busier swirls; left = broad sweeping currents/.test(PADS.swirl.tip) &&
+          /Up = they change faster; bottom edge = frozen shapes\.$/.test(PADS.swirl.tip) &&
+          byKey.flowScale.tip.startsWith('Size of the swirls. Higher = tighter and busier; lower = broad sweeping currents.') &&
+          byKey.flowSpeed.tip.startsWith('How fast the current changes. 0 = frozen shapes.') &&
+          at('Which way the sort runs') === 0 && at('curl') > 0 && at('one pad for the size of its swirls and how fast they change') > at('curl') &&
+          at('facets or paths') > at('one pad') && /Every image takes these too/.test(flowTip)
+      );
+    }
   }
   // The clear-buffer trigger (round 8): a counter at 0, a trigger row, never
   // in a preset. The feedback group's last row in round 9; since round 11
@@ -920,7 +979,7 @@ async function tier2() {
       return (
         [...doc.querySelectorAll('.btn, .chip-toggle, .row:not(.pad-row):not(.knob-row)')].every(
           (el) => el.getBoundingClientRect().height * 1.6 < r.height
-        ) && pads.length === 7 && pads.every((p) => p.width > 0 && r.width * r.height > 3 * p.width * p.height) &&
+        ) && pads.length === 8 && pads.every((p) => p.width > 0 && r.width * r.height > 3 * p.width * p.height) &&
         k.width > 0 && r.width * r.height > 3 * k.width * k.height
       );
     })()
@@ -1565,9 +1624,14 @@ async function tier2() {
   press(field('flowScale'), 'Enter');
   await sleep(600);
   check('the clamp flash clears itself', !row('flowScale').classList.contains('flash'));
+  // Flow scale and flow speed share one row since round 11 (the scale ·
+  // speed pad): one double-click on it puts both back.
   fire(row('flowScale'), 'dblclick');
-  fire(row('flowSpeed'), 'dblclick');
   await sleep(60);
+  check(
+    'one double-click on the scale · speed pad’s row puts flow scale and flow speed back together (2.5, 0.045)',
+    row('flowScale') === row('flowSpeed') && store.flowScale === DEFAULTS.flowScale && store.flowSpeed === DEFAULTS.flowSpeed
+  );
 
   // -- the drift pad: driftX and driftY as one 2-D surface --
   {
@@ -1781,7 +1845,7 @@ async function tier2() {
       padRow === row('feedbackZoom') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'spin' &&
         text(padRow.querySelector('label')) === 'zoom · twist' && padRow.closest('.group') === group &&
         padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === row('mirror') &&
-        doc.querySelectorAll('#controls .row.pad-row').length === 7
+        doc.querySelectorAll('#controls .row.pad-row').length === 8
     );
     check(
       'its two fields say which is which — z (zoom) above t (twist), in the label’s order — each named for its key, and the label is not cut short',
@@ -2351,11 +2415,11 @@ async function tier2() {
     const holders = [...pad.querySelectorAll('input[type=range]')];
     const caps = [...padRow.querySelectorAll('.pad-field')];
     check(
-      'angle and flowAmount render as ONE row, labelled direction · curl, heading the flow group with flow scale, flow speed and then flow mode under it; no dial is left in the flow column',
+      'angle and flowAmount render as ONE row, labelled direction · curl, heading the flow group with the scale · speed pad (flow scale and flow speed, one row) and then flow mode under it; no dial is left in the flow column',
       pairRows.length === 1 && padRow === row('flowAmount') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'aim' &&
         padRow.dataset.keys === 'angle flowAmount' && text(padRow.querySelector('label')) === 'direction · curl' &&
         padRow.previousElementSibling === null && padRow.closest('.group')?.dataset.group === 'flow' &&
-        padRow.nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed') &&
+        padRow.nextElementSibling === row('flowScale') && row('flowScale') === row('flowSpeed') && row('flowScale').dataset.pad === 'swirl' &&
         row('flowSpeed').nextElementSibling === row('flowMode') && row('flowMode').nextElementSibling === null &&
         !padRow.classList.contains('knob-row') && !padRow.closest('.group').querySelector('.dial') && padRow.children.length === 3
     );
@@ -2587,7 +2651,7 @@ async function tier2() {
       row('flowMode').getBoundingClientRect().top >= row('flowSpeed').getBoundingClientRect().bottom - 1 &&
       Math.abs(padRow.getBoundingClientRect().top - padTop0) < 0.5;
     check(
-      'pushed to the rim (curl 0) flow scale and flow speed hide right under the pad, gated "flow", and the pad stays put; flow mode, live and ungated at 0° and turned alike, is then the row right under the pad; brought back inside, scale and speed return between them and flow mode sits under flow speed, the pad still where it was',
+      'pushed to the rim (curl 0) the scale · speed pad (flow scale and flow speed) hides right under the pad, gated "flow", and the pad stays put; flow mode, live and ungated at 0° and turned alike, is then the row right under the pad; brought back inside, the scale · speed pad returns between them and flow mode sits under it, the pad still where it was',
       rimTop && rimRight && inside
     );
 
@@ -2595,6 +2659,269 @@ async function tier2() {
     fire(padRow.querySelector('label'), 'dblclick');
     press(type('angle', '135'), 'Enter');
     field('angle').blur();
+    await sleep(60);
+  }
+
+  // -- the scale · speed pad (round 11, later still; John, 2026-12-07, after
+  // the ribbons · passes pad: "Might as well continue the theme and combine
+  // flow scale and flow speed into an XY pad"): flowScale across on a LOG
+  // axis (John plays it low; the middle is √12 ≈ 3.46, on the grid 3.5),
+  // flowSpeed up, linear. Under the aim pad and above flow mode, in the two
+  // cells the rows had; gated on curl as the rows were. --
+  {
+    const padRow = row('flowScale');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const sc = byKey.flowScale;
+    const sp = byKey.flowSpeed;
+    const aimRow = row('angle');
+    const modeRow = row('flowMode');
+    const frac = (def, v) => (def.curve === 'log' ? logFrac(def, v) : (v - def.min) / (def.max - def.min));
+    const dotF = () => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      return {
+        fx: (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth,
+        fy: 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight,
+      };
+    };
+    const dotIs = (scale, speed) => {
+      const { fx, fy } = dotF();
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - frac(sc, scale)) <= tol && Math.abs(fy - frac(sp, speed)) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    const tapAt = async (fx, fy) => {
+      pointer(pad, 'pointerdown', at(fx, fy));
+      pointer(pad, 'pointerup', at(fx, fy));
+      await sleep(60);
+    };
+    const group = doc.querySelector('#controls .group[data-section="video"][data-group="flow"]');
+    const caps = [...padRow.querySelectorAll('.pad-field')];
+    const lab = padRow.querySelector('label');
+    check(
+      'flowScale and flowSpeed render as ONE row, labelled scale · speed, in the flow column between the direction · curl pad and flow mode (the pad · the pad · flow mode); a square pad, not a polar one, its fields captioned sc above sp and named flow scale and flow speed, each carrying its own def’s tip, the label uncut',
+      padRow === row('flowSpeed') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'swirl' &&
+        padRow.dataset.keys === 'flowScale flowSpeed' && text(lab) === 'scale · speed' && padRow.closest('.group') === group &&
+        [...group.querySelectorAll('.row')].map((r) => r.dataset.pad ?? r.dataset.key).join() === 'aim,swirl,flowMode' &&
+        padRow.previousElementSibling === aimRow && padRow.nextElementSibling === modeRow &&
+        doc.querySelectorAll('.row[data-key="flowSpeed"]').length === 0 && doc.querySelectorAll('#controls .row[data-keys~="flowScale"]').length === 1 &&
+        !pad.classList.contains('polar') && !pad.querySelector('.pad-spoke') &&
+        caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:sc,y:sp' &&
+        caps.map((f) => win.getComputedStyle(f, '::before').content).join() === '"sc","sp"' &&
+        field('flowScale').getBoundingClientRect().bottom <= field('flowSpeed').getBoundingClientRect().top + 0.5 &&
+        field('flowScale').getAttribute('aria-label') === 'flow scale' && field('flowSpeed').getAttribute('aria-label') === 'flow speed' &&
+        field('flowScale').dataset.tip === sc.tip && field('flowSpeed').dataset.tip === sp.tip && pad.dataset.tip === PADS.swirl.tip &&
+        slider('flowScale').dataset.for === 'flowScale' && slider('flowSpeed').dataset.for === 'flowSpeed' &&
+        lab.scrollWidth <= lab.clientWidth + 1
+    );
+    {
+      // John's rest (the typed checks above put both back to it).
+      const v = win.getComputedStyle(pad, '::before');
+      const h = win.getComputedStyle(pad, '::after');
+      const { fx, fy } = dotF();
+      check(
+        `at John’s rest (flow scale 2.5, flow speed 0.045) the dot sits in the lower left — ${fx.toFixed(3)} across by ratio (a linear axis would put it at 0.136), ${fy.toFixed(3)} up — the fields read 2.5 and 0.045, and the cross is the bottom-left corner (scale 1, speed 0)`,
+        store.flowScale === 2.5 && store.flowSpeed === 0.045 && dotIs(2.5, 0.045) && fx < 0.5 && fy < 0.5 &&
+          Math.abs(fx - Math.log(2.5) / Math.log(12)) <= 1.5 / pad.clientWidth &&
+          field('flowScale').value === '2.5' && field('flowSpeed').value === '0.045' &&
+          win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '0%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '100%' &&
+          parseFloat(v.left) === 0 && Math.abs(parseFloat(h.top) - (pad.clientHeight - 1)) < 0.5
+      );
+    }
+    await tapAt(0.5, 0.5);
+    const centre = store.flowScale === 3.5 && store.flowSpeed === 0.1 && dotIs(3.5, 0.1) && field('flowScale').value === '3.5' && field('flowSpeed').value === '0.100';
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.left + 0.5, clientY: r.bottom - 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.left + 0.5, clientY: r.bottom - 0.5 });
+    await sleep(60);
+    const floor = store.flowScale === 1 && store.flowSpeed === 0 && dotIs(1, 0);
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(60);
+    const corner = store.flowScale === 12 && store.flowSpeed === 0.2;
+    pointer(pad, 'pointermove', at(0.25, 0.75));
+    await sleep(60);
+    pointer(pad, 'pointerup', at(0.25, 0.75));
+    await sleep(60);
+    // A quarter across by ratio is 12^¼ ≈ 1.86, on the grid 2; three quarters up 0.15.
+    check(
+      `right is a tighter current on a log axis and up a faster one on a linear axis: the centre stores flow scale 3.5 (√12 ≈ 3.46 on the 0.5 grid, not the linear 6.5) and flow speed 0.1; the bottom-left corner 1 and 0 (frozen); the top-right 12 and 0.2; a drag to a quarter across, three quarters up is 2 and 0.15 (${store.flowScale}, ${store.flowSpeed})`,
+      centre && floor && corner && store.flowScale === 2 && store.flowSpeed === 0.15 && dotIs(2, 0.15)
+    );
+    {
+      const tol = 1.5 / pad.clientWidth;
+      const xs = [];
+      for (const v of [1, 2, 3.5, 6, 12]) {
+        win.chrome.storage.local.set({ flowScale: v });
+        await sleep(40);
+        xs.push(dotF().fx);
+      }
+      check(
+        `the dot sits by ratio: flow scale 1 at the left edge, 2 at ${frac(sc, 2).toFixed(3)}, 3.5 at ${frac(sc, 3.5).toFixed(3)}, 6 at ${frac(sc, 6).toFixed(3)}, 12 at the right edge (${xs.map((x) => x.toFixed(3)).join(', ')})`,
+        [1, 2, 3.5, 6, 12].every((v, i) => Math.abs(xs[i] - frac(sc, v)) <= tol)
+      );
+    }
+    // Arrows: the log axis moves 1% of the travel (shift 10%) or one grid
+    // step, whichever moves. On the 0.5 grid from 1 to 12, 1% of the travel
+    // (a ratio of 12^0.01 ≈ 1.025) never reaches the next half until the top
+    // and then rounds to exactly one step, so every plain press is one grid
+    // step: 22 presses end to end. Shift is 10% (a ratio of about 1.28),
+    // several steps at a time. Speed steps 0.005 (shift 0.05).
+    {
+      const hx = slider('flowScale');
+      const hy = slider('flowSpeed');
+      const onGrid = (v, step) => Math.abs(v / step - Math.round(v / step)) < 1e-9;
+      const walk = (hold, key, lo, hi, step, shiftKey) => {
+        let presses = 0;
+        let ok = true;
+        const upKey = key === 'ArrowRight' || key === 'ArrowUp';
+        for (let i = 0; i < 400; i++) {
+          const before = Number(hold.value);
+          if ((upKey && before >= hi) || (!upKey && before <= lo)) break;
+          press(pad, key, { shiftKey });
+          const after = Number(hold.value);
+          presses++;
+          if (!(upKey ? after > before : after < before) || after < lo || after > hi || !onGrid(after, step)) ok = false;
+        }
+        return { presses, ok, end: Number(hold.value) };
+      };
+      win.chrome.storage.local.set({ flowScale: 1, flowSpeed: 0 });
+      await sleep(60);
+      pad.focus();
+      press(pad, 'ArrowRight');
+      const firstRight = Number(hx.value);
+      press(pad, 'ArrowLeft');
+      const backLeft = Number(hx.value);
+      press(pad, 'ArrowLeft');
+      const stayLeft = Number(hx.value);
+      press(pad, 'ArrowDown');
+      const stayDown = Number(hy.value);
+      const right1 = walk(hx, 'ArrowRight', 1, 12, 0.5, false);
+      press(pad, 'ArrowRight');
+      const stayRight = Number(hx.value);
+      press(pad, 'ArrowLeft');
+      const nearTop = Number(hx.value);
+      press(pad, 'ArrowRight');
+      const left1 = walk(hx, 'ArrowLeft', 1, 12, 0.5, false);
+      const right10 = walk(hx, 'ArrowRight', 1, 12, 0.5, true);
+      const left10 = walk(hx, 'ArrowLeft', 1, 12, 0.5, true);
+      const up1 = walk(hy, 'ArrowUp', 0, 0.2, 0.005, false);
+      press(pad, 'ArrowUp');
+      const stayUp = Number(hy.value);
+      const down10 = walk(hy, 'ArrowDown', 0, 0.2, 0.005, true);
+      press(pad, 'ArrowDown');
+      const stayFloor = Number(hy.value);
+      await sleep(60);
+      pad.blur();
+      check(
+        `every arrow press moves and none leaves the ranges: → from flow scale 1 steps to ${firstRight}, ← there is 1 and ← again stays 1; → walks 1 to 12 in ${right1.presses} presses and stays at 12, ← from 12 lands on ${nearTop}, ← walks back in ${left1.presses}; shift walks it in ${right10.presses} and ${left10.presses}; speed ↑ walks 0 to 0.2 in ${up1.presses} and stays, shift+↓ back in ${down10.presses}, ↓ at 0 stays 0; every value on its grid`,
+        firstRight === 1.5 && backLeft === 1 && stayLeft === 1 && stayDown === 0 &&
+          right1.ok && right1.end === 12 && right1.presses === 22 && stayRight === 12 && nearTop === 11.5 &&
+          left1.ok && left1.end === 1 && left1.presses === 22 &&
+          right10.ok && right10.end === 12 && right10.presses >= 8 && right10.presses <= 12 &&
+          left10.ok && left10.end === 1 && left10.presses >= 8 && left10.presses <= 12 &&
+          up1.ok && up1.end === 0.2 && up1.presses === 40 && stayUp === 0.2 &&
+          down10.ok && down10.end === 0 && down10.presses === 4 && stayFloor === 0 &&
+          store.flowScale === 1 && store.flowSpeed === 0
+      );
+    }
+    // The typed fields: plain numbers that clamp and snap to their grids.
+    press(type('flowScale', '99'), 'Enter');
+    await sleep(60);
+    const hi = store.flowScale === 12 && field('flowScale').value === '12.0';
+    press(type('flowScale', '0'), 'Enter');
+    await sleep(60);
+    const lo = store.flowScale === 1 && field('flowScale').value === '1.0';
+    press(type('flowScale', '3.3'), 'Enter');
+    await sleep(60);
+    const snapped = store.flowScale === 3.5 && field('flowScale').value === '3.5' && dotIs(3.5, 0);
+    field('flowScale').blur();
+    press(type('flowSpeed', '1'), 'Enter');
+    await sleep(60);
+    const shi = store.flowSpeed === 0.2 && field('flowSpeed').value === '0.200';
+    press(type('flowSpeed', '-1'), 'Enter');
+    await sleep(60);
+    const slo = store.flowSpeed === 0 && field('flowSpeed').value === '0.000';
+    press(type('flowSpeed', '0.0437'), 'Enter');
+    await sleep(60);
+    const ssnap = store.flowSpeed === 0.045 && field('flowSpeed').value === '0.045' && dotIs(3.5, 0.045);
+    field('flowSpeed').blur();
+    check(
+      'typed values clamp and snap: flow scale 99 → 12.0, 0 → 1.0, 3.3 → 3.5 (the dot by ratio); flow speed 1 → 0.200, −1 → 0.000, 0.0437 → 0.045; each stored under its own key',
+      hi && lo && snapped && shi && slo && ssnap
+    );
+    // Double-click the name: both back to the marked preset, John's rest.
+    await sleep(600);
+    fire(lab, 'dblclick');
+    await sleep(90);
+    const byName = store.flowScale === 2.5 && store.flowSpeed === 0.045 && dotIs(2.5, 0.045) && padRow.classList.contains('flash') &&
+      field('flowScale').value === '2.5' && field('flowSpeed').value === '0.045';
+    await tapAt(0.9, 0.9);
+    await sleep(600);
+    fire(pad, 'dblclick');
+    await sleep(90);
+    check(
+      'double-clicking the name, or the pad, puts BOTH back (2.5, 0.045) and the dot goes home to the lower left; the row flashes',
+      byName && store.flowScale === 2.5 && store.flowSpeed === 0.045 && dotIs(2.5, 0.045) && padRow.classList.contains('flash')
+    );
+    // Gating: curl, as the rows were. At curl 0 the pad hides whole and flow
+    // mode rises to sit right under the direction · curl pad, which does not
+    // move; above 0 the pad comes back between them.
+    const aimTop = aimRow.getBoundingClientRect().top;
+    const shownAfter = (el) => {
+      let n = el.nextElementSibling;
+      while (n && n.hidden) n = n.nextElementSibling;
+      return n;
+    };
+    press(type('flowAmount', '0'), 'Enter');
+    field('flowAmount').blur();
+    await sleep(60);
+    const rim = store.flowAmount === 0 && padRow.hidden && !shown(padRow) && padRow.dataset.gate === 'flow' &&
+      slider('flowScale').disabled && slider('flowSpeed').disabled && field('flowScale').disabled && field('flowSpeed').disabled &&
+      shownAfter(aimRow) === modeRow && shown(modeRow) && !modeRow.hidden &&
+      modeRow.getBoundingClientRect().top >= aimRow.getBoundingClientRect().bottom - 1 &&
+      Math.abs(aimRow.getBoundingClientRect().top - aimTop) < 0.5 && shown(aimRow) && !aimRow.hidden;
+    press(type('flowAmount', '0.3'), 'Enter');
+    field('flowAmount').blur();
+    await sleep(60);
+    const back = store.flowAmount === 0.3 && !padRow.hidden && shown(padRow) && !('gate' in padRow.dataset) &&
+      !slider('flowScale').disabled && !slider('flowSpeed').disabled && !field('flowScale').disabled && !field('flowSpeed').disabled &&
+      shownAfter(aimRow) === padRow && shownAfter(padRow) === modeRow &&
+      padRow.getBoundingClientRect().top >= aimRow.getBoundingClientRect().bottom - 1 &&
+      modeRow.getBoundingClientRect().top >= padRow.getBoundingClientRect().bottom - 1 &&
+      Math.abs(aimRow.getBoundingClientRect().top - aimTop) < 0.5 && dotIs(2.5, 0.045);
+    check(
+      'at curl 0 the scale · speed pad hides whole, gated "flow", both holders and fields disabled, and flow mode is the row right under the direction · curl pad; curl back above 0 and it returns between them, live, the dot where it was; the direction · curl pad never moves',
+      rim && back
+    );
+    // And it answers to the mediums: both off, it hides whole.
+    chip('video').querySelector('.chip-toggle').click();
+    chip('images').querySelector('.chip-toggle').click();
+    await sleep(60);
+    const gone = padRow.hidden && padRow.dataset.gate === 'video or images' && slider('flowScale').disabled && slider('flowSpeed').disabled &&
+      field('flowScale').disabled && field('flowSpeed').disabled;
+    chip('images').querySelector('.chip-toggle').click();
+    chip('video').querySelector('.chip-toggle').click();
+    await sleep(60);
+    check(
+      'with both mediums off the scale · speed pad hides whole, gated "video or images", both holders and fields disabled; both back on it returns, live',
+      gone && !padRow.hidden && !('gate' in padRow.dataset) && !slider('flowScale').disabled && !field('flowSpeed').disabled &&
+        store.video === true && store.images === true
+    );
+    // Leave flow scale 6 and flow speed 0.1, and curl back at its rest, for
+    // the presets below to capture.
+    press(type('flowAmount', '0.5'), 'Enter');
+    field('flowAmount').blur();
+    press(type('flowScale', '6'), 'Enter');
+    field('flowScale').blur();
+    press(type('flowSpeed', '0.1'), 'Enter');
+    field('flowSpeed').blur();
     await sleep(60);
   }
 
@@ -2990,11 +3317,13 @@ async function tier2() {
   slot('A').click();
   await sleep(60);
   check(
-    'save mode then a slot writes presets.A with every parameter but the A/B (both keys of the ribbons · passes pad among them; drift in the stored sense: the pad left view x −0.0025, so driftX +0.0025, not the view)',
+    'save mode then a slot writes presets.A with every parameter but the A/B (both keys of the ribbons · passes and scale · speed pads among them; drift in the stored sense: the pad left view x −0.0025, so driftX +0.0025, not the view)',
     !!store.presets?.A &&
       store.presets.A.threshold === 0.58 &&
       store.presets.A.passes === 30 &&
       store.presets.A.streak === 64 &&
+      store.presets.A.flowScale === 6 &&
+      store.presets.A.flowSpeed === 0.1 &&
       !('enabled' in store.presets.A) &&
       !('keyframe' in store.presets.A) &&
       store.presets.A.driftX === 0.0025 &&
@@ -3390,18 +3719,19 @@ async function tier2() {
   press(type('flowAmount', '0'), 'Enter');
   await sleep(60);
   check(
-    'curl at 0 and direction 0: flow scale and flow speed hide right under the pad; flow mode, last in the column, stays shown and ungated; the direction · curl pad stays, both its fields live, and the flow group with it',
-    ['flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowMode')) && ungated('flowMode') &&
-      row('flowSpeed').nextElementSibling === row('flowMode') && shown(row('flowAmount')) && row('flowAmount') === row('angle') &&
+    'curl at 0 and direction 0: the scale · speed pad (flow scale and flow speed) hides right under the direction · curl pad; flow mode, last in the column, stays shown and ungated; the direction · curl pad stays, both its fields live, and the flow group with it',
+    ['flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && row('flowScale') === row('flowSpeed') && shown(row('flowMode')) && ungated('flowMode') &&
+      row('angle').nextElementSibling === row('flowScale') && row('flowSpeed').nextElementSibling === row('flowMode') &&
+      shown(row('flowAmount')) && row('flowAmount') === row('angle') &&
       !row('angle').hidden && !field('angle').disabled && !field('flowAmount').disabled && groupShown('video', 'flow')
   );
   press(type('flowAmount', aimWas.curl), 'Enter');
   press(type('angle', aimWas.angle), 'Enter');
   await sleep(60);
   check(
-    'curl back up: scale and speed are back in view beneath the pad, and flow mode is still there under flow speed',
+    'curl back up: the scale · speed pad is back in view beneath the direction · curl pad, and flow mode is still there under it',
     Number(aimWas.curl) > 0 && ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && shown(row('flowMode')) && ungated('flowMode') &&
-      row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed') &&
+      row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale') === row('flowSpeed') &&
       row('flowSpeed').nextElementSibling === row('flowMode')
   );
   // The output fold (round 10): mirror angle answers to the mirrors — with
@@ -3851,10 +4181,15 @@ async function tier3() {
       // the square pads — then flow scale and flow speed, then (later in
       // round 11, out of the engine; first at the top, then — John: "And
       // move 'flow mode' below 'flow speed'" — at the foot) flow mode: six
-      // of the eight cells, top to bottom in one column.
+      // of the eight cells, top to bottom in one column. Later still (John:
+      // "Might as well continue the theme and combine flow scale and flow
+      // speed into an XY pad") scale and speed are the scale · speed pad, a
+      // square, in the same two cells: two pads stacked, the round one and
+      // the square one, then flow mode.
       const ar = q('.row[data-key="angle"]');
       const mr = q('.row[data-key="flowMode"]');
-      const rows = [ar, q('.row[data-key="flowScale"]'), q('.row[data-key="flowSpeed"]'), mr];
+      const sw = q('.row[data-keys~="flowSpeed"]');
+      const rows = [ar, sw, mr];
       const cap = groupHead('video', 'flow');
       const tops = rows.map((el) => rect(el).top);
       const surface = ar.querySelector('.pad');
@@ -3866,12 +4201,38 @@ async function tier3() {
       const dotY = (sq.top + surface.clientTop + surface.clientHeight / 2 - (dot.top + dot.height / 2)) / R;
       const inRow = [...ar.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(ar).left - 0.5 && rect(x).right <= rect(ar).right + 0.5);
       const al = ar.querySelector('label');
+      const ssurf = sw.querySelector('.pad');
+      const ssq = rect(ssurf);
+      const sl = sw.querySelector('label');
+      const sfields = [...sw.querySelectorAll('.pad-field')];
+      // The swirl's dot at rest (2.5, 0.045): by ratio across, linear up.
+      const sd = rect(ssurf.querySelector('.pad-dot'));
+      const sfx = (sd.left + sd.width / 2 - ssq.left - ssurf.clientLeft) / ssurf.clientWidth;
+      const sfy = 1 - (sd.top + sd.height / 2 - ssq.top - ssurf.clientTop) / ssurf.clientHeight;
+      // A caption (sc, sp) sits left of its field, in the gap after the square.
+      const capBox = (f) => {
+        const cs = w.getComputedStyle(f, '::before');
+        const fr = rect(f);
+        const ctx = d.createElement('canvas').getContext('2d');
+        ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
+        const width = ctx.measureText(cs.content.replace(/"/g, '')).width;
+        return { left: fr.left - 4 - width, right: fr.left - 4 };
+      };
+      const capsClear = sfields.every((f) => capBox(f).left >= ssq.right - 0.5);
       check(
-        `at ${width} px the flow column is its caption, the aim pad (${Math.round(rect(ar).height)} px, a ${Math.round(sq.width)} px circle, the dot at ${dotX.toFixed(2)}, ${dotY.toFixed(2)} radii), two rows (flow scale · flow speed) and flow mode, a one-cell select under flow speed, in one column; every part of the pad inside its row, the label uncut, and at rest the dot halfway up`,
+        `at ${width} px the flow column is its caption, the aim pad (${Math.round(rect(ar).height)} px, a ${Math.round(sq.width)} px circle, the dot at ${dotX.toFixed(2)}, ${dotY.toFixed(2)} radii), the scale · speed pad (${Math.round(rect(sw).height)} px, a ${Math.round(ssq.width)} px square, its label ${Math.round(rect(sl).height)} px tall) and flow mode, a one-cell select under it, in one column; every part of both pads inside its row, both labels uncut, at rest the aim dot halfway up and the swirl dot in the lower left (${sfx.toFixed(2)}, ${sfy.toFixed(2)}), the sc and sp captions clear of the square`,
         vis(cap) && cap.textContent === 'flow' && rows.every(vis) && ar.dataset.pad === 'aim' && ar === q('.row[data-keys~="flowAmount"]') &&
+          sw.dataset.pad === 'swirl' && sw === q('.row[data-keys~="flowScale"]') && sw.classList.contains('pad-row') &&
           !q('#controls .group[data-group="flow"] .dial') &&
-          [...q('#controls .group[data-section="video"][data-group="flow"]').querySelectorAll('.row')].filter(vis).length === 4 &&
-          mr.classList.contains('select-row') && Math.abs(rect(mr).height - 28) < 1 && rect(mr).top >= rect(q('.row[data-key="flowSpeed"]')).bottom - 1 &&
+          [...q('#controls .group[data-section="video"][data-group="flow"]').querySelectorAll('.row')].filter(vis).length === 3 &&
+          mr.classList.contains('select-row') && Math.abs(rect(mr).height - 28) < 1 && rect(mr).top >= rect(sw).bottom - 1 &&
+          Math.abs(rect(sw).height - 56) < 1 && Math.abs(ssq.width - 50) < 1 && Math.abs(ssq.height - 50) < 1 &&
+          ssq.top >= rect(sw).top - 0.5 && ssq.bottom <= rect(sw).bottom + 0.5 && w.getComputedStyle(ssurf).borderTopLeftRadius !== '50%' &&
+          !ssurf.classList.contains('polar') && ssq.top >= sq.bottom - 0.5 &&
+          [...sw.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(sw).left - 0.5 && rect(x).right <= rect(sw).right + 0.5) &&
+          sl.scrollWidth <= sl.clientWidth + 1 && rect(sl).right <= ssq.left + 0.5 && rect(sl).top >= rect(sw).top - 0.5 && rect(sl).bottom <= rect(sw).bottom + 0.5 &&
+          sfields.every((f) => rect(f).left >= ssq.right - 0.5 && rect(f).right <= rect(sw).right + 0.5) && capsClear &&
+          sfx > 0.3 && sfx < 0.45 && sfy > 0.15 && sfy < 0.3 &&
           rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t >= rect(rows[i - 1]).bottom - 1) &&
           rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
@@ -3912,7 +4273,7 @@ async function tier3() {
         };
         const padTop = rect(ar).top;
         await tap(R, 0); // the rim's right edge
-        const rim = w.__store.angle === 90 && w.__store.flowAmount === 0 && !vis(q('.row[data-key="flowScale"]')) && !vis(q('.row[data-key="flowSpeed"]'));
+        const rim = w.__store.angle === 90 && w.__store.flowAmount === 0 && !vis(sw) && sw.dataset.gate === 'flow';
         // Flow mode, ungated at the column's foot, rises into the cell right
         // under the pad; the pad itself does not move.
         const modeUnder = vis(mr) && Math.abs(rect(ar).top - padTop) < 0.5 && Math.abs(rect(mr).top - rect(ar).bottom) <= 2 &&
@@ -3922,13 +4283,13 @@ async function tier3() {
         await tap(-1, 1);
         const diagPx = w.__store.angle === 90 && w.__store.flowAmount === 1;
         await tap(0, 6);
-        const out = w.__store.angle === 180 && w.__store.flowAmount === 0.75 && vis(q('.row[data-key="flowScale"]'));
-        const modeFoot = vis(mr) && Math.abs(rect(ar).top - padTop) < 0.5 && rect(mr).top >= rect(q('.row[data-key="flowSpeed"]')).bottom - 1;
+        const out = w.__store.angle === 180 && w.__store.flowAmount === 0.75 && vis(sw);
+        const modeFoot = vis(mr) && Math.abs(rect(ar).top - padTop) < 0.5 && rect(sw).top >= rect(ar).bottom - 1 && rect(mr).top >= rect(sw).bottom - 1;
         w.chrome.storage.local.set({ angle: 0, flowAmount: 0.5 });
         await sleep(80);
         check(
-          `in the strip the round pad plays at ${Math.round(sq.width)} px: the rim’s right edge is 90° with curl 0 (flow scale and flow speed fold away beneath it, flow mode rises to sit right under the pad, and the pad stays put); one pixel from the centre, straight or diagonal, is still the dead centre — 90° kept, curl 1 — and six pixels below it is 180° at curl 0.75, the two rows back and flow mode under flow speed again`,
-          rim && modeUnder && onePx && diagPx && out && modeFoot && vis(q('.row[data-key="flowSpeed"]'))
+          `in the strip the round pad plays at ${Math.round(sq.width)} px: the rim’s right edge is 90° with curl 0 (the scale · speed pad folds away beneath it, flow mode rises to sit right under the round pad, and the round pad stays put); one pixel from the centre, straight or diagonal, is still the dead centre — 90° kept, curl 1 — and six pixels below it is 180° at curl 0.75, the scale · speed pad back and flow mode under it again`,
+          rim && modeUnder && onePx && diagPx && out && modeFoot
         );
       }
     }
@@ -3949,8 +4310,8 @@ async function tier3() {
         .map((l) => l.textContent);
       check(
         `at ${width} px every lane label sits on one line, and a pad’s on at most two inside its two-cell row (${[...wrapped, ...padCut].join(', ') || 'all do'}; pad labels ${padLabels.map((l) => `${l.textContent} ${Math.round(rect(l).height)} px`).join(', ')})`,
-        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 7 &&
-          padLabels.map((l) => l.textContent).join() === 'ribbons · passes,direction · curl,drift,zoom · twist,split,dry · wash,wobble'
+        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 8 &&
+          padLabels.map((l) => l.textContent).join() === 'ribbons · passes,direction · curl,scale · speed,drift,zoom · twist,split,dry · wash,wobble'
       );
     }
     {
