@@ -9,7 +9,7 @@
 import { Registry } from '../../source/content/registry.js';
 import { DEFAULTS } from '../../source/content/params.js';
 import { acquireGL } from '../../source/gl/context.js';
-import { createBundle, destroyBundle, hueMatrix } from '../../source/gl/pipeline.js';
+import { createBundle, destroyBundle, hueMatrix, edgeGateUniform } from '../../source/gl/pipeline.js';
 
 const status = document.getElementById('status');
 let passCount = 0;
@@ -1547,12 +1547,37 @@ function tier0() {
     !same(run(angSteps(90, { flow: 1 })), flowed) && !same(run(angSteps(90, { flow: 1, facets: true })), faceted)
   );
 
-  // --- Where: the edges gate (round 8 part 3) ------------------------------
+  // --- Where: the edges gate (round 8 part 3; rescaled round 11) ---------
+  // The stored value is mapped by edgeGateUniform (pipeline.js) onto the
+  // shader's uEdgeGate: > 0 → 0.25·v², < 0 → −(1 − 0.25·(1 − |v|)²), so
+  // both sides spend their travel in the 0–0.25 band real edges live in.
+  // First the map itself.
+  const fG = edgeGateUniform;
+  const posVals = [...Array(100).keys()].map((i) => fG((i + 1) / 100));
+  const negVals = [...Array(100).keys()].map((i) => fG(-(i + 1) / 100));
+  check(
+    `edges map: 0 → 0, +1 → 0.25, +0.5 → 0.0625, −1 → −1, −0.5 → −0.9375 (got ${fG(0)}, ${fG(1)}, ${fG(0.5)}, ${fG(-1)}, ${fG(-0.5)}); not-a-number → 0`,
+    Object.is(fG(0), 0) && Object.is(fG(-0), 0) && fG(1) === 0.25 && fG(0.5) === 0.0625 && fG(-1) === -1 &&
+      Math.abs(fG(-0.5) - -(1 - 0.0625)) < 1e-12 &&
+      fG(NaN) === 0 && fG(undefined) === 0 && fG('x') === 0
+  );
+  check(
+    `edges map: strictly monotonic on each side — 0 < g ≤ 0.25 rising to the right, −1 ≤ g < −0.75 falling to the left (just left of 0: ${fG(-0.001).toFixed(4)})`,
+    posVals.every((g, i) => g > 0 && g <= 0.25 && (i === 0 || g > posVals[i - 1])) &&
+      negVals.every((g, i) => g >= -1 && g < -0.75 && (i === 0 || g < negVals[i - 1])) &&
+      fG(-0.001) < -0.75 && fG(-0.001) > -0.751
+  );
+  check(
+    'edges map: values beyond ±1 clamp to the ends',
+    fG(1.5) === fG(1) && fG(7) === 0.25 && fG(-1.5) === fG(-1) && fG(-7) === -1 && fG(Infinity) === 0
+  );
+
   // Canvas rows 0–23 black, 24–63 a gentle grey ramp brightening downward
-  // (128 → 230, ~0.01 luma per row): one hard dark/bright edge across the
-  // frame between rows 23 and 24, a flat bright region below it, and the
-  // ramp runs against the sort, so ungated it all moves. Texel row = canvas
-  // row; present() flips, so readback row = H − 1 − canvas row.
+  // (128 → 230, ~0.01 luma per row, edge strength ~0.04): one hard
+  // dark/bright edge across the frame between rows 23 and 24, a flat bright
+  // region below it, and the ramp runs against the sort, so ungated it all
+  // moves. Texel row = canvas row; present() flips, so readback row =
+  // H − 1 − canvas row.
   const edgeSrc = src((x) => {
     x.fillStyle = '#000';
     x.fillRect(0, 0, W, H);
@@ -1573,11 +1598,11 @@ function tier0() {
     'edges: gate 0 is inert — bit-identical to the sort without the option',
     same(run(edgeSteps(0)), s1)
   );
-  // The edge map itself, read straight from its texture (texel order).
-  const edgeMap = (() => {
+  // An edge map, read straight from its texture (texel order).
+  const readEdgeMap = (img) => {
     const b = createBundle(gl, W, H, W, H);
     try {
-      glc.pipeline.uploadFrame(b, edgeSrc);
+      glc.pipeline.uploadFrame(b, img);
       glc.pipeline.runEdgePass(b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, b.edge.fbo);
       const px = new Uint8Array(W * H * 4);
@@ -1587,56 +1612,103 @@ function tier0() {
     } finally {
       destroyBundle(gl, b);
     }
-  })();
-  const edgeRow = (c) => {
+  };
+  const mapRow = (map, c) => {
     let lo = 255;
     let hi = 0;
     for (let x = 0; x < W; x++) {
-      const v = edgeMap[(c * W + x) * 4];
+      const v = map[(c * W + x) * 4];
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
     return { lo, hi };
   };
+  const edgeMap = readEdgeMap(edgeSrc);
+  const edgeRow = (c) => mapRow(edgeMap, c);
   const flatRows = [...Array(H).keys()].filter((c) => c < 22 || c > 25);
   const flatMax = Math.max(...flatRows.map((c) => edgeRow(c).hi));
   check(
     `edges: the map reads ~1 on the hard edge and ~0 on the flat areas (edge rows ${edgeRow(23).lo}/${edgeRow(24).lo} of 255, flat at most ${flatMax})`,
     edgeRow(23).lo >= 230 && edgeRow(24).lo >= 230 && flatMax <= 26
   );
-  const edgeIn = run(edgeSteps(0, { img: edgeSrc, pass: false }));
-  const rowsChanged = (px, canvasRows) =>
+  const rowsChangedFrom = (base) => (px, canvasRows) =>
     canvasRows.reduce((n, c) => {
       const y = H - 1 - c;
       for (let x = 0; x < W; x++) {
         const i = (y * W + x) * 4;
-        if (px[i] !== edgeIn[i] || px[i + 1] !== edgeIn[i + 1] || px[i + 2] !== edgeIn[i + 2]) n++;
+        if (px[i] !== base[i] || px[i + 1] !== base[i + 1] || px[i + 2] !== base[i + 2]) n++;
       }
       return n;
     }, 0);
+  const edgeIn = run(edgeSteps(0, { img: edgeSrc, pass: false }));
+  const rowsChanged = rowsChangedFrom(edgeIn);
   const farRows = [...Array(H).keys()].filter((c) => c < 22 || c > 25);
   const bandRows2 = [23, 24];
   const rampRows = [...Array(H).keys()].filter((c) => c > 25);
+  // Stored values for the new scale: +0.7 → g 0.1225, clear of the ramp
+  // (~0.04) and of every flat row's bound (26/255); +0.3 → g 0.0225, under
+  // the ramp; −0.4 → cutoff 0.09, over the ramp and far under the edge.
+  const ePosV = 0.7;
+  const eNegV = -0.4;
   const eOpen = run(edgeSteps(0, { img: edgeSrc }));
-  const ePos = run(edgeSteps(0.5, { img: edgeSrc }));
-  const eNeg = run(edgeSteps(-0.5, { img: edgeSrc }));
+  const ePos = run(edgeSteps(ePosV, { img: edgeSrc }));
+  const eLow = run(edgeSteps(0.3, { img: edgeSrc }));
+  const eNeg = run(edgeSteps(eNegV, { img: edgeSrc }));
+  const eFull = run(edgeSteps(-1, { img: edgeSrc }));
   check(
-    `edges +0.5: only outlines shred — no pixel far from the edge moves (${rowsChanged(ePos, farRows)} moved; ungated ${rowsChanged(eOpen, farRows)}), the edge band trades (${rowsChanged(ePos, bandRows2)})`,
+    `edges +0.7: only outlines shred — no pixel far from the edge moves (${rowsChanged(ePos, farRows)} moved; ungated ${rowsChanged(eOpen, farRows)}), the edge band trades (${rowsChanged(ePos, bandRows2)})`,
     rowsChanged(ePos, farRows) === 0 && rowsChanged(eOpen, farRows) > 500 && rowsChanged(ePos, bandRows2) > 0
   );
   check(
-    `edges −0.5: only flat regions tear — the ramp sorts (${rowsChanged(eNeg, rampRows)} moved) while the edge band holds (${rowsChanged(eNeg, bandRows2)} moved)`,
+    `edges +0.3: low on the right the gate already reaches the soft ramp (edge ~0.04) — it sorts (${rowsChanged(eLow, rampRows)} moved), as the old scale never let it`,
+    rowsChanged(eLow, rampRows) > 500 && !same(eLow, ePos)
+  );
+  check(
+    `edges −0.4: only flat regions tear — the ramp sorts (${rowsChanged(eNeg, rampRows)} moved) while the edge band holds (${rowsChanged(eNeg, bandRows2)} moved)`,
     rowsChanged(eNeg, rampRows) > 500 && rowsChanged(eNeg, bandRows2) === 0
   );
   check(
-    'edges: a permutation at ±0.5, on the edge source and on noise',
-    globalKey(ePos) === globalKey(edgeIn) && globalKey(eNeg) === globalKey(edgeIn) &&
-      globalKey(run(edgeSteps(0.5))) === globalKey(unsorted) && globalKey(run(edgeSteps(-0.5))) === globalKey(unsorted)
+    `edges −1: full left only perfectly flat texels trade — the ramp and the band hold, the picture is the input (${rowsChanged(eFull, [...Array(H).keys()])} moved)`,
+    same(eFull, edgeIn)
   );
   check(
-    'edges: deterministic at ±0.5',
-    same(ePos, run(edgeSteps(0.5, { img: edgeSrc }))) && same(eNeg, run(edgeSteps(-0.5, { img: edgeSrc }))) &&
+    `edges: a permutation at +${ePosV} / ${eNegV} / −1, on the edge source and on noise`,
+    globalKey(ePos) === globalKey(edgeIn) && globalKey(eNeg) === globalKey(edgeIn) && globalKey(eLow) === globalKey(edgeIn) &&
+      globalKey(run(edgeSteps(ePosV))) === globalKey(unsorted) && globalKey(run(edgeSteps(eNegV))) === globalKey(unsorted) &&
+      globalKey(run(edgeSteps(-1))) === globalKey(unsorted)
+  );
+  check(
+    `edges: deterministic at +${ePosV} / ${eNegV}`,
+    same(ePos, run(edgeSteps(ePosV, { img: edgeSrc }))) && same(eNeg, run(edgeSteps(eNegV, { img: edgeSrc }))) &&
       same(run(edgeSteps(0.3)), run(edgeSteps(0.3)))
+  );
+
+  // The map did its job (round 11): a SOFT picture — canvas rows 0–15 a
+  // steeper ramp (edge ~0.16), rows 16–63 a gentle one (edge ~0.02), both
+  // brightening downward against the sort, nothing over 0.5. Under the old
+  // identity map, stored −0.5 meant cutoff 0.5, above every texel here, so
+  // the gate admitted everything and the picture was the ungated sort; now
+  // it is cutoff 0.0625: the steep rows hold, the gentle rows tear.
+  const softSrc = src((x) => {
+    for (let y = 0; y < H; y++) {
+      const v = y < 16 ? 20 + y * 10 : Math.round(170 + ((y - 16) * 60) / 47);
+      x.fillStyle = `rgb(${v},${v},${v})`;
+      x.fillRect(0, y, W, 1);
+    }
+  });
+  const softMap = readEdgeMap(softSrc);
+  const softMax = Math.max(...[...Array(H).keys()].map((c) => mapRow(softMap, c).hi));
+  const softIn = run(edgeSteps(0, { img: softSrc, pass: false }));
+  const softChanged = rowsChangedFrom(softIn);
+  const steepRows = [...Array(14).keys()].map((c) => c + 1); // 1–14, clear of the clamp and the join
+  const gentleRows = [...Array(H).keys()].filter((c) => c > 17 && c < H - 1);
+  const sOpen = run(edgeSteps(0, { img: softSrc }));
+  const sMid = run(edgeSteps(-0.5, { img: softSrc }));
+  const sFull = run(edgeSteps(-1, { img: softSrc }));
+  check(
+    `edges −0.5 on a soft picture (edge at most ${softMax}/255, so the old cutoff 0.5 admitted all of it): now differs from 0 and from −1 — the steep rows hold (${softChanged(sMid, steepRows)} moved; ungated ${softChanged(sOpen, steepRows)}), the gentle rows tear (${softChanged(sMid, gentleRows)})`,
+    softMax <= 128 && !same(sMid, sOpen) && !same(sMid, sFull) &&
+      softChanged(sMid, steepRows) === 0 && softChanged(sOpen, steepRows) > 200 && softChanged(sMid, gentleRows) > 500
   );
 
 }

@@ -272,10 +272,12 @@ export function createPipeline(gl) {
       gl.uniform1i(sort.uniforms.uField, 1);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, bundle.field.tex);
-      // The edges gate (round 8 part 3): > 0 both members (and the midpoint)
-      // must be at least this edgy, < 0 at most 1 + it; 0 = off. The edge
-      // map is likewise always bound and only sampled when the gate is on.
-      gl.uniform1f(sort.uniforms.uEdgeGate, opts.edgeGate || 0);
+      // The edges gate (round 8 part 3; rescaled round 11): opts.edgeGate
+      // is the STORED value, mapped by edgeGateUniform onto the shader's
+      // uEdgeGate — > 0 both members (and the midpoint) must be at least
+      // that edgy, < 0 at most 1 + it; 0 = off. The edge map is likewise
+      // always bound and only sampled when the gate is on.
+      gl.uniform1f(sort.uniforms.uEdgeGate, edgeGateUniform(opts.edgeGate));
       gl.uniform1i(sort.uniforms.uEdge, 2);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, bundle.edge.tex);
@@ -409,6 +411,36 @@ export function hueMatrix(deg, out) {
   out[3] = down; out[4] = diag; out[5] = up; // column 1: what in.g feeds
   out[6] = up; out[7] = down; out[8] = diag; // column 2: what in.b feeds
   return out;
+}
+
+// The stored `edgeGate` (−1…1, 0 off) onto the sort shader's uEdgeGate
+// (round 11, 2026-12-07). The edge map reads 0…1, but real footage almost
+// all sits in 0–0.25 (a soft gradient ~0.12, flat colour 0). Fed straight
+// through, the positive side did everything in 0…~0.1 and was simply off
+// past it, and the negative side did nothing until ~−0.75 (its cutoff
+// 1 + g had to fall to ~0.25 to meet a real pixel). So both sides now spend
+// their whole travel inside that band:
+//
+//   v > 0:  g = EDGE_GATE_SPAN · s^EDGE_GATE_CURVE            (s = min(1, v))
+//           trade where e ≥ g; full right = e ≥ 0.25
+//   v < 0:  g = −(1 − EDGE_GATE_SPAN · (1 − s)^EDGE_GATE_CURVE)   (s = min(1, −v))
+//           the shader's cutoff 1 + g runs 0.25 → 0: just left of centre
+//           only edges over ~0.25 hold; full left = cutoff 0, only
+//           perfectly flat texels trade
+//   0, or not a number: exactly 0 (the gate inert, no edge pass).
+//
+// EDGE_GATE_SPAN and EDGE_GATE_CURVE are a by-eye calibration that John
+// judges on real footage (round 11, 2026-12-07); retune them here, not in
+// the shader.
+export const EDGE_GATE_SPAN = 0.25;
+export const EDGE_GATE_CURVE = 2;
+export function edgeGateUniform(v) {
+  const n = Number(v);
+  if (!n || !Number.isFinite(n)) return 0;
+  const s = Math.min(1, Math.abs(n));
+  return n > 0
+    ? EDGE_GATE_SPAN * s ** EDGE_GATE_CURVE
+    : -(1 - EDGE_GATE_SPAN * (1 - s) ** EDGE_GATE_CURVE);
 }
 
 // A stored split axis onto the shader's offset: a fraction of the frame,

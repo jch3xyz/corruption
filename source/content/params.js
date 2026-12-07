@@ -30,10 +30,15 @@ export const DEFAULTS = {
   motionGate: 0,     // feedback modes: a pair trades only when both members'
                      // motion trail clears this; 0 = sort regardless of motion
   edgeGate: 0,       // where the sort may happen, by the clean frame's own
-                     // edges (round 8 part 3), −1…1: > 0 = a pair trades
-                     // only where both members' edge strength reaches it
-                     // (outlines shred, fills hold); < 0 = only where both
-                     // sit at or under 1 + it (fills tear, outlines hold);
+                     // edges (round 8 part 3), −1…1, rescaled round 11 by
+                     // edgeGateUniform (pipeline.js) to the 0–0.25 band
+                     // real edge strengths live in: > 0 = a pair trades
+                     // only where both members' edge strength reaches
+                     // 0.25·v² (outlines shred, fills hold; full right
+                     // = 0.25); < 0 = only where both sit at or under
+                     // 0.25·(1 − |v|)² (fills tear, outlines hold; just
+                     // left of 0 only edges over ~0.25 hold, full left
+                     // only perfectly flat texels trade);
                      // 0 = everywhere, and no edge pass runs
   flowAmount: 0.5,   // the resting state flows: half-blend toward the field
                      // (0 = classic vertical columns, 1 = full field)
