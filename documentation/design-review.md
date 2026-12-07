@@ -1632,6 +1632,22 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
   the order fold · split · hue: the split acts on the picture before it
   is folded (a kaleidoscope stays symmetric), and the hue turns the
   fringes with everything else. Videos and images.
+- **The grain layer: built, moved, removed** (`e8496ea`, `21c115b`,
+  removed in `9e80915`; the working layer is tag `audio-grain`). John
+  asked for granular audio — round 9 had named "there's only one audio
+  effect" — and chose all four sounds (hold/freeze, cloud, stutter, pitch
+  scatter). One engine, five controls (grain · size · scatter · pitch ·
+  hold), a seventh column. It was built **before the body** on a
+  recommendation that kept the wash's tail intact; he listened to renders
+  and moved it **after everything**, where the grains are made of the
+  finished sound; he listened again and removed it: "it's not adding
+  much to the experience." What that tells the next attempt: at his
+  settings (dry 0, body amount 2, level 0.75, tail 0.999) the body and
+  the wash are so dominant and so stationary that rearranging them in
+  time, before or after, reads as more of the same; a second audio
+  effect that is heard as one probably has to change something the wash
+  does not already smooth over. The piece has one audio effect again and
+  the question is open. Do not rebuild a grain layer unprompted.
 
 ## The panel as it stands
 
@@ -1691,6 +1707,8 @@ Stored params 42 → 49.
 
 ## Open
 
+- **"Only one audio effect" is still unanswered.** The grain layer was
+  the attempt and it came out (above). Nothing is queued in its place.
 - **Ranges, by eye.** At trail 0.81 (a ~20-frame life) the whole pad is
   usable: full zoom carries a mark to about 2.6× or 0.36× its radius,
   full twist about a quarter turn. At trail 0.999 everything useful is in

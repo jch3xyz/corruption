@@ -36,9 +36,14 @@ back, and he plays it. The audio harness still gates the process property
 where the dry path is up (dry 1 / body amount 1 / level 0.25, corr ≥ 0.7).
 Retired designs live in tags — `audio-v1` (spectral sorting, mirrored the
 pixel-sort grammar), `audio-bakeoff` (the timebase engine, lost on John's
-ears) and `pre-round-9` (the tree before round 9's cuts: comb, gated
-exciter, follow, MIDI, span, soft barrier). Do not resurrect any of them
-unprompted.
+ears), `pre-round-9` (the tree before round 9's cuts: comb, gated
+exciter, follow, MIDI, span, soft barrier) and `audio-grain` (round 10's
+grain layer — hold, cloud, stutter, pitch scatter; built before the body,
+moved after everything, then removed 2026-12-07 on John's ears: "not
+adding much to the experience"). Do not resurrect any of them unprompted.
+**The piece has one audio effect, and "only one audio effect" is still
+his open complaint**: at his settings the body and wash are dominant and
+stationary, so rearranging them in time read as more of the same.
 
 **It is also John's live-performance instrument** (2026-12-06): he plays
 it by mouse on a shared screen, and the knobs moving on screen are part of

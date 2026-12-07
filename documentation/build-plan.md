@@ -47,7 +47,10 @@ mirror is fixed** at the view (`driftX` is `invert: true`). **Mirror →
 kaleidoscope at output** (`mirror`, `mirrorAngle`), in the transform
 group, for videos and images. **The colour column** (`hueShift`, a knob;
 `splitX`/`splitY`, a pad), also at output — no invert (John: "forget the
-invert"); six effect columns, in view from 1634 px. Version 0.10.2.
+invert"); six effect columns, in view from 1634 px. **A grain layer was
+built, moved and removed** (2026-12-07: John heard it before the body,
+then after everything, then "remove the grain effect entirely, it's not
+adding much to the experience"; tag `audio-grain`). Version 0.10.5.
 Suites at head (headless): visual 118/118, panel 431/431, strip 75/75,
 text 35/35, audio 26/26. Next: John's real-Chrome pass (the
 checklist's round-9 and round-10 items), then his pick from the
@@ -555,7 +558,15 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   output program in the order fold · split · hue; no invert, on John's
   word; a new Video group, colour — six effect columns, in view from
   1634 px. Version 0.10.2. Stored params 42 → 49. Suites (headless):
-  visual 118/118, panel 431/431, strip 75/75, text 35/35, audio 26/26. Not verified: real
+  visual 118/118, panel 431/431, strip 75/75, text 35/35, audio 26/26. (5)
+  **the grain layer — built (`e8496ea`), moved to the end of the chain
+  (`21c115b`), removed (`9e80915`).** Granular audio, John's own idea:
+  hold, cloud, stutter and pitch scatter from one engine (a 3 s memory of
+  windowed grains), first feeding the body, then — after he listened to
+  renders — over the finished sound. After a second listen: "it's not
+  adding much to the experience." The removal is an exact revert (source
+  and tests byte-identical to `a336f3c` apart from the version, 0.10.5);
+  the working layer is tag `audio-grain`. Not verified: real
   footage, the ranges by eye (at trail 0.999 the useful area of the zoom
   · twist pad is its inner fifth), the mirrors' ceiling of 8.
 
@@ -567,8 +578,10 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   smear-clear rows stay; (12) the additions queue (design-review.md,
   Round 9): feedback zoom/twist, the pointer magnet, an output stage
   (mirror/kaleidoscope, invert, hue/channel split), hold, scenes with a
-  morph time, granular audio — none decided; (13) "only one audio effect"
-  is named, not answered; (14) whether the partial lift is enough, or the
+  morph time, granular audio — none decided (since then: zoom and twist,
+  mirrors and the colour column are in; granular was built and removed,
+  2026-12-07); (13) "only one audio effect" is named, not answered — the
+  grain layer was the attempt and it did not add enough; (14) whether the partial lift is enough, or the
   covered layouts (Shorts-style shells, fixed footers) matter enough in
   his sets to build the docked window — which a tab share would not
   capture. The list as it stood before round 9:
