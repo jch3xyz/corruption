@@ -80,8 +80,8 @@ Quick facts:
   around John's field data in round 9, 2026-12-06): two sections (Video,
   Audio) behind dividers, typed values that clamp and snap, double-click a
   row to restore one parameter, and a hover bubble on everything (nothing
-  at rest). **Video has four effect groups (sort · flow · feedback ·
-  transform) and an engine; Audio is one effect with no caption, and an
+  at rest). **Video has five effect groups (sort · flow · feedback ·
+  transform · colour) and an engine; Audio is one effect with no caption, and an
   engine.** sort =
   amount · sort by (`sortKey`: the ordering key; the barrier stays on
   luma) · jitter · edges (`edgeGate`, from the CLEAN frame's edge map) ·
@@ -99,10 +99,14 @@ Quick facts:
   four-way · 3+ a kaleidoscope) · mirror angle (`mirrorAngle`, a knob,
   hidden at 0) — a fold in `present` (`shaders/output.js`), at OUTPUT, so
   the accumulator, the sort and the trail are untouched; videos and
-  images; audio = mix · dry
+  images; colour (round 10; **no invert — John dropped it**) = hue
+  (`hueShift`, a knob: a rotation about the grey axis, exact channel
+  swaps at 120/240) · split (`splitX`/`splitY`, a pad: red the way it is
+  pushed, blue the other way), also in the output program, order fold ·
+  split · hue; audio = mix · dry
   (`audioDirect`) · tail · level · wobble, directly under the Audio
-  header. Five effect columns, in view from 1440 px, the lane scrolling
-  sideways at 1280. Everything that shapes rather than steers is in the
+  header. Six effect columns, in view from 1634 px, the lane scrolling
+  sideways at 1512 and under. Everything that shapes rather than steers is in the
   **engines**, folded by default (Video: ribbons, sort passes, max res,
   max videos, flow mode, the clear rhythm; Audio: the smear switch, body
   amount, ring time, drive, max sources, the smear clears — so the smear's
@@ -111,7 +115,7 @@ Quick facts:
   forms the table drives:** **amount** is `threshold` shown inverted
   (`invert: true`, `toView`/`fromView`; the stored key and presets stay
   `threshold`), **a pad** plays two keys as one 2-D surface (`pad:`,
-  `PADS`: drift and spin; **`driftX` is `invert: true` too** — a positive
+  `PADS`: drift, spin and split; **`driftX` is `invert: true` too** — a positive
   stored driftX carries the trail LEFT, so the pad plays −driftX to keep
   right on the pad right on the picture; tier 0 pins the sense), and
   **the knob** plays `angle` as a

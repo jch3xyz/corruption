@@ -45,8 +45,11 @@ in a new Video group, **transform**, which also holds the drift pad; five
 effect columns again (in view from 1440). **The drift pad's left-right
 mirror is fixed** at the view (`driftX` is `invert: true`). **Mirror →
 kaleidoscope at output** (`mirror`, `mirrorAngle`), in the transform
-group, for videos and images. Version 0.10.1. Suites at head (headless):
-visual 110/110, panel 415/415, strip 75/75, text 35/35, audio 26/26. Next: John's real-Chrome pass (the
+group, for videos and images. **The colour column** (`hueShift`, a knob;
+`splitX`/`splitY`, a pad), also at output — no invert (John: "forget the
+invert"); six effect columns, in view from 1634 px. Version 0.10.2.
+Suites at head (headless): visual 118/118, panel 431/431, strip 75/75,
+text 35/35, audio 26/26. Next: John's real-Chrome pass (the
 checklist's round-9 and round-10 items), then his pick from the
 additions queue in `design-review.md`.
 
@@ -545,9 +548,14 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   (`shaders/output.js`) in pixel space; the accumulator is untouched and
   at 0 the passthrough runs as before; the kept wedge is the plain
   picture bit for bit; a sample folded out of the frame bounces back in.
-  Videos and images; both rows in transform, no new column. Version
-  0.10.1. Stored params 42 → 46. Suites (headless): visual 110/110, panel
-  415/415, strip 75/75, text 35/35, audio 26/26. Not verified: real
+  Videos and images; both rows in transform, no new column. (4) `da48625`
+  **the colour column** — `hueShift` (a knob: a rotation about the grey
+  axis, exact channel swaps at 120 and 240) and `splitX`/`splitY` (a pad:
+  red the way it is pushed, blue the other way, green stays), in the
+  output program in the order fold · split · hue; no invert, on John's
+  word; a new Video group, colour — six effect columns, in view from
+  1634 px. Version 0.10.2. Stored params 42 → 49. Suites (headless):
+  visual 118/118, panel 431/431, strip 75/75, text 35/35, audio 26/26. Not verified: real
   footage, the ranges by eye (at trail 0.999 the useful area of the zoom
   · twist pad is its inner fifth), the mirrors' ceiling of 8.
 
@@ -714,7 +722,7 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   read as timeout since Phase 4), and the still-re-render check nudged
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
-- **Totals at round 10 (2026-12-06, headless):** visual 110, panel 415,
+- **Totals at round 10 (2026-12-06, headless):** visual 118, panel 431,
   strip 75, text 35, audio 26. `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
@@ -807,6 +815,15 @@ and comb items went with their features.
   perfectly symmetric. Is 8 enough? Do the bounced corners on a wide
   video bother you? Pause a video and turn the angle: nothing moves until
   it plays (known). Images should re-fold at once.
+- **Round 10: colour** on a playing video and on a page of images.
+  **hue**: turn the knob — every colour goes round the wheel, greys and
+  whites hold; 120 and 240 are the clean swaps. **split**: push the point
+  right — red fringes to the right, blue to the left; push up — red up.
+  Is ±0.05 the right reach? With hue up too, the fringes change colour:
+  right, or should they stay red and blue? With mirrors on, the figure
+  should stay symmetric with the fringes inside it. Double-click each:
+  the picture is exactly as before. Six columns: at your width all in
+  view; on a laptop the lane scrolls to reach colour and audio.
 - **The strip on YouTube at your width.** **The rail:** 40 px along the
   bottom with the `CORRUPTION ▴` tab standing above its right end; a click
   on the title or a gap unfolds it, a click on a chip or a preset does
@@ -814,8 +831,8 @@ and comb items went with their features.
   player; the A/B latches on a click and compares while held past 600 ms;
   the four chips drop their medium; Ctrl+Shift+P folds and unfolds;
   fullscreen hides the strip and the tab. **The mixer:** sort · flow ·
-  feedback · transform · audio across your width with no sideways scroll
-  from 1440 (it scrolls at 1280);
+  feedback · transform · colour · audio across your width with no
+  sideways scroll from 1634 (it scrolls at 1512 and under);
   the prefs line wraps inside the cluster; `engine ▸` on a title line
   unfolds a captioned column; hovering a row shows a bubble beside it
   (none on the rail); the audio status line under AUDIO names sources on

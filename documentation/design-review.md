@@ -1581,7 +1581,7 @@ world, the new defaults by ear, the regrouped panel under a hand.
 
 ---
 
-# Round 10: additions — zoom and twist, mirrors (2026-12-06)
+# Round 10: additions — zoom and twist, mirrors, colour (2026-12-06)
 
 The first of the additions queue from round 9. John's list had
 *transform*; the recommendation was to put it **in the feedback loop**,
@@ -1622,6 +1622,17 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
   of the frame bounces back in. Videos and images. Both rows sit in
   transform under the pads, so no column was added.
 
+- `da48625` **the colour column: hue and split, at output** (John: "the
+  colour column", then "forget the invert" — no invert was built).
+  **hue** (`hueShift`, a knob) turns every colour about the grey axis;
+  120 and 240 are exact channel swaps, greys never move — one knob for
+  the nine a channel mixer would need. **split** (`splitX`/`splitY`, a
+  pad) pulls the channels apart: red the way the point is pushed, blue
+  the other way, green stays. In the output program after the fold, in
+  the order fold · split · hue: the split acts on the picture before it
+  is folded (a kaleidoscope stays symmetric), and the hue turns the
+  fringes with everything else. Videos and images.
+
 ## The panel as it stands
 
 | Section | Group | Rows |
@@ -1630,11 +1641,12 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
 | | flow | direction · flow · flow scale · flow speed |
 | | feedback | feedback · trail · blend · blend amount · clear buffer |
 | | transform | drift (pad) · zoom · twist (pad) · mirrors · mirror angle |
+| | colour | hue · split (pad) |
 | | engine (folded) | ribbons · sort passes · max res · max videos · flow mode · clear min s · clear max s |
 | Audio | (none) | mix · dry · tail · level · wobble |
 | | engine (folded) | smear · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
 
-Stored params 42 → 46.
+Stored params 42 → 49.
 
 ## Trade-offs, stated
 
@@ -1661,6 +1673,16 @@ Stored params 42 → 46.
   (the mirrors: at output, images too, always there). They are all
   geometry, and a sixth column for two rows was the alternative. The
   colour ideas (invert, hue, channel split) would be their own column.
+- **A sixth column** (grouping by kind over fitting the laptop). Colour
+  is not geometry, and John asked for the column by name. Six columns are
+  in view from 1634 px — 1728 and 1920, and his own ~2000 — and the lane
+  scrolls sideways at 1512, 1440 and 1280, so a stranger on a laptop now
+  scrolls to reach colour and audio. The column uses four of its eight
+  cells; there is room for two more colour handles before it costs
+  anything further.
+- **Hue is one knob, not a mixer** (minimalism over control). It reaches
+  only the rotations of the colour wheel, not arbitrary channel mixes;
+  the two exact swaps are the mixer's most legible states.
 - **One count, not a mode list** (flexibility over recognition). A select
   reading *off · mirror · quad · kaleidoscope* names the states; a slider
   of mirror lines lets him drag through them and reach the diagonal
@@ -1685,6 +1707,11 @@ Stored params 42 → 46.
   content, which reads as extra shapes at the edges — the outside rule
   working; a circular mask or a zoom on the wedge would hide it and is
   not built.
+- **Colour, by eye:** whether ±0.05 is the right reach for split;
+  whether the fringes should stay red and blue whatever the hue (apply
+  hue before the split) instead of turning with it; split is in frame
+  fractions like drift, so a diagonal push is longer sideways than
+  upward on 16:9. Between the two swaps saturated colours clamp.
 - A paused video does not re-fold when the mirrors move (it does on its
   next seek or play), as with every sort key. A performer turning the
   angle over a paused frame sees nothing; images do re-render.
@@ -1694,8 +1721,9 @@ Stored params 42 → 46.
 ## Verification
 
 Headless Chrome, `node test/headless.mjs index panel strip text audio`:
-visual **110/110** (91 after round 9: eight loop-transform checks, the
-drift pin, ten mirror checks), panel **415/415** (387), strip 75/75,
+visual **118/118** (91 after round 9: eight loop-transform checks, the
+drift pin, ten mirror checks, eight colour checks), panel **431/431**
+(387), strip 75/75,
 text 35/35, audio 26/26. Mirrors as measured: with one mirror the half
 clockwise from the angle is kept (0 right, 90 bottom, 180 left, 270
 top); axis mirrors reflect exactly; kaleidoscopes match a CPU
