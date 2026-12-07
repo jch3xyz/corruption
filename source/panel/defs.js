@@ -25,7 +25,7 @@ export const SECTIONS = [
   {
     id: 'audio',
     title: 'Audio',
-    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix and dry set how much of the source comes through; level and wobble shape the smear, whose tail is set in the engine. The line beneath says what is passing through right now.',
+    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix sets how much of it replaces the original; one pad balances the source (dry) against the smear (wash), the other bends the smear’s pitch. The line beneath says what is passing through right now.',
   },
 ];
 
@@ -41,7 +41,10 @@ export const SECTIONS = [
 // and sit directly under the section header, with only the engine as a
 // group. Round 11 (John's notes, 2026-12-07) filed three more rows he does
 // not play — sort by, clear buffer, the smear's tail — in the engines, so
-// Audio's face is four handles. A row names its group with `group`; rows
+// Audio's face is four handles — which round 11's pads then play as three
+// rows: mix, the dry · wash pad, the wobble pad (PADS below; the flow
+// column's direction and curl became the polar aim pad in the same pass). A
+// row names its group with `group`; rows
 // without one render above any group. An `engine` group is folded away behind a disclosure; its open
 // state is panel furniture (storage key `engineOpen`), not a parameter.
 export const GROUPS = [
@@ -189,15 +192,17 @@ export const DEFS = [
   },
 
   // --- Video · flow: which way the sort runs ---
-  // The direction (round 8 part 2): the panel's first KNOB — a rotary, since
-  // an angle is a direction to point, not an amount to push (John's pick;
-  // other knobs deferred). `wrap: true`: past 359 it comes round to 0, and a
-  // typed value wraps rather than clamps (450 → 90). 0–359 rather than
-  // 0–360, so every direction has exactly one value.
+  // The direction (round 8 part 2) was the panel's first KNOB — a rotary,
+  // since an angle is a direction to point, not an amount to push. Since
+  // round 11 (John's notes, 2026-12-07: "it would be better as an XY pad")
+  // it is the bearing of the POLAR aim pad, whose radius is curl (PADS.aim).
+  // `wrap: true`: past 359 it comes round to 0, and a typed value wraps
+  // rather than clamps (450 → 90). 0–359 rather than 0–360, so every
+  // direction has exactly one value.
   {
     key: 'angle',
     label: 'direction',
-    type: 'knob',
+    pad: 'aim', // the aim pad's bearing (PADS below; x)
     wrap: true,
     min: 0,
     max: 359,
@@ -211,16 +216,18 @@ export const DEFS = [
     // "curl" since round 11 (John's notes, 2026-12-07): the row is how much
     // the ribbons curl, and "flow" is the column it heads. Key unchanged.
     label: 'curl',
+    pad: 'aim', // the aim pad's radius, read inward: the rim is 0 (y)
     min: 0,
     max: 1,
     step: 0.01,
     section: 'video',
     group: 'flow',
-    tip: 'How much the ribbons wander. 0 = straight vertical climbs; up = they curl along a slowly changing current. Sorting follows a morphing curl-noise field, and every video and image draws its own. Shapes images too.',
+    tip: 'How much the ribbons wander. 0 = straight runs; up = they curl along a slowly changing current. Sorting follows a morphing curl-noise field, and every video and image draws its own. Shapes images too.',
   },
   // The flow's size and pace came up from the engine in round 9 (John: they
   // are "impactful enough to be in the main controls"). Still gated on curl:
-  // at curl 0 they hide, directly under the row that brings them back.
+  // at curl 0 (the aim pad's rim) they hide, directly under the pad that
+  // brings them back.
   {
     key: 'flowScale',
     label: 'flow scale',
@@ -575,7 +582,11 @@ export const DEFS = [
   // the section header — how much of the source survives (mix, dry), then
   // the wash (level, wobble) — and the body's own knobs, which he leaves at
   // the top, are filed in the engine with the smear's switch. The tail
-  // joined them in round 11: he keeps it all the way up.
+  // joined them in round 11: he keeps it all the way up. Round 11 also turned
+  // the three handles under mix into two pads (John: "between Mix, Dry, and Level
+  // all being individual knobs it gets confusing which one I want to turn
+  // to"): dry · wash (PADS.voice) and the wobble's rate × depth
+  // (PADS.warble). Mix stays a slider above them, as the master.
   {
     key: 'audioMix',
     label: 'mix',
@@ -583,13 +594,14 @@ export const DEFS = [
     max: 1,
     step: 0.01,
     section: 'audio',
-    tip: 'Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus. Applied after everything else, on 30 ms ramps — unlike dry, the next knob down, which lives inside the process.',
+    tip: 'Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus. Applied after everything else, on 30 ms ramps — unlike dry, on the pad below, which lives inside the process.',
   },
   // Promoted from the engine in round 9: John plays it in performance so
   // some of the source stays intelligible, and rests it at 0 in the gallery.
   {
     key: 'audioDirect',
     label: 'dry',
+    pad: 'voice', // x axis of the dry · wash pad
     min: 0,
     max: 1,
     step: 0.01,
@@ -599,20 +611,36 @@ export const DEFS = [
   {
     key: 'audioFbReturn',
     label: 'level',
+    pad: 'voice', // y axis: the wash
     min: 0,
     max: 1,
     step: 0.01,
     section: 'audio',
     tip: 'How loud the wash sits under the sound. Up = the wash takes over. A fraction of the loop gain, kept apart from tail on purpose: at 1 the wash settles about twenty times over the sound and buries it.',
   },
+  // The wobble's speed (round 11; John: "one axis distorts time and the
+  // other distorts pitch"): the x of the wobble pad, ahead of the depth so
+  // the pad's keys read x then y. 0.1 Hz is the fixed rate the wobble always
+  // had, so at rest nothing changes. A smear key, gated as the depth is.
+  {
+    key: 'audioFbWobbleRate',
+    label: 'wobble rate',
+    pad: 'warble', // x axis of the wobble pad
+    min: 0.1,
+    max: 8,
+    step: 0.1,
+    section: 'audio',
+    tip: 'How fast the echoes warble. 0.1 = a slow drift, where the piece rests; up = a flutter, and with depth a tear in the pitch. The wobble’s speed in cycles per second (Hz).',
+  },
   {
     key: 'audioFbWobble',
     label: 'wobble',
+    pad: 'warble', // y axis: the depth
     min: 0,
     max: 0.4,
     step: 0.005,
     section: 'audio',
-    tip: 'Tape warble on the echoes. 0 = a steady wash; the resting state carries a trace; up = seasick, a knob to ride rather than leave. Depth of the delay-time wobble; no picture knob ever moves it.',
+    tip: 'How deep the echoes warble. 0 = a steady wash; the resting state carries a trace; up = seasick, one to ride rather than leave. Depth of the delay-time wobble; no picture knob ever moves it.',
   },
 
   // --- Audio · engine: the smear's switch and its tail, the body, setup ---
@@ -622,7 +650,7 @@ export const DEFS = [
     type: 'toggle',
     section: 'audio',
     group: 'engine',
-    tip: 'A long echo wash over the body. Off = the body alone, and tail, level and wobble fold away. The output recirculates through a 0.35 s delay line, continuously.',
+    tip: 'A long echo wash over the body. Off = the body alone: tail and the wobble pad fold away, and the dry · wash pad plays dry only. The output recirculates through a 0.35 s delay line, continuously.',
   },
   // The smear's tail came down from the handles in round 11 (John's notes,
   // 2026-12-07: "I tend to keep it all the way up"): set once, so it sits
@@ -723,8 +751,31 @@ export const DEFS = [
 // `pad`, and the pad renders where the first of its keys sits in DEFS. x runs left → right from min to max, y bottom → top, so up on the
 // pad is up on the picture. Two optional keys (round 10): `caps` names the
 // two typed fields when "x" and "y" would not say which is which, and
-// `fields` orders them (default x above y).
+// `fields` orders them (default x above y). The cross marks zero on each
+// axis: the middle of a pad whose ranges straddle it (drift, spin, split),
+// the bottom-left corner of one that starts there (voice, warble).
+//
+// `polar: true` (round 11) is the second pad form: a round surface whose
+// point is read by bearing and distance rather than across and up. `x` is
+// the key on the bearing — degrees clockwise from up, a `wrap` def — and `y`
+// the key on the radius, read INWARD: the rim is its min, the centre its
+// max. The names stay x and y so everything that walks a pad's two keys
+// (the row, gating, presets, reset, the two holders) is one code path.
 export const PADS = {
+  // aim (round 11; John: "Flow direction is nice, it would be better as an
+  // XY pad"): direction · curl on one polar surface. The dot's bearing is
+  // the way the sort climbs on the picture (0 = up, 90 = right); its
+  // distance from the centre is 1 − curl — at the rim the sort runs straight
+  // that way, at the centre it is all current. Rest (0°, curl 0.5) is
+  // halfway up.
+  aim: {
+    polar: true,
+    x: 'angle',
+    y: 'flowAmount',
+    label: 'direction · curl',
+    caps: { x: '°', y: 'c' },
+    tip: 'Which way the sort runs and how much it wanders. Push the point the way the pixels should climb: at the rim they run straight; inward they curl along a slow current; the centre is all current. Shapes images too.',
+  },
   drift: {
     x: 'driftX',
     y: 'driftY',
@@ -750,6 +801,30 @@ export const PADS = {
     y: 'splitY',
     label: 'split',
     tip: 'Pulls the colours apart: red goes the way you push, blue the other way, green stays. At the cross they sit together. Inside a kaleidoscope the figure stays symmetric. Shapes images too.',
+  },
+  // dry · wash (round 11): what is heard inside the process, under mix.
+  // Right = more of the source itself comes through (`audioDirect`); up =
+  // the wash louder (`audioFbReturn`). Both 0–1, so the origin is the
+  // bottom-left corner: the body alone. The wash answers to the smear's
+  // switch and dry does not: with the smear off the pad stays and plays dry
+  // only — its wash axis is locked at the floor and its field folds away
+  // (panel.js setGated).
+  voice: {
+    x: 'audioDirect',
+    y: 'audioFbReturn',
+    label: 'dry · wash',
+    caps: { x: 'd', y: 'w' },
+    tip: 'What you hear inside the process. Right = the source itself, words and tune; up = the wash rises over it. Bottom left is the body alone. Mix, above, sets it against the original.',
+  },
+  // wobble (round 11): the tape warble's rate × depth. Right = faster
+  // (`audioFbWobbleRate`, 0.1–8 Hz), up = deeper (`audioFbWobble`). The
+  // bottom edge is no wobble at any speed.
+  warble: {
+    x: 'audioFbWobbleRate',
+    y: 'audioFbWobble',
+    label: 'wobble',
+    caps: { x: 'r', y: 'd' },
+    tip: 'Tape warble on the echoes. Up = deeper; right = faster. Slow and deep is seasick drift; fast and shallow is flutter; fast and deep tears the pitch apart. Bottom edge = a steady wash.',
   },
 };
 

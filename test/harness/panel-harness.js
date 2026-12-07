@@ -46,7 +46,12 @@
 // face for the engines — sort by heads the Video engine, clear buffer sits
 // beside the clear rhythm, tail under the smear's switch — so Audio's face
 // is mix · dry · level · wobble. The flow row is labelled curl (the column
-// stays flow), and follow motion runs 0–0.5 by 0.005.
+// stays flow), and follow motion runs 0–0.5 by 0.005. Then three sets of
+// rows became pads (John: "another example of XY pads being fun"): direction
+// · curl is the aim pad, a POLAR pad — the dot's bearing is the direction,
+// its distance from the rim the curl — and Audio's face is mix, the dry ·
+// wash pad (audioDirect × audioFbReturn) and the wobble pad (the new
+// audioFbWobbleRate × audioFbWobble).
 //
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/panel.html
 
@@ -108,7 +113,7 @@ const LAYOUT = {
     ],
   },
   audio: {
-    loose: ['audioMix', 'audioDirect', 'audioFbReturn', 'audioFbWobble'],
+    loose: ['audioMix', 'audioDirect', 'audioFbReturn', 'audioFbWobbleRate', 'audioFbWobble'],
     groups: [
       [
         'engine',
@@ -130,10 +135,13 @@ const LABELS = {
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
   audioMix: 'mix', audioBodyMix: 'body amount', audioSustain: 'ring time', audioDrive: 'drive',
-  audioFeedback: 'smear', audioFbDecay: 'tail', audioFbReturn: 'level', audioFbWobble: 'wobble',
+  audioFeedback: 'smear', audioFbDecay: 'tail', audioFbReturn: 'level', audioFbWobble: 'wobble', audioFbWobbleRate: 'wobble rate',
   audioDirect: 'dry', audioMaxTaps: 'max sources', audioFbClear: 'smear clear', audioFbClearS: 'clear fade s',
   audioFbClearMinS: 'clear min s', audioFbClearMaxS: 'clear max s',
 };
+// What a key's row shows as its name: its own label, or — for a key played
+// on a pad — the pad's (the key's own label then names its typed field).
+const shownLabel = (key) => PADS[byKey[key].pad]?.label ?? LABELS[key];
 // Changelog has no place in hover copy (finding 6).
 const CHANGELOG = /since the detangle|until 20\d\d|pre-20\d\d|old synth|the old behaviour|20\d\d-\d\d-\d\d/i;
 
@@ -239,10 +247,12 @@ function tier1() {
   );
   // Round 9: dry is a played control, so its tip no longer calls it a
   // comparison aid or says it defeats the piece, and mix no longer sends the
-  // reader to the engine to find it.
+  // reader to the engine to find it. Round 11: dry is the x of the pad under
+  // mix, so mix points there rather than at "the next knob down".
   check(
-    'dry reads as a played control (no "kept for comparison", no "defeats the piece"), and mix points to it as the next knob, not under engine',
-    !/comparison|defeats/.test(byKey.audioDirect.tip) && !/under engine/.test(byKey.audioMix.tip) && /dry, the next knob down/.test(byKey.audioMix.tip)
+    'dry reads as a played control (no "kept for comparison", no "defeats the piece"), and mix points to it on the pad below, not under engine and not as a knob',
+    !/comparison|defeats/.test(byKey.audioDirect.tip) && !/under engine/.test(byKey.audioMix.tip) &&
+      /dry, on the pad below/.test(byKey.audioMix.tip) && !/next knob/.test(byKey.audioMix.tip)
   );
   // The handles round renamed five rows for the result; each tip's first
   // sentence says that result before anything about the machine.
@@ -284,12 +294,13 @@ function tier1() {
       byKey.sortKey.tip.startsWith('What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands;') &&
       /dark barrier still holds/.test(byKey.sortKey.tip) && /Shapes images too/.test(byKey.sortKey.tip)
   );
-  // Direction (round 8 part 2): the panel's first knob — an angle in whole
-  // degrees that wraps (0–359), 0 at rest. Since round 9 it heads the flow
-  // group, right above curl (labelled flow until round 11).
+  // Direction (round 8 part 2): an angle in whole degrees that wraps
+  // (0–359), 0 at rest. The panel's first knob until round 11; now the
+  // bearing of the aim pad (no `type`: a pad key is a plain numeric def), so
+  // it still heads the flow group with curl, the pad's radius, right after.
   check(
-    'direction: a wrapping knob, 0–359 in whole degrees, 0 at rest, first in the flow group with curl right after it, tip naming the four quarters',
-    byKey.angle?.type === 'knob' && byKey.angle.wrap === true && byKey.angle.label === 'direction' &&
+    'direction: a wrapping angle, 0–359 in whole degrees, 0 at rest, no longer a knob — it is played on the aim pad — first in the flow group with curl right after it, tip naming the four quarters',
+    byKey.angle?.type === undefined && byKey.angle.pad === 'aim' && byKey.angle.wrap === true && byKey.angle.label === 'direction' &&
       byKey.angle.min === 0 && byKey.angle.max === 359 && byKey.angle.step === 1 && DEFAULTS.angle === 0 &&
       byKey.angle.group === 'flow' && numeric.includes(byKey.angle) &&
       DEFS.find((d) => d.section === 'video' && d.group === 'flow') === byKey.angle &&
@@ -329,13 +340,30 @@ function tier1() {
     DEFAULTS.audioBodyMix === 2 && DEFAULTS.audioDirect === 0 && DEFAULTS.audioFbReturn === 0.75 && DEFAULTS.audioFbWobble === 0.01 &&
       DEFAULTS.audioSustain === 12 && DEFAULTS.audioDrive === 1 && DEFAULTS.audioFeedback === true && DEFAULTS.audioFbDecay === 0.999
   );
+  // Round 11: the wobble's speed is a stored key of its own, the x of the
+  // wobble pad. It rests at 0.1 Hz — the fixed rate the wobble always had —
+  // so the resting sound is the one before the key existed.
+  {
+    const r = byKey.audioFbWobbleRate;
+    const src = Object.keys(DEFAULTS);
+    check(
+      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.1, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS',
+      DEFAULTS.audioFbWobbleRate === 0.1 && r?.min === 0.1 && r.max === 8 && r.step === 0.1 && r.label === 'wobble rate' &&
+        r.section === 'audio' && r.group === undefined && r.type === undefined && numeric.includes(r) &&
+        quantize(r, DEFAULTS.audioFbWobbleRate) === 0.1 && quantize(r, 0) === 0.1 && quantize(r, 99) === 8 && quantize(r, 2.04) === 2 &&
+        fmtNumber(r, 0.1) === '0.1' && DEFS.indexOf(byKey.audioFbWobble) === DEFS.indexOf(r) + 1 &&
+        src.indexOf('audioFbWobbleRate') === src.indexOf('audioFbWobble') + 1 &&
+        r.tip.startsWith('How fast the echoes warble.') && byKey.audioFbWobble.tip.startsWith('How deep the echoes warble.')
+    );
+  }
   // -- pads: two numeric keys played as one 2-D surface --
   {
     const padKeys = DEFS.filter((d) => d.pad);
     const pad = PADS.drift;
     check(
       'the drift pad is declared: driftX and driftY both carry pad "drift", PADS.drift names them x and y, labelled drift',
-      padKeys.map((d) => `${d.key}:${d.pad}`).join() === 'driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split' &&
+      padKeys.map((d) => `${d.key}:${d.pad}`).join() ===
+        'angle:aim,flowAmount:aim,driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split,audioDirect:voice,audioFbReturn:voice,audioFbWobbleRate:warble,audioFbWobble:warble' &&
         pad?.x === 'driftX' && pad.y === 'driftY' && pad.label === 'drift' &&
         byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift' && !pad.caps && !pad.fields
     );
@@ -389,17 +417,68 @@ function tier1() {
           GROUPS.map((g) => g.id).join() === 'sort,flow,feedback,transform,colour,engine,engine'
       );
     }
-    check(
-      'a pad’s two keys are numeric, each a range symmetric about 0 (so the cross is the pad’s centre), and sit next to each other in DEFS, x then y; the drift’s two share one range and step',
-      Object.values(PADS).every((p) => {
-        const [a, b] = [byKey[p.x], byKey[p.y]];
-        const i = DEFS.indexOf(a);
-        return (
-          numeric.includes(a) && numeric.includes(b) && a.min === -a.max && b.min === -b.max &&
-          DEFS[i + 1] === b && a.pad === b.pad && PADS[a.pad] === p
-        );
-      }) && byKey.driftX.min === byKey.driftY.min && byKey.driftX.max === byKey.driftY.max && byKey.driftX.step === byKey.driftY.step
-    );
+    {
+      // Round 11: three more pads, and a second pad FORM. aim is polar —
+      // the bearing is `angle` (its x), the radius `flowAmount` (its y, read
+      // inward: the rim is curl 0). The defs keep their ranges, steps and
+      // rests; only how they are played changed.
+      const aim = PADS.aim;
+      const a = byKey.angle;
+      const c = byKey.flowAmount;
+      check(
+        'the aim pad is declared: polar, angle on its bearing (x) and flowAmount on its radius (y), labelled direction · curl, its fields captioned ° above c; angle still 0–359 by 1 and wrapping, curl still 0–1 by 0.01, resting at 0° and 0.5, both in flow; no other pad is polar',
+        aim?.polar === true && aim.x === 'angle' && aim.y === 'flowAmount' && aim.label === 'direction · curl' &&
+          aim.caps?.x === '°' && aim.caps?.y === 'c' && !aim.fields &&
+          a.wrap === true && a.min === 0 && a.max === 359 && a.step === 1 && !a.invert &&
+          c.min === 0 && c.max === 1 && c.step === 0.01 && c.label === 'curl' && !c.invert && !c.wrap &&
+          DEFAULTS.angle === 0 && DEFAULTS.flowAmount === 0.5 && a.group === 'flow' && c.group === 'flow' &&
+          Object.entries(PADS).filter(([, p]) => p.polar).map(([id]) => id).join() === 'aim' &&
+          /wander/.test(c.tip) && !/vertical/.test(c.tip)
+      );
+      const voice = PADS.voice;
+      const d = byKey.audioDirect;
+      const l = byKey.audioFbReturn;
+      check(
+        'the dry · wash pad is declared: audioDirect is its x (right = more of the source) and audioFbReturn its y (up = the wash louder), fields captioned d above w; both 0–1 by 0.01 and neither inverted, resting at dry 0 and level 0.75; loose Audio rows right after mix, which stays a slider of its own',
+        voice?.x === 'audioDirect' && voice.y === 'audioFbReturn' && voice.label === 'dry · wash' && !voice.polar &&
+          voice.caps?.x === 'd' && voice.caps?.y === 'w' && !voice.fields &&
+          [d, l].every((def) => def.min === 0 && def.max === 1 && def.step === 0.01 && !def.invert && def.section === 'audio' && !def.group) &&
+          d.label === 'dry' && l.label === 'level' && DEFAULTS.audioDirect === 0 && DEFAULTS.audioFbReturn === 0.75 &&
+          DEFS.indexOf(d) === DEFS.indexOf(byKey.audioMix) + 1 && !byKey.audioMix.pad && byKey.audioMix.type === undefined
+      );
+      const warble = PADS.warble;
+      const r = byKey.audioFbWobbleRate;
+      const w = byKey.audioFbWobble;
+      check(
+        'the wobble pad is declared: audioFbWobbleRate is its x (right = faster) and audioFbWobble its y (up = deeper), labelled wobble, fields captioned r above d; the depth still 0–0.4 by 0.005, neither inverted, last of the loose Audio rows',
+        warble?.x === 'audioFbWobbleRate' && warble.y === 'audioFbWobble' && warble.label === 'wobble' && !warble.polar &&
+          warble.caps?.x === 'r' && warble.caps?.y === 'd' && !warble.fields &&
+          w.min === 0 && w.max === 0.4 && w.step === 0.005 && w.label === 'wobble' && !w.invert && !r.invert &&
+          DEFS[DEFS.indexOf(w) + 1]?.key === 'audioFeedback'
+      );
+    }
+    {
+      // A pad's cross marks zero. Three pads straddle it (drift, spin,
+      // split: the cross is the centre); two start there or just above it
+      // (dry · wash, the wobble: the origin is the bottom-left corner); the
+      // polar pad has no cross — its centre is the far end of its radius key.
+      const bipolar = ['drift', 'spin', 'split'];
+      const corner = ['voice', 'warble'];
+      check(
+        'a pad’s two keys are numeric and sit next to each other in DEFS, x then y; drift, zoom · twist and split are symmetric about 0 (the cross is the centre), dry · wash and the wobble start at 0 or just above it (the origin is the bottom-left corner), and aim is the polar one; the drift’s two share one range and step',
+        Object.entries(PADS).every(([id, p]) => {
+          const [a, b] = [byKey[p.x], byKey[p.y]];
+          const i = DEFS.indexOf(a);
+          const shape = bipolar.includes(id)
+            ? a.min === -a.max && b.min === -b.max && !p.polar
+            : corner.includes(id)
+              ? a.min >= 0 && b.min >= 0 && a.min < a.max / 10 && b.min === 0 && !p.polar
+              : id === 'aim' && p.polar === true && a.wrap === true && !b.wrap;
+          return numeric.includes(a) && numeric.includes(b) && shape && DEFS[i + 1] === b && a.pad === id && b.pad === id;
+        }) && Object.keys(PADS).join() === 'aim,drift,spin,split,voice,warble' &&
+          byKey.driftX.min === byKey.driftY.min && byKey.driftX.max === byKey.driftY.max && byKey.driftX.step === byKey.driftY.step
+      );
+    }
     check(
       'every pad leads with what you see, carries no changelog, and its keys keep their own tips (they feed the two fields)',
       Object.values(PADS).every(
@@ -407,6 +486,16 @@ function tier1() {
       ) && PADS.drift.tip.startsWith('Which way the trail slides') && /up on the picture/i.test(PADS.drift.tip) &&
         PADS.spin.tip.startsWith('The trail grows and turns about the centre') && /clockwise/.test(PADS.spin.tip) &&
         PADS.split.tip.startsWith('Pulls the colours apart') && /red goes the way you push/.test(PADS.split.tip) && /green stays/.test(PADS.split.tip)
+    );
+    check(
+      'the three new pads say what each direction does: aim — push the point the way the pixels should climb, the rim straight, the centre all current; dry · wash — right the source, up the wash, bottom left the body alone, mix above; wobble — up deeper, right faster, the bottom edge steady',
+      PADS.aim.tip.startsWith('Which way the sort runs and how much it wanders.') && /Push the point the way the pixels should climb/.test(PADS.aim.tip) &&
+        /at the rim they run straight/.test(PADS.aim.tip) && /centre is all current/.test(PADS.aim.tip) && /Shapes images too/.test(PADS.aim.tip) &&
+        PADS.voice.tip.startsWith('What you hear inside the process.') && /Right = the source itself, words and tune/.test(PADS.voice.tip) &&
+        /up = the wash rises/.test(PADS.voice.tip) && /Bottom left is the body alone/.test(PADS.voice.tip) && /Mix, above, sets it against the original/.test(PADS.voice.tip) &&
+        PADS.warble.tip.startsWith('Tape warble on the echoes.') && /Up = deeper; right = faster/.test(PADS.warble.tip) &&
+        /Bottom edge = a steady wash/.test(PADS.warble.tip) &&
+        /wobble pad fold away/.test(byKey.audioFeedback.tip) && /dry · wash pad plays dry only/.test(byKey.audioFeedback.tip)
     );
   }
   // The clear-buffer trigger (round 8): a counter at 0, a trigger row, never
@@ -716,15 +805,18 @@ async function tier2() {
       $('.ab-row').children.length === 1
   );
   check(
-    'the A/B dominates: taller than any other one-line control in the panel, and bigger than the drift pad and the direction dial',
+    'the A/B dominates: taller than any other one-line control in the panel, and bigger than every pad (the round one included) and the hue dial',
     (() => {
       const r = ab.getBoundingClientRect();
-      const p = $('.pad').getBoundingClientRect();
-      const k = $('.dial').getBoundingClientRect();
+      const pads = [...doc.querySelectorAll('.pad')].map((el) => el.getBoundingClientRect());
+      // The hue's: the first dial in the page is the mirror angle's, folded
+      // away at rest, and a hidden dial would pass at 0 × 0.
+      const k = row('hueShift').querySelector('.dial').getBoundingClientRect();
       return (
         [...doc.querySelectorAll('.btn, .chip-toggle, .row:not(.pad-row):not(.knob-row)')].every(
           (el) => el.getBoundingClientRect().height * 1.6 < r.height
-        ) && r.width * r.height > 3 * p.width * p.height && r.width * r.height > 3 * k.width * k.height
+        ) && pads.length === 6 && pads.every((p) => p.width > 0 && r.width * r.height > 3 * p.width * p.height) &&
+        k.width > 0 && r.width * r.height > 3 * k.width * k.height
       );
     })()
   );
@@ -913,17 +1005,26 @@ async function tier2() {
     );
   }
   check(
-    'the rendered labels are the player’s',
-    Object.entries(LABELS).every(([k, l]) => text(row(k).querySelector('label')) === l)
+    'the rendered labels are the player’s: each row its own, a pad’s row the pad’s (direction · curl, dry · wash, wobble)',
+    Object.keys(LABELS).every((k) => text(row(k).querySelector('label')) === shownLabel(k)) &&
+      text(row('angle').querySelector('label')) === 'direction · curl' && text(row('audioFbReturn').querySelector('label')) === 'dry · wash' &&
+      text(row('audioFbWobbleRate').querySelector('label')) === 'wobble'
   );
-  check(
-    'no section carries a master row: the chips are the masters, and Audio’s four handles follow its header directly — mix first, no caption between, the engine after wobble',
-    !row('audioEnabled') && !row('textScramble') && !$('#section-text') &&
-      $('#section-audio').nextElementSibling === row('audioMix') &&
-      LAYOUT.audio.loose.every((k, i, a) => i === 0 || row(k).previousElementSibling === row(a[i - 1])) &&
-      LAYOUT.audio.loose.every((k) => row(k).parentElement === $('#controls') && row(k).getClientRects().length > 0) &&
-      row('audioFbWobble').nextElementSibling?.dataset.group === 'engine'
-  );
+  {
+    // Audio's face since round 11: three rows for five keys — mix, the dry
+    // · wash pad, the wobble pad.
+    const audioRows = [...new Set(LAYOUT.audio.loose.map(row))];
+    check(
+      'no section carries a master row: the chips are the masters, and Audio’s handles follow its header directly — mix, then the dry · wash pad, then the wobble pad, no caption between, the engine after',
+      !row('audioEnabled') && !row('textScramble') && !$('#section-text') &&
+        audioRows.length === 3 && audioRows.map((r) => r.dataset.pad ?? r.dataset.key).join() === 'audioMix,voice,warble' &&
+        $('#section-audio').nextElementSibling === audioRows[0] &&
+        audioRows.every((r, i) => i === 0 || r.previousElementSibling === audioRows[i - 1]) &&
+        audioRows.every((r) => r.parentElement === $('#controls') && r.getClientRects().length > 0) &&
+        !audioRows[0].classList.contains('pad-row') && audioRows[0].querySelector('.knob') === slider('audioMix') &&
+        audioRows[2].nextElementSibling?.dataset.group === 'engine'
+    );
+  }
   check(
     'threshold is a plain slider: no captions at its ends, and its knob cell is the range input itself',
     row('threshold').querySelectorAll('.cap').length === 0 && row('threshold').querySelector('.knob') === slider('threshold')
@@ -1575,7 +1676,7 @@ async function tier2() {
       padRow === row('feedbackZoom') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'spin' &&
         text(padRow.querySelector('label')) === 'zoom · twist' && padRow.closest('.group') === group &&
         padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === row('mirror') &&
-        doc.querySelectorAll('#controls .row.pad-row').length === 3
+        doc.querySelectorAll('#controls .row.pad-row').length === 6
     );
     check(
       'its two fields say which is which — z (zoom) above t (twist), in the label’s order — each named for its key, and the label is not cut short',
@@ -1841,122 +1942,538 @@ async function tier2() {
     await sleep(60);
   }
 
-  // -- direction (round 8 part 2): the knob, a rotary over a hidden holder --
+  // -- the aim pad (round 11): direction · curl on one POLAR surface. The
+  // dot's bearing from the centre is `angle`, clockwise from up; its
+  // distance from the centre is 1 − `flowAmount`, so the rim is curl 0 and
+  // the centre curl 1. (The direction was a dial from round 8 part 2.) --
   {
-    const r = row('angle');
-    const dial = r.querySelector('.dial');
-    const holder = r.querySelector('input[type=range]');
-    const turn = () => dial.querySelector('.dial-pointer').getAttribute('transform');
-    check(
-      'the direction row is a knob heading the flow group, right above curl: a focusable dial (role slider) over a hidden range holder, one typed field',
-      r.classList.contains('knob-row') && text(r.querySelector('label')) === 'direction' &&
-        r.previousElementSibling === null && r.closest('.group')?.dataset.group === 'flow' && r.nextElementSibling === row('flowAmount') &&
-        dial?.getAttribute('role') === 'slider' && dial.tabIndex === 0 && shown(dial) &&
-        holder?.hidden && holder.dataset.for === 'angle' && slider('angle') === holder &&
-        !!field('angle') && r.children.length === 3 &&
-        !!dial.querySelector('.dial-zero') && !!dial.querySelector('.dial-ring')
-    );
-    const dr = dial.getBoundingClientRect();
-    const rr = r.getBoundingClientRect();
-    check(
-      `in the column the dial is a ~40 px circle inside its row (${Math.round(dr.width)} × ${Math.round(dr.height)} px)`,
-      Math.abs(dr.width - 40) < 1 && Math.abs(dr.height - 40) < 1 && dr.top >= rr.top - 0.5 && dr.bottom <= rr.bottom + 0.5
-    );
-    check(
-      'at rest it reads 0: the field shows 0, the pointer stands at the top, nothing stored',
-      field('angle').value === '0' && /^rotate\(0 20 20\)$/.test(turn()) && dial.getAttribute('aria-valuenow') === '0' &&
-        !('angle' in store)
-    );
-    // A drag: vertical travel, up = clockwise, 1° per 2 px.
-    const drag = async (dy, opts = {}) => {
-      const b = dial.getBoundingClientRect();
-      const x = b.left + b.width / 2;
-      const y = b.top + b.height / 2;
-      pointer(dial, 'pointerdown', { clientX: x, clientY: y, ...opts });
-      for (let i = 1; i <= 4; i++) pointer(dial, 'pointermove', { clientX: x, clientY: y - (dy * i) / 4, ...opts });
-      pointer(dial, 'pointerup', { clientX: x, clientY: y - dy, ...opts });
+    const padRow = row('angle');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const spoke = pad.querySelector('.pad-spoke');
+    // The pad's centre and radius, inside the border, where the dot travels.
+    const geo = () => {
+      const r = pad.getBoundingClientRect();
+      return {
+        cx: r.left + pad.clientLeft + pad.clientWidth / 2,
+        cy: r.top + pad.clientTop + pad.clientHeight / 2,
+        R: pad.clientWidth / 2,
+      };
+    };
+    // Where the dot's centre sits, in radii from the pad's centre: x to the
+    // right, y UP (so the top of the rim is (0, 1)).
+    const dotAt = () => {
+      const { cx, cy, R } = geo();
+      const d = dot.getBoundingClientRect();
+      return { x: (d.left + d.width / 2 - cx) / R, y: (cy - (d.top + d.height / 2)) / R };
+    };
+    const dotIs = (x, y) => {
+      const p = dotAt();
+      const tol = 1.5 / geo().R; // within a pixel and a half
+      return Math.abs(p.x - x) <= tol && Math.abs(p.y - y) <= tol;
+    };
+    // A point in radii from the centre, y up, as pointer coordinates.
+    const at = (x, y) => {
+      const { cx, cy, R } = geo();
+      return { clientX: cx + x * R, clientY: cy - y * R };
+    };
+    const tap = async (x, y) => {
+      pointer(pad, 'pointerdown', at(x, y));
+      pointer(pad, 'pointerup', at(x, y));
       await sleep(60);
     };
-    await drag(100);
+    const needle = () => spoke.style.transform;
+    const pairRows = doc.querySelectorAll('#controls .row[data-key="angle"], #controls .row[data-key="flowAmount"], #controls .row[data-keys~="flowAmount"]');
+    const holders = [...pad.querySelectorAll('input[type=range]')];
+    const caps = [...padRow.querySelectorAll('.pad-field')];
     check(
-      `dragging 100 px up turns it 50° clockwise: stored, shown and drawn (${store.angle})`,
-      store.angle === 50 && field('angle').value === '50' && /^rotate\(50 20 20\)$/.test(turn())
+      'angle and flowAmount render as ONE row, labelled direction · curl, heading the flow group with flow scale next; no dial is left in the flow column',
+      pairRows.length === 1 && padRow === row('flowAmount') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'aim' &&
+        padRow.dataset.keys === 'angle flowAmount' && text(padRow.querySelector('label')) === 'direction · curl' &&
+        padRow.previousElementSibling === null && padRow.closest('.group')?.dataset.group === 'flow' &&
+        padRow.nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed') &&
+        !padRow.classList.contains('knob-row') && !padRow.closest('.group').querySelector('.dial') && padRow.children.length === 3
     );
-    await drag(40, { shiftKey: true });
-    check(`shift is fine: 40 px up with shift adds 5° (${store.angle})`, store.angle === 55);
-    await drag(-120);
-    check(`dragging down turns it back, and past 0 it comes round: 55 − 60 → 355 (${store.angle})`, store.angle === 355);
-    type('angle', '359');
-    field('angle').blur();
+    check(
+      'its knob cell is a focusable polar surface — a dot, a needle, and the two keys’ state in hidden ranges — and two typed fields stand direction (°) above curl (c), each named for its key',
+      pad.classList.contains('polar') && pad.getAttribute('role') === 'group' && pad.tabIndex === 0 && shown(pad) && !!dot && !!spoke &&
+        holders.map((h) => h.dataset.for).join() === 'angle,flowAmount' && holders.every((h) => !shown(h)) &&
+        slider('angle') === holders[0] && slider('flowAmount') === holders[1] &&
+        caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:°,y:c' &&
+        caps.map((f) => win.getComputedStyle(f, '::before').content).join() === '"°","c"' &&
+        field('angle').getBoundingClientRect().bottom <= field('flowAmount').getBoundingClientRect().top + 0.5 &&
+        field('angle').getAttribute('aria-label') === 'direction' && field('flowAmount').getAttribute('aria-label') === 'curl' &&
+        field('angle').dataset.param === 'angle' && field('flowAmount').dataset.param === 'flowAmount' &&
+        padRow.lastElementChild.classList.contains('pad-fields') && /turn it/.test(pad.dataset.hint) && /out and in/.test(pad.dataset.hint)
+    );
+    {
+      const pr = pad.getBoundingClientRect();
+      const rr = padRow.getBoundingClientRect();
+      const cs = win.getComputedStyle(pad);
+      const tick = win.getComputedStyle(pad, '::before');
+      const mark = win.getComputedStyle(pad, '::after');
+      const inRow = [...padRow.querySelectorAll('*')]
+        .filter((el) => el.getClientRects().length)
+        .every((el) => {
+          const r = el.getBoundingClientRect();
+          return r.left >= rr.left - 0.5 && r.right <= rr.right + 0.5;
+        });
+      check(
+        `in the column it has the other pads’ footprint, ~72 px, and it is ROUND (${Math.round(pr.width)} × ${Math.round(pr.height)} px, corner radius ${cs.borderTopLeftRadius}); a tick stands at the top of the rim (0°) and a small round mark at the centre; everything in its row stays inside it`,
+        Math.abs(pr.width - 72) < 1 && Math.abs(pr.height - 72) < 1 && cs.borderTopLeftRadius === '50%' && cs.borderBottomRightRadius === '50%' &&
+          Math.abs(pr.width - row('driftX').querySelector('.pad').getBoundingClientRect().width) < 0.5 &&
+          tick.content !== 'none' && parseFloat(tick.top) === 0 && parseFloat(tick.height) > 4 && parseFloat(tick.height) < pad.clientHeight / 4 &&
+          Math.abs(parseFloat(tick.left) - pad.clientWidth / 2) < 1 &&
+          mark.content !== 'none' && Math.abs(parseFloat(mark.top) - pad.clientHeight / 2) < 1 && Math.abs(parseFloat(mark.left) - pad.clientWidth / 2) < 1 &&
+          mark.borderTopLeftRadius === '50%' && parseFloat(mark.width) <= 6 &&
+          win.getComputedStyle(pad).getPropertyValue('--zx') === '' && inRow &&
+          doc.documentElement.scrollWidth <= win.innerWidth && $('#scroll').scrollWidth <= $('#scroll').clientWidth
+      );
+    }
+    check(
+      'at rest (0°, curl 0.5) the dot sits halfway up from the centre to the rim, straight above it, on a needle that points up; the fields read 0 and 0.50 and nothing is stored',
+      !('angle' in store) && !('flowAmount' in store) && field('angle').value === '0' && field('flowAmount').value === '0.50' &&
+        dotIs(0, 0.5) && needle() === 'rotate(0deg)'
+    );
+
+    // -- values → the dot: bearing clockwise from up, distance 1 − curl --
+    const shows = async (angle, curl, x, y) => {
+      win.chrome.storage.local.set({ angle, flowAmount: curl });
+      await sleep(60);
+      return dotIs(x, y) && field('angle').value === String(angle) && field('flowAmount').value === curl.toFixed(2) && needle() === `rotate(${angle}deg)`;
+    };
+    {
+      const right = await shows(90, 0, 1, 0);
+      const down = await shows(180, 0.5, 0, -0.5);
+      const left = await shows(270, 0.25, -0.75, 0);
+      const diag = await shows(45, 0.2, 0.8 * Math.SQRT1_2, 0.8 * Math.SQRT1_2);
+      const centre = await shows(135, 1, 0, 0);
+      check(
+        'values written elsewhere move the dot, the needle and both fields: 90° curl 0 is the rim’s right edge, 180° curl 0.5 halfway down, 270° curl 0.25 three quarters out to the left, 45° curl 0.2 up and to the right — and at curl 1 the dot is on the centre while the needle still shows 135°',
+        right && down && left && diag && centre
+      );
+    }
+
+    // -- the pointer → the values --
+    await tap(1, 0);
+    const pRight = store.angle === 90 && store.flowAmount === 0 && dotIs(1, 0) && field('angle').value === '90' && field('flowAmount').value === '0.00';
+    await tap(0, -0.5);
+    const pDown = store.angle === 180 && store.flowAmount === 0.5 && dotIs(0, -0.5);
+    await tap(-0.6, 0.6);
+    const pUpLeft = store.angle === 315 && store.flowAmount === 0.15 && needle() === 'rotate(315deg)';
+    await tap(0, 1);
+    const pTop = store.angle === 0 && store.flowAmount === 0;
+    check(
+      `a press sets both: the right of the rim is 90° curl 0, halfway down is 180° curl 0.5, up-left at 0.85 of the radius is 315° curl 0.15, the top of the rim 0° curl 0 (${store.angle}, ${store.flowAmount})`,
+      pRight && pDown && pUpLeft && pTop
+    );
+    await tap(1.5, 1.5);
+    const outDiag = store.angle === 45 && store.flowAmount === 0 && dotIs(Math.SQRT1_2, Math.SQRT1_2);
+    await tap(-3, 0);
+    check(
+      `outside the rim the radius stops at the rim (curl 0) and the direction still follows the pointer: far up-right is 45°, far left 270°, the dot on the rim (${store.angle}, ${store.flowAmount})`,
+      outDiag && store.angle === 270 && store.flowAmount === 0 && dotIs(-1, 0)
+    );
+    // The dead centre: inside 4% of the radius (and never less than a pixel
+    // and a half: the strip's smaller pad is checked in tier 3) the pointer
+    // cannot say which way it points, so the direction stays and curl is 1.
+    await tap(-0.6, 0.6); // 315°
+    await tap(0, 0);
+    const dead0 = store.angle === 315 && store.flowAmount === 1 && dotIs(0, 0) && needle() === 'rotate(315deg)';
+    await tap(0.02, 0);
+    const deadRight = store.angle === 315 && store.flowAmount === 1;
+    await tap(0, -0.03);
+    const deadDown = store.angle === 315 && store.flowAmount === 1;
+    await tap(0.1, 0);
+    check(
+      `at the dead centre the direction is kept and it is all current: a press on the centre, 2% to its right or 3% below it leaves 315° and sets curl 1; 10% to the right is outside it — 90°, curl 0.9 (${store.angle}, ${store.flowAmount})`,
+      dead0 && deadRight && deadDown && store.angle === 90 && store.flowAmount === 0.9
+    );
+    pointer(pad, 'pointerdown', at(0, 0.5));
     await sleep(60);
-    await drag(4);
-    check(`and past 359 it comes round the other way: 359 + 2 → 1 (${store.angle})`, store.angle === 1);
-    const typed = type('angle', '450');
-    press(typed, 'Enter');
+    const d0 = store.angle === 0 && store.flowAmount === 0.5;
+    pointer(pad, 'pointermove', at(0, 0.02));
+    await sleep(60);
+    const d1 = store.angle === 0 && store.flowAmount === 1;
+    pointer(pad, 'pointermove', at(0, -0.02));
+    await sleep(60);
+    const d2 = store.angle === 0 && store.flowAmount === 1;
+    pointer(pad, 'pointermove', at(0, -0.5));
+    await sleep(60);
+    const d3 = store.angle === 180 && store.flowAmount === 0.5 && dotIs(0, -0.5);
+    pointer(pad, 'pointerup', at(0, -0.5));
+    pointer(pad, 'pointermove', at(1, 0));
     await sleep(60);
     check(
-      `a typed 450 wraps to 90 rather than clamping, and the row flashes (${store.angle})`,
-      store.angle === 90 && field('angle').value === '90' && r.classList.contains('flash') && /^rotate\(90 20 20\)$/.test(turn())
+      'a drag follows the pointer and the direction does not flicker through the middle: down from halfway up (0°, 0.5), across the centre (still 0°, curl 1 on both sides of it), out below (180°, 0.5) — and it stops at release',
+      d0 && d1 && d2 && d3 && store.angle === 180 && store.flowAmount === 0.5
+    );
+
+    // -- the arrows follow the surface: ←/→ turn, ↑ out, ↓ in --
+    press(type('angle', '359'), 'Enter');
+    press(type('flowAmount', '0.5'), 'Enter');
+    await sleep(60);
+    pad.focus();
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    const kWrapUp = store.angle === 0 && store.flowAmount === 0.5;
+    press(pad, 'ArrowLeft');
+    await sleep(60);
+    const kWrapDown = store.angle === 359;
+    press(pad, 'ArrowRight', { shiftKey: true });
+    await sleep(60);
+    const kShift = store.angle === 9;
+    const before = dotAt();
+    press(pad, 'ArrowUp');
+    await sleep(60);
+    const kOut = store.flowAmount === 0.49 && store.angle === 9 && Math.hypot(dotAt().x, dotAt().y) > Math.hypot(before.x, before.y);
+    press(pad, 'ArrowDown', { shiftKey: true });
+    await sleep(60);
+    const kIn = store.flowAmount === 0.59 && store.angle === 9;
+    check(
+      `on the focused pad ←/→ turn the direction one degree and wrap (359 → 0 → 359; shift+→ from 359 is 9) and leave curl alone; ↑ moves the dot OUTWARD, so curl falls 0.50 → 0.49, and shift+↓ brings it in ten steps, 0.59 (${store.angle}, ${store.flowAmount})`,
+      kWrapUp && kWrapDown && kShift && kOut && kIn
+    );
+    press(type('flowAmount', '0'), 'Enter');
+    await sleep(60);
+    pad.focus();
+    press(pad, 'ArrowUp');
+    await sleep(60);
+    const stopRim = store.flowAmount === 0;
+    press(type('flowAmount', '1'), 'Enter');
+    await sleep(60);
+    pad.focus();
+    press(pad, 'ArrowDown');
+    await sleep(60);
+    check('the arrows stop at the rim and at the centre: ↑ at curl 0 stays 0, ↓ at curl 1 stays 1', stopRim && store.flowAmount === 1);
+    pad.blur();
+
+    // -- the typed fields: the angle wraps, curl clamps --
+    await sleep(600); // let earlier flashes finish
+    press(type('angle', '450'), 'Enter');
+    await sleep(60);
+    check(
+      `a typed 450 wraps to 90 rather than clamping, the row flashes, and the needle follows (${store.angle})`,
+      store.angle === 90 && field('angle').value === '90' && padRow.classList.contains('flash') && needle() === 'rotate(90deg)'
     );
     press(type('angle', '-30'), 'Enter');
     await sleep(60);
-    check(`a typed −30 wraps to 330 (${store.angle})`, store.angle === 330 && field('angle').value === '330');
-    press(type('angle', '359'), 'Enter');
-    await sleep(60);
-    dial.focus();
-    press(dial, 'ArrowUp');
-    await sleep(60);
-    const upWrap = store.angle === 0;
-    press(dial, 'ArrowDown');
-    await sleep(60);
-    const downWrap = store.angle === 359;
-    press(dial, 'ArrowRight', { shiftKey: true });
-    await sleep(60);
-    const shifted = store.angle === 9;
-    dial.blur();
-    check(
-      'on the focused dial the arrows turn it and wrap: ↑ from 359 → 0, ↓ from 0 → 359, shift+→ from 359 → 9',
-      upWrap && downWrap && shifted
-    );
+    const neg = store.angle === 330 && field('angle').value === '330';
     press(type('angle', '359'), 'ArrowUp');
     await sleep(60);
-    check(`the typed field’s ↑ wraps too: 359 → 0 (${store.angle})`, store.angle === 0 && field('angle').value === '0');
+    check(`a typed −30 wraps to 330, and the typed field’s ↑ wraps too: 359 → 0 (${store.angle})`, neg && store.angle === 0 && field('angle').value === '0');
     field('angle').blur();
-    press(type('angle', '200'), 'Enter');
+    press(type('flowAmount', '9'), 'Enter');
     await sleep(60);
-    fire(r.querySelector('label'), 'dblclick');
+    const clampHi = store.flowAmount === 1 && field('flowAmount').value === '1.00' && dotIs(0, 0);
+    press(type('flowAmount', '0.25'), 'Enter');
     await sleep(60);
-    const byName = store.angle === 0 && r.classList.contains('flash');
-    press(type('angle', '200'), 'Enter');
-    await sleep(60);
-    fire(dial, 'dblclick');
-    await sleep(60);
-    check('double-clicking the name, or the dial, puts it back to 0', byName && store.angle === 0 && field('angle').value === '0');
-    win.chrome.storage.local.set({ angle: 270 });
-    await sleep(60);
-    check('an angle written elsewhere is followed: field and pointer', field('angle').value === '270' && /^rotate\(270 20 20\)$/.test(turn()));
-
-    // Flow mode is also the direction's quantizer, so it stays in reach
-    // while the direction is off 0 even with curl at 0; the rest of the
-    // flow's shape still waits for curl.
-    const flowWas = store.flowAmount ?? DEFAULTS.flowAmount;
-    press(type('flowAmount', '0'), 'Enter');
-    await sleep(60);
-    const turnedOpen = !row('flowMode').dataset.gate && row('flowScale').dataset.gate === 'flow';
-    press(type('angle', '0'), 'Enter');
-    await sleep(60);
-    const restClosed = row('flowMode').dataset.gate === 'flow' && row('flowScale').dataset.gate === 'flow';
     check(
-      'with curl at 0, flow mode stays live while the direction is turned (it picks 45° steps or the glide) and gates again at 0; flow scale waits for curl',
-      turnedOpen && restClosed
+      'a typed curl clamps (9 → 1.00, the dot on the centre) and a typed 0.25 puts the dot three quarters of the way out; the direction stays',
+      clampHi && store.flowAmount === 0.25 && store.angle === 0 && dotIs(0, 0.75)
     );
-    press(type('flowAmount', String(flowWas)), 'Enter');
-    await sleep(60);
     field('flowAmount').blur();
-    // Leave 135 for the presets below to capture.
+
+    // -- double-click: both keys back to the marked preset --
+    press(type('angle', '200'), 'Enter');
+    await sleep(600);
+    fire(padRow.querySelector('label'), 'dblclick');
+    await sleep(90);
+    const byName = store.angle === DEFAULTS.angle && store.flowAmount === DEFAULTS.flowAmount && dotIs(0, 0.5) && padRow.classList.contains('flash');
+    press(type('angle', '200'), 'Enter');
+    press(type('flowAmount', '0.9'), 'Enter');
+    field('flowAmount').blur();
+    await sleep(60);
+    fire(field('angle'), 'dblclick');
+    await sleep(60);
+    const fieldKept = store.angle === 200 && store.flowAmount === 0.9;
+    fire(pad, 'dblclick');
+    await sleep(90);
+    check(
+      'double-clicking the name, or the pad, puts BOTH back (0°, curl 0.5) and the dot goes home; double-clicking a field keeps its text selectable (no reset)',
+      byName && fieldKept && store.angle === 0 && store.flowAmount === 0.5 && dotIs(0, 0.5) && field('angle').value === '0'
+    );
+
+    // -- the rim is curl 0: the flow's size and pace wait for curl, as ever --
+    const gated = (k) => row(k).hidden && row(k).dataset.gate === 'flow' && slider(k).disabled;
+    const live = (k) => !row(k).hidden && !('gate' in row(k).dataset) && !slider(k).disabled;
+    await tap(0, 1);
+    const rimTop = store.flowAmount === 0 && store.angle === 0 && gated('flowScale') && gated('flowSpeed') && row('flowMode').dataset.gate === 'flow' && shown(padRow);
+    await tap(1, 0);
+    // Flow mode is also the direction's quantizer, so it stays in reach
+    // while the direction is off 0 even with curl at 0.
+    const rimRight = store.flowAmount === 0 && store.angle === 90 && gated('flowScale') && gated('flowSpeed') && !row('flowMode').dataset.gate;
+    await tap(0.5, 0);
+    const inside = store.flowAmount === 0.5 && live('flowScale') && live('flowSpeed') && shown(row('flowScale')) && shown(row('flowSpeed')) &&
+      padRow.nextElementSibling === row('flowScale');
+    check(
+      'pushed to the rim (curl 0) flow scale and flow speed hide right under the pad, gated "flow", and the pad stays; flow mode gates too at 0° but stays live while the direction is turned (it picks 45° steps or the glide); brought back inside, scale and speed return',
+      rimTop && rimRight && inside
+    );
+
+    // Leave 135° and the resting curl for the presets below to capture.
+    fire(padRow.querySelector('label'), 'dblclick');
     press(type('angle', '135'), 'Enter');
     field('angle').blur();
     await sleep(60);
+  }
+
+  // -- the dry · wash pad (round 11): audioDirect × audioFbReturn, an
+  // ordinary pad whose ranges start at 0, so its origin is the bottom-left
+  // corner — the body alone. Mix stays a slider above it. --
+  {
+    const padRow = row('audioDirect');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const dotAt = () => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      return {
+        fx: (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth,
+        fy: 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight,
+      };
+    };
+    // Both ranges are 0–1, so the value IS the fraction: x from the left, y
+    // from the bottom.
+    const dotIs = (dry, wash) => {
+      const { fx, fy } = dotAt();
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - dry) <= tol && Math.abs(fy - wash) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    const caps = [...padRow.querySelectorAll('.pad-field')];
+    check(
+      'audioDirect and audioFbReturn render as ONE row, labelled dry · wash, right under the mix slider and above the wobble pad; a square pad, not a polar one, its fields captioned d above w and named dry and level',
+      padRow === row('audioFbReturn') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'voice' &&
+        padRow.dataset.keys === 'audioDirect audioFbReturn' && text(padRow.querySelector('label')) === 'dry · wash' &&
+        padRow.previousElementSibling === row('audioMix') && padRow.nextElementSibling === row('audioFbWobble') &&
+        !pad.classList.contains('polar') && !pad.querySelector('.pad-spoke') && win.getComputedStyle(pad).borderTopLeftRadius !== '50%' &&
+        Math.abs(pad.getBoundingClientRect().width - 72) < 1 && Math.abs(pad.getBoundingClientRect().height - 72) < 1 &&
+        caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:d,y:w' &&
+        caps.map((f) => win.getComputedStyle(f, '::before').content).join() === '"d","w"' &&
+        field('audioDirect').getBoundingClientRect().bottom <= field('audioFbReturn').getBoundingClientRect().top + 0.5 &&
+        field('audioDirect').getAttribute('aria-label') === 'dry' && field('audioFbReturn').getAttribute('aria-label') === 'level'
+    );
+    {
+      const v = win.getComputedStyle(pad, '::before');
+      const h = win.getComputedStyle(pad, '::after');
+      check(
+        'at rest (dry 0, level 0.75) the dot sits on the left edge three quarters of the way up, and the cross is the bottom-left corner — zero on both axes — its two lines lying along the left and bottom edges, inside the pad; nothing stored',
+        !('audioDirect' in store) && !('audioFbReturn' in store) && dotIs(0, 0.75) &&
+          field('audioDirect').value === '0.00' && field('audioFbReturn').value === '0.75' &&
+          win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '0%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '100%' &&
+          parseFloat(v.left) === 0 && Math.abs(parseFloat(h.top) - (pad.clientHeight - 1)) < 0.5
+      );
+    }
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(90);
+    const topRight = store.audioDirect === 1 && store.audioFbReturn === 1 && dotIs(1, 1) &&
+      field('audioDirect').value === '1.00' && field('audioFbReturn').value === '1.00';
+    pointer(pad, 'pointerdown', { clientX: r.left + 0.5, clientY: r.bottom - 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.left + 0.5, clientY: r.bottom - 0.5 });
+    await sleep(90);
+    check(
+      'right is more of the source and up is the wash louder, neither played mirrored: the top-right corner stores audioDirect 1 and audioFbReturn 1, the bottom-left corner 0 and 0 (the body alone); the dot and both fields follow, and mix is not touched',
+      topRight && store.audioDirect === 0 && store.audioFbReturn === 0 && dotIs(0, 0) && !('audioMix' in store) &&
+        toView(byKey.audioDirect, 0.3) === 0.3 && toView(byKey.audioFbReturn, 0.3) === 0.3
+    );
+    pointer(pad, 'pointerdown', at(0.5, 0.5));
+    await sleep(60);
+    const mid = store.audioDirect === 0.5 && store.audioFbReturn === 0.5;
+    pointer(pad, 'pointermove', at(0.75, 0.25));
+    await sleep(60);
+    const dragged = store.audioDirect === 0.75 && store.audioFbReturn === 0.25 && dotIs(0.75, 0.25);
+    pointer(pad, 'pointerup', at(0.75, 0.25));
+    pointer(pad, 'pointermove', at(0.1, 0.9));
+    await sleep(60);
+    check(
+      'a drag plays both at once (the middle = 0.5, 0.5; right and down = dry 0.75, wash 0.25) and stops at release',
+      mid && dragged && store.audioDirect === 0.75 && store.audioFbReturn === 0.25
+    );
+    pad.focus();
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    const right = store.audioDirect === 0.76 && store.audioFbReturn === 0.25;
+    press(pad, 'ArrowUp', { shiftKey: true });
+    await sleep(60);
+    pad.blur();
+    check('arrows nudge one step on their own axis (→ dry +0.01; shift+↑ wash +0.10)', right && store.audioDirect === 0.76 && store.audioFbReturn === 0.35 && dotIs(0.76, 0.35));
+    type('audioDirect', '9');
+    await sleep(60);
+    press(field('audioDirect'), 'Enter');
+    await sleep(60);
+    check('a typed dry clamps to its range (9 → 1.00); the wash stays', store.audioDirect === 1 && store.audioFbReturn === 0.35 && field('audioDirect').value === '1.00' && dotIs(1, 0.35));
+    field('audioDirect').blur();
+
+    // -- the smear's switch gates the wash and not dry: the pad stays, and
+    // plays dry alone --
+    const smear = row('audioFeedback').querySelector('input');
+    const setSmear = async (on) => {
+      smear.checked = on;
+      smear.dispatchEvent(new win.Event('input', { bubbles: true }));
+      await sleep(60);
+    };
+    await setSmear(false);
+    const washCell = field('audioFbReturn').closest('.pad-field');
+    const stays = shown(padRow) && !padRow.hidden && !('gate' in padRow.dataset) && shown(pad) &&
+      !slider('audioDirect').disabled && !field('audioDirect').disabled && shown(field('audioDirect'));
+    const folded = slider('audioFbReturn').disabled && field('audioFbReturn').disabled && washCell.hidden && washCell.dataset.gate === 'smear' &&
+      !shown(field('audioFbReturn')) && pad.dataset.locked === 'y' && win.getComputedStyle(pad).cursor === 'ew-resize';
+    const floor = dotIs(1, 0) && store.audioFbReturn === 0.35;
+    check(
+      'smear off: the pad stays, because dry still works — its row shown and ungated, dry’s holder and field live — while the wash axis folds away: its field hidden (gated "smear", not greyed), its holder disabled, the pad marked locked on y; the dot rests on the floor (no wash is heard) and the stored level is untouched',
+      stays && folded && floor
+    );
+    pointer(pad, 'pointerdown', at(0.25, 0.9));
+    pointer(pad, 'pointerup', at(0.25, 0.9));
+    await sleep(60);
+    const dryOnly = store.audioDirect === 0.25 && store.audioFbReturn === 0.35 && dotIs(0.25, 0);
+    pad.focus();
+    press(pad, 'ArrowUp', { shiftKey: true });
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    pad.blur();
+    const keysDry = store.audioDirect === 0.26 && store.audioFbReturn === 0.35;
+    fire(pad, 'dblclick');
+    await sleep(90);
+    check(
+      'smear off: a press high on the pad moves dry only (0.25) and writes no level; ↑ does nothing while → still nudges dry; a double-click puts dry back and leaves the level it cannot show alone',
+      dryOnly && keysDry && store.audioDirect === DEFAULTS.audioDirect && store.audioFbReturn === 0.35
+    );
+    await setSmear(true);
+    check(
+      'smear on: the wash axis returns — its field shown and live at the stored 0.35, the dot back up at that level, the lock gone',
+      !washCell.hidden && !('gate' in washCell.dataset) && shown(field('audioFbReturn')) && !field('audioFbReturn').disabled && !slider('audioFbReturn').disabled &&
+        field('audioFbReturn').value === '0.35' && dotIs(0, 0.35) && !('locked' in pad.dataset) && win.getComputedStyle(pad).cursor === 'crosshair'
+    );
+    await sleep(600); // let any flash finish
+    fire(padRow.querySelector('label'), 'dblclick');
+    await sleep(90);
+    check(
+      'double-clicking the name puts BOTH back to the marked preset (dry 0, level 0.75), the dot home on the left edge, and the row flashes',
+      store.audioDirect === DEFAULTS.audioDirect && store.audioFbReturn === DEFAULTS.audioFbReturn && dotIs(0, 0.75) && padRow.classList.contains('flash')
+    );
+  }
+
+  // -- the wobble pad (round 11): the tape warble's rate × depth —
+  // audioFbWobbleRate (new, 0.1–8 Hz) across, audioFbWobble up. --
+  {
+    const padRow = row('audioFbWobbleRate');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const rt = byKey.audioFbWobbleRate;
+    const dp = byKey.audioFbWobble;
+    const frac = (def, v) => (v - def.min) / (def.max - def.min);
+    const dotIs = (rate, depth) => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      const fx = (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth;
+      const fy = 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight;
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - frac(rt, rate)) <= tol && Math.abs(fy - frac(dp, depth)) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    const caps = [...padRow.querySelectorAll('.pad-field')];
+    check(
+      'audioFbWobbleRate and audioFbWobble render as ONE row, labelled wobble, the last of Audio’s handles (the engine follows); its fields captioned r above d and named wobble rate and wobble',
+      padRow === row('audioFbWobble') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'warble' &&
+        padRow.dataset.keys === 'audioFbWobbleRate audioFbWobble' && text(padRow.querySelector('label')) === 'wobble' &&
+        padRow.previousElementSibling === row('audioDirect') && padRow.nextElementSibling?.dataset.group === 'engine' &&
+        !pad.classList.contains('polar') &&
+        caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:r,y:d' &&
+        field('audioFbWobbleRate').getBoundingClientRect().bottom <= field('audioFbWobble').getBoundingClientRect().top + 0.5 &&
+        field('audioFbWobbleRate').getAttribute('aria-label') === 'wobble rate' && field('audioFbWobble').getAttribute('aria-label') === 'wobble' &&
+        slider('audioFbWobbleRate').dataset.for === 'audioFbWobbleRate' && field('audioFbWobbleRate').dataset.param === 'audioFbWobbleRate'
+    );
+    check(
+      'at rest the wobble is slow and slight: rate 0.1 on the left edge, depth 0.010 a hair above the floor, the origin in the bottom-left corner; nothing stored',
+      !('audioFbWobbleRate' in store) && !('audioFbWobble' in store) && dotIs(0.1, 0.01) &&
+        field('audioFbWobbleRate').value === '0.1' && field('audioFbWobble').value === '0.010' &&
+        win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '0%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '100%'
+    );
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(90);
+    const topRight = store.audioFbWobbleRate === 8 && store.audioFbWobble === 0.4 && dotIs(8, 0.4) &&
+      field('audioFbWobbleRate').value === '8.0' && field('audioFbWobble').value === '0.400';
+    pointer(pad, 'pointerdown', at(0.25, 0.5));
+    await sleep(60);
+    const quarter = store.audioFbWobbleRate === 2.1 && store.audioFbWobble === 0.2 && dotIs(2.1, 0.2);
+    pointer(pad, 'pointermove', at(0, 0));
+    await sleep(60);
+    pointer(pad, 'pointerup', at(0, 0));
+    check(
+      `right is faster and up is deeper, each on its own range: the top-right corner stores rate 8 and depth 0.4; a quarter across and halfway up is rate 2.1 (0.1 + a quarter of 7.9, on its 0.1 grid) and depth 0.2; dragged to the bottom-left corner it is the slowest, 0.1, and steady, 0 (${store.audioFbWobbleRate}, ${store.audioFbWobble})`,
+      topRight && quarter && store.audioFbWobbleRate === 0.1 && store.audioFbWobble === 0 && dotIs(0.1, 0)
+    );
+    pad.focus();
+    press(pad, 'ArrowRight');
+    await sleep(60);
+    const right = store.audioFbWobbleRate === 0.2 && store.audioFbWobble === 0;
+    press(pad, 'ArrowUp', { shiftKey: true });
+    await sleep(60);
+    const up = store.audioFbWobble === 0.05 && store.audioFbWobbleRate === 0.2;
+    press(pad, 'ArrowLeft', { shiftKey: true });
+    await sleep(60);
+    pad.blur();
+    check(
+      'arrows nudge one step on their own axis (→ rate +0.1; shift+↑ depth +0.050), and the rate stops at its floor, 0.1, never 0',
+      right && up && store.audioFbWobbleRate === 0.1 && dotIs(0.1, 0.05)
+    );
+    type('audioFbWobbleRate', '99');
+    await sleep(60);
+    press(field('audioFbWobbleRate'), 'Enter');
+    await sleep(60);
+    const hi = store.audioFbWobbleRate === 8 && field('audioFbWobbleRate').value === '8.0';
+    type('audioFbWobbleRate', '0');
+    await sleep(60);
+    press(field('audioFbWobbleRate'), 'Enter');
+    await sleep(60);
+    check(
+      'a typed rate clamps to 0.1–8 (99 → 8.0, 0 → 0.1) and stores as audioFbWobbleRate; the depth stays',
+      hi && store.audioFbWobbleRate === 0.1 && field('audioFbWobbleRate').value === '0.1' && store.audioFbWobble === 0.05
+    );
+    field('audioFbWobbleRate').blur();
+    win.chrome.storage.local.set({ audioFbWobbleRate: 4, audioFbWobble: 0.3 });
+    await sleep(60);
+    check('a wobble written elsewhere (the other window) moves the dot and both fields', dotIs(4, 0.3) && field('audioFbWobbleRate').value === '4.0' && field('audioFbWobble').value === '0.300');
+
+    const smear = row('audioFeedback').querySelector('input');
+    smear.checked = false;
+    smear.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    const gone = !shown(padRow) && padRow.hidden && padRow.dataset.gate === 'smear' &&
+      slider('audioFbWobbleRate').disabled && slider('audioFbWobble').disabled && field('audioFbWobbleRate').disabled && field('audioFbWobble').disabled;
+    smear.checked = true;
+    smear.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(60);
+    check(
+      'smear off hides the wobble pad whole — both its keys are the smear’s, the new rate gated exactly as the depth is — and smear on brings it back, live, both fields shown',
+      gone && shown(padRow) && !padRow.hidden && !('gate' in padRow.dataset) && !slider('audioFbWobbleRate').disabled && !field('audioFbWobble').disabled &&
+        shown(field('audioFbWobbleRate')) && shown(field('audioFbWobble'))
+    );
+    await sleep(600); // let any flash finish
+    fire(padRow.querySelector('label'), 'dblclick');
+    await sleep(90);
+    check(
+      'double-clicking the name puts BOTH back to the marked preset (rate 0.1, depth 0.01), the dot home by the corner',
+      store.audioFbWobbleRate === DEFAULTS.audioFbWobbleRate && store.audioFbWobble === DEFAULTS.audioFbWobble && dotIs(0.1, 0.01) && padRow.classList.contains('flash')
+    );
   }
 
   // -- presets --
@@ -2351,7 +2868,7 @@ async function tier2() {
   const offNote = (sec) => doc.querySelector(`#section-${sec} .off-note`);
   await setChip('audioEnabled', false);
   check(
-    'audio off: the section hides its four handles and its engine, disables the fields, and says which chip brings it back',
+    'audio off: the section hides its handles — mix and both pads, each recording "audio" — and its engine, disables the fields, and says which chip brings it back',
     LAYOUT.audio.loose.every((k) => !shown(row(k)) && row(k).hidden && row(k).dataset.gate === 'audio') &&
       !shown(row('audioSustain')) && !shown(row('audioDrive')) &&
       slider('audioSustain').disabled && field('audioSustain').disabled &&
@@ -2362,8 +2879,8 @@ async function tier2() {
   );
   await setChip('audioEnabled', true);
   check(
-    'audio on: the four handles and the engine (unfolded here) return and the note goes',
-    LAYOUT.audio.loose.every((k) => shown(row(k)) && !row(k).hidden && !field(k).disabled) &&
+    'audio on: mix, both pads (every field of theirs live) and the engine (unfolded here) return and the note goes',
+    LAYOUT.audio.loose.every((k) => shown(row(k)) && !row(k).hidden && !field(k).disabled && shown(field(k))) &&
       shown(row('audioSustain')) && !field('audioSustain').disabled &&
       groupShown('audio', 'engine') && !shown(offNote('audio'))
   );
@@ -2410,18 +2927,24 @@ async function tier2() {
     'feedback on: the knobs unfold beneath the switch, and the clear timings in the engine are handed back',
     ['decay', 'driftX', 'motionGate', 'feedbackBlend', 'feedbackMix'].every((k) => shown(row(k))) && ['resetMinS', 'resetMaxS'].every(ungated)
   );
-  type('flowAmount', '0');
-  field('flowAmount').blur();
+  // Curl is the aim pad's radius since round 11; typed here, with the
+  // direction put to 0 for the moment (off 0 it keeps flow mode in reach,
+  // checked with the pad above), and both put back by their fields after.
+  const aimWas = { angle: field('angle').value, curl: field('flowAmount').value };
+  press(type('angle', '0'), 'Enter');
+  press(type('flowAmount', '0'), 'Enter');
   await sleep(60);
   check(
-    'curl at 0: flow scale and flow speed hide right under it, flow mode in the engine; curl and the direction stay, and the flow group with them',
-    ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')) && shown(row('angle')) && groupShown('video', 'flow')
+    'curl at 0: flow scale and flow speed hide right under the pad, flow mode in the engine; the direction · curl pad stays, both its fields live, and the flow group with it',
+    ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')) && row('flowAmount') === row('angle') &&
+      !row('angle').hidden && !field('angle').disabled && !field('flowAmount').disabled && groupShown('video', 'flow')
   );
-  fire(row('flowAmount'), 'dblclick');
+  press(type('flowAmount', aimWas.curl), 'Enter');
+  press(type('angle', aimWas.angle), 'Enter');
   await sleep(60);
   check(
-    'curl back up: scale and speed are back in view beneath it, and flow mode is ungated again (in the engine, where the fold decides whether it shows)',
-    ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && ungated('flowMode') &&
+    'curl back up: scale and speed are back in view beneath the pad, and flow mode is ungated again (in the engine, where the fold decides whether it shows)',
+    Number(aimWas.curl) > 0 && ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && ungated('flowMode') &&
       row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed')
   );
   // The output fold (round 10): mirror angle answers to the mirrors — with
@@ -2459,17 +2982,28 @@ async function tier2() {
   );
   await setToggle('feedbackVideo', true);
   await setToggle('audioFeedback', false);
+  // Level shares its row with dry since round 11 (the dry · wash pad), and
+  // dry is not a smear key: the row stays and only the wash's own field and
+  // holder go (the pad's block above checks what the pad then does).
   check(
-    'smear off (its switch is in the engine, tail beneath it): tail, level, wobble and smear clear hide; mix and dry stay; the smear switch stays',
-    ['audioFbDecay', 'audioFbReturn', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) &&
-      shown(row('audioMix')) && shown(row('audioDirect')) && shown(row('audioFeedback')) && row('audioFeedback').closest('.group.engine') !== null &&
+    'smear off (its switch is in the engine, tail beneath it): tail, the wobble pad (rate and depth) and smear clear hide; of the dry · wash pad only the wash goes — its field hidden and its holder disabled, gated "smear" — while the pad, dry and mix stay; the smear switch stays',
+    ['audioFbDecay', 'audioFbWobbleRate', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) &&
+      slider('audioFbReturn').disabled && field('audioFbReturn').disabled && !shown(field('audioFbReturn')) &&
+      field('audioFbReturn').closest('.pad-field').dataset.gate === 'smear' &&
+      shown(row('audioFbReturn')) && !row('audioFbReturn').hidden && !('gate' in row('audioFbReturn').dataset) &&
+      shown(row('audioMix')) && shown(row('audioDirect')) && !slider('audioDirect').disabled && shown(field('audioDirect')) &&
+      shown(row('audioFeedback')) && row('audioFeedback').closest('.group.engine') !== null &&
       row('audioFeedback').nextElementSibling === row('audioFbDecay')
   );
   await setToggle('audioFeedback', true);
   await setToggle('audioFbClear', true);
   check('smear clear on: the clear timings appear', shown(row('audioFbClearS')) && shown(row('audioFbClearMinS')) && shown(row('audioFbClearMaxS')));
   await setChip('audioEnabled', false);
-  check('audio off: the outermost switch is the one recorded ("audio")', gateSays('audioFbClearS', 'audio') && gateSays('audioFbClearMaxS', 'audio') && gateSays('audioSustain', 'audio'));
+  check(
+    'audio off: the outermost switch is the one recorded ("audio"), on the pads’ rows too',
+    gateSays('audioFbClearS', 'audio') && gateSays('audioFbClearMaxS', 'audio') && gateSays('audioSustain', 'audio') &&
+      gateSays('audioFbReturn', 'audio') && gateSays('audioFbWobbleRate', 'audio')
+  );
   await setChip('audioEnabled', true);
   await setToggle('audioFbClear', false);
 
@@ -2607,8 +3141,9 @@ function clusterCrossing(d) {
 const WIDTHS = [1280, 1440, 1512, 1728, 1920];
 // The six effect columns since round 10: sort · flow · feedback ·
 // transform · colour under Video, each headed by its group caption, and
-// Audio's one column — four handles with no group (round 9; tail left for
-// the engine in round 11), headed by the
+// Audio's one column — its handles with no group (round 9; tail left for
+// the engine in round 11, and the other four became mix and two pads),
+// headed by the
 // section header itself. At the 204 px minimum the six need 1634 px,
 // measured (the lane wants 6 × 204 + 5 × 14 + the fold button's 40 = 1334
 // and gets the frame's width less 300), so of the
@@ -2618,7 +3153,10 @@ const WIDTHS = [1280, 1440, 1512, 1728, 1920];
 const VIDEO_COLUMNS = ['sort', 'flow', 'feedback', 'transform', 'colour'];
 const FITS_FROM = 1728;
 const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio'];
-const AUDIO_HANDLES = ['audioMix', 'audioDirect', 'audioFbReturn', 'audioFbWobble'];
+// Audio's rows by the key each carries as data-key: mix, then the two pads
+// (a pad row is keyed by its x: dry · wash by audioDirect, the wobble by
+// audioFbWobbleRate).
+const AUDIO_HANDLES = ['audioMix', 'audioDirect', 'audioFbWobbleRate'];
 
 async function tier3() {
   tier('tier 3 — the strip and side-panel layouts (M9)');
@@ -2832,23 +3370,64 @@ async function tier3() {
       );
     }
     {
-      // The flow column (round 9): its caption, then direction (the dial, a
-      // 24 px circle inside its 28 px row) · curl · flow scale · flow speed,
-      // top to bottom in one column — five of the eight cells.
-      const keys = ['angle', 'flowAmount', 'flowScale', 'flowSpeed'];
-      const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
+      // The flow column since round 11: its caption, then the aim pad —
+      // direction · curl, round, two lane rows with a 50 px circle, like
+      // the square pads — then flow scale and flow speed: four of the eight
+      // cells, top to bottom in one column.
+      const ar = q('.row[data-key="angle"]');
+      const rows = [ar, q('.row[data-key="flowScale"]'), q('.row[data-key="flowSpeed"]')];
       const cap = groupHead('video', 'flow');
       const tops = rows.map((el) => rect(el).top);
-      const dial = rect(q('.row[data-key="angle"] .dial'));
-      const ar = rect(q('.row[data-key="angle"]'));
+      const surface = ar.querySelector('.pad');
+      const sq = rect(surface);
+      const dot = rect(surface.querySelector('.pad-dot'));
+      // The dot, in radii from the pad's centre (x right, y up).
+      const R = surface.clientWidth / 2;
+      const dotX = (dot.left + dot.width / 2 - (sq.left + surface.clientLeft + R)) / R;
+      const dotY = (sq.top + surface.clientTop + surface.clientHeight / 2 - (dot.top + dot.height / 2)) / R;
+      const inRow = [...ar.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(ar).left - 0.5 && rect(x).right <= rect(ar).right + 0.5);
+      const al = ar.querySelector('label');
       check(
-        `at ${width} px the flow column is its caption and four rows (direction · curl · flow scale · flow speed), in one column, the dial ${Math.round(dial.width)} px inside its ${Math.round(ar.height)} px row`,
-        vis(cap) && cap.textContent === 'flow' && rows.every(vis) && rows[1].querySelector('label').textContent === 'curl' &&
+        `at ${width} px the flow column is its caption, the aim pad (${Math.round(rect(ar).height)} px, a ${Math.round(sq.width)} px circle, the dot at ${dotX.toFixed(2)}, ${dotY.toFixed(2)} radii) and two rows (flow scale · flow speed), in one column; every part of the pad inside its row, the label uncut, and at rest the dot halfway up`,
+        vis(cap) && cap.textContent === 'flow' && rows.every(vis) && ar.dataset.pad === 'aim' && ar === q('.row[data-keys~="flowAmount"]') &&
+          !q('#controls .group[data-group="flow"] .dial') &&
+          [...q('#controls .group[data-section="video"][data-group="flow"]').querySelectorAll('.row')].filter(vis).length === 3 &&
           rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
-          rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t > tops[i - 1]) &&
+          rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t >= rect(rows[i - 1]).bottom - 1) &&
           rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
-          Math.abs(dial.width - 24) < 1 && Math.abs(dial.height - 24) < 1 && dial.top >= ar.top - 0.5 && dial.bottom <= ar.bottom + 0.5
+          Math.abs(rect(ar).height - 56) < 1 && Math.abs(sq.width - 50) < 1 && Math.abs(sq.height - 50) < 1 &&
+          sq.top >= rect(ar).top - 0.5 && sq.bottom <= rect(ar).bottom + 0.5 && w.getComputedStyle(surface).borderTopLeftRadius === '50%' &&
+          inRow && al.scrollWidth <= al.clientWidth + 1 && rect(al).top >= rect(ar).top - 0.5 && rect(al).bottom <= rect(ar).bottom + 0.5 &&
+          Math.abs(dotX) <= 1.5 / R && Math.abs(dotY - 0.5) <= 1.5 / R
       );
+      if (first) {
+        // The pad is played here, in the strip, at 50 px: a radius of 24 px,
+        // where 4% is under a pixel. The dead centre is never less than a
+        // pixel and a half, so "all current" is the centre pixel and the
+        // eight around it rather than one pixel.
+        const cx = sq.left + surface.clientLeft + R;
+        const cy = sq.top + surface.clientTop + surface.clientHeight / 2;
+        const tap = async (x, y) => {
+          for (const t of ['pointerdown', 'pointerup']) {
+            surface.dispatchEvent(new w.PointerEvent(t, { bubbles: true, pointerId: 1, button: 0, isPrimary: true, clientX: cx + x, clientY: cy + y }));
+          }
+          await sleep(60);
+        };
+        await tap(R, 0); // the rim's right edge
+        const rim = w.__store.angle === 90 && w.__store.flowAmount === 0 && !vis(q('.row[data-key="flowScale"]')) && !vis(q('.row[data-key="flowSpeed"]'));
+        await tap(1, 0);
+        const onePx = w.__store.angle === 90 && w.__store.flowAmount === 1;
+        await tap(-1, 1);
+        const diagPx = w.__store.angle === 90 && w.__store.flowAmount === 1;
+        await tap(0, 6);
+        const out = w.__store.angle === 180 && w.__store.flowAmount === 0.75 && vis(q('.row[data-key="flowScale"]'));
+        w.chrome.storage.local.set({ angle: 0, flowAmount: 0.5 });
+        await sleep(80);
+        check(
+          `in the strip the round pad plays at ${Math.round(sq.width)} px: the rim’s right edge is 90° with curl 0 (flow scale and flow speed fold away beneath it); one pixel from the centre, straight or diagonal, is still the dead centre — 90° kept, curl 1 — and six pixels below it is 180° at curl 0.75, the two rows back`,
+          rim && onePx && diagPx && out && vis(q('.row[data-key="flowSpeed"]'))
+        );
+      }
     }
     {
       // A lane label is one line: the label column is sized to the widest
@@ -2867,24 +3446,40 @@ async function tier3() {
         .map((l) => l.textContent);
       check(
         `at ${width} px every lane label sits on one line, and a pad’s on at most two inside its two-cell row (${[...wrapped, ...padCut].join(', ') || 'all do'}; pad labels ${padLabels.map((l) => `${l.textContent} ${Math.round(rect(l).height)} px`).join(', ')})`,
-        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 3
+        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 6 &&
+          padLabels.map((l) => l.textContent).join() === 'direction · curl,drift,zoom · twist,split,dry · wash,wobble'
       );
     }
     {
       // The Audio column (round 9): one effect, no caption. The header and
-      // its status line take the first two lane cells; the four handles —
-      // mix · dry · level · wobble (tail went to the engine, round 11) — fall
-      // straight beneath it, cells three to six, in the header's own column.
+      // its status line take the first two lane cells; since round 11 the
+      // handles beneath it are three rows — mix (one cell), the dry · wash
+      // pad and the wobble pad (two cells each, a 50 px square) — cells
+      // three to seven of eight, in the header's own column.
       const rows = AUDIO_HANDLES.map((k) => q(`.row[data-key="${k}"]`));
+      const [mixRow, voiceRow, warbleRow] = rows;
       const ah = rect(q('#section-audio'));
       const tops = rows.map((el) => rect(el).top);
+      const pads = [voiceRow, warbleRow];
+      const squares = pads.map((el) => rect(el.querySelector('.pad')));
+      const inRow = pads.every((el) => {
+        const rr = rect(el);
+        return [...el.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rr.left - 0.5 && rect(x).right <= rr.right + 0.5);
+      });
       check(
-        `at ${width} px the Audio column is its header (two cells, with the status line) and four rows (mix · dry · level · wobble) straight beneath it, with no caption and no collision`,
+        `at ${width} px the Audio column is its header (two cells, with the status line), then mix and two pads — dry · wash above wobble, each spanning two lane rows (${pads.map((el) => Math.round(rect(el).height)).join(', ')} px, squares ${squares.map((r) => Math.round(r.width)).join(', ')} px) — straight beneath it, with no caption and no collision, every part of each pad inside its row`,
         rows.every(vis) && rows.every((el) => !el.closest('.group')) &&
+          voiceRow.dataset.pad === 'voice' && warbleRow.dataset.pad === 'warble' && !mixRow.classList.contains('pad-row') &&
           rows.every((el) => Math.abs(rect(el).left + 4 - ah.left) <= 6) &&
           tops[0] >= ah.bottom - 1 && Math.abs(tops[0] - cr.top - 56) <= 3 &&
-          tops.every((t, i) => i === 0 || Math.abs(t - tops[i - 1] - 28) <= 1) &&
-          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
+          Math.abs(rect(mixRow).height - 28) < 1 && Math.abs(tops[1] - tops[0] - 28) <= 1 && Math.abs(tops[2] - tops[1] - 56) <= 1 &&
+          pads.every((el) => Math.abs(rect(el).height - 56) < 1) &&
+          squares.every((r, i) => Math.abs(r.width - 50) < 1 && Math.abs(r.height - 50) < 1 && r.top >= rect(pads[i]).top - 0.5 && r.bottom <= rect(pads[i]).bottom + 0.5) &&
+          inRow && rect(warbleRow).bottom <= cr.bottom + 1 &&
+          pads.every((el) => {
+            const l = el.querySelector('label');
+            return l.scrollWidth <= l.clientWidth + 1 && rect(l).top >= rect(el).top - 0.5 && rect(l).bottom <= rect(el).bottom + 0.5;
+          }) &&
           !q('#controls .group[data-section="audio"]:not(.engine)')
       );
     }

@@ -409,8 +409,55 @@ input[type='range']::-webkit-slider-thumb {
   pointer-events: none;
 }
 
-.pad.knob::before { left: var(--zx, 50%); top: 0; bottom: 0; width: 1px; }
-.pad.knob::after { top: var(--zy, 50%); left: 0; right: 0; height: 1px; }
+.pad.knob::before { left: min(var(--zx, 50%), calc(100% - 1px)); top: 0; bottom: 0; width: 1px; }
+.pad.knob::after { top: min(var(--zy, 50%), calc(100% - 1px)); left: 0; right: 0; height: 1px; }
+
+/* A pad whose ranges start at zero (dry · wash, the wobble: round 11) has
+   its cross in the bottom-left corner — the two lines lie along the left
+   and bottom edges, kept inside the border by the min() above, and read as
+   a graph's axes. One axis can be locked while the other plays (the wash,
+   with the smear off): the cursor says which way the point still moves. */
+.pad.knob[data-locked='y'] { cursor: ew-resize; }
+.pad.knob[data-locked='x'] { cursor: ns-resize; }
+
+/* The polar pad (round 11: the aim pad, direction · curl): the same
+   footprint, round. The rim is the border; a tick stands at 0, the top,
+   like the dial's; a small mark is the centre; a faint needle runs from the
+   centre to the rim along the bearing (rotated by panel.js) and the dot
+   rides it — out at the rim the sort runs straight that way, in at the
+   centre it is all current. */
+.pad.knob.polar { border-radius: 50%; }
+.pad.knob.polar::before {
+  left: 50%;
+  top: 0;
+  bottom: auto;
+  width: 2px;
+  height: 14%;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: #6c6c76;
+}
+.pad.knob.polar::after {
+  left: 50%;
+  top: 50%;
+  right: auto;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: #4a4a56;
+}
+.pad-spoke {
+  position: absolute;
+  left: 50%;
+  bottom: 50%;
+  width: 1px;
+  height: 50%;
+  margin-left: -0.5px;
+  background: #4a4a56;
+  transform-origin: 50% 100%;
+  pointer-events: none;
+}
 
 .pad-dot {
   position: absolute;
@@ -426,6 +473,8 @@ input[type='range']::-webkit-slider-thumb {
 .pad-fields { display: flex; flex-direction: column; gap: 6px; }
 
 .pad-field { position: relative; display: block; }
+/* A gated axis folds its field away (hidden, not greyed, like a row). */
+.pad-field[hidden] { display: none; }
 
 .pad-field::before {
   content: attr(data-cap);
@@ -642,7 +691,8 @@ select {
    follows it starts beneath it (row 2); every later group starts a fresh
    column (row 1). Audio's header carries the status line, so it takes rows
    1–2, and its handles — rows with no group (round 9) — fall straight
-   beneath it, rows 3–6 (3–7 until tail went to the engine, round 11). A folded engine costs no column: its disclosure
+   beneath it, rows 3–7: mix, then two pads of two cells each (round 11;
+   four one-cell rows before that). A folded engine costs no column: its disclosure
    sits in the section header line (panel.js moves it there), and its rows,
    when unfolded, head a column of their own under the .group-cap caption.
    With the engines folded the six effect columns fit 1634 px, measured:
@@ -728,11 +778,17 @@ select {
    of its eight cells. The colour column is the hue's knob, one pad, the
    split, and (round 11) the red, green and blue levels: seven of its eight.
    A pad row is two cells tall, so its label may take two lines ("zoom ·
-   twist") in a narrower label column — 66 px instead of 98 — which is what
+   twist") in a narrower label column — 70 px instead of 98 — which is what
    lets the 50 px square and the two fields fit a 204 px column without the
    fields pushing out into the gutter (round 10; at 204 px the drift pad's
-   fields had been 10 px out since round 8). */
-:root[data-layout='mixer'] .row.pad-row { grid-row: span 2; height: 56px; margin: 0 -4px; grid-template-columns: 66px 1fr 58px; }
+   fields had been 10 px out since round 8). 70 since round 11: the widest
+   word a pad label breaks into is "direction", 67 px (it was 66 while
+   "zoom ·" was the widest).
+   Round 11's pads: the flow column is the aim pad — round, the same 50 px —
+   then flow scale and flow speed, four of its eight cells; the Audio column
+   is its header (two cells), mix, the dry · wash pad and the wobble pad,
+   seven of eight. */
+:root[data-layout='mixer'] .row.pad-row { grid-row: span 2; height: 56px; margin: 0 -4px; grid-template-columns: 70px 1fr 58px; }
 :root[data-layout='mixer'] #controls .row.pad-row > label { white-space: normal; line-height: 1.2; }
 :root[data-layout='mixer'] .pad.knob { width: 50px; height: 50px; }
 :root[data-layout='mixer'] .pad-fields { gap: 3px; }

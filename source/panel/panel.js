@@ -84,6 +84,10 @@ const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackT
 // no group and sit under the section header (mix · dry · level · wobble
 // since round 11, when tail went to the engine under the smear's switch):
 // tail, level and wobble still answer to that switch wherever they live.
+// Round 11's pads put dry and level on one surface (dry · wash) and the
+// wobble's rate and depth on another. The wobble pad's two keys are both
+// smear keys, so it hides whole; of the dry · wash pad's two only level is,
+// so with the smear off that pad stays and plays dry alone (setGated).
 const AUDIO_ONLY = [
   'audioMix',
   'audioDirect',
@@ -91,6 +95,7 @@ const AUDIO_ONLY = [
   'audioFeedback',
   'audioFbDecay',
   'audioFbReturn',
+  'audioFbWobbleRate',
   'audioFbWobble',
   'audioFbClear',
   'audioFbClearS',
@@ -103,6 +108,7 @@ const AUDIO_ONLY = [
 const AUDIO_FB_ONLY = [
   'audioFbDecay',
   'audioFbReturn',
+  'audioFbWobbleRate',
   'audioFbWobble',
   'audioFbClear',
   'audioFbClearS',
@@ -146,7 +152,8 @@ const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 // The flow shape knobs only mean anything while curl (`flowAmount`) is
 // above zero (data-gate="flow": the gate keeps the group's name). Scale and
 // speed sit in the flow group, right under the curl row that gates them
-// (round 9); flow mode is in the folded engine, so with curl at 0 it is
+// (round 9; curl is the radius of the aim pad since round 11, so "curl at
+// 0" is the point at the rim); flow mode is in the folded engine, so with curl at 0 it is
 // hidden twice. One exception: flow mode is also the direction's quantizer
 // (round 8 part 2: facets turns the sort in 45° steps, paths glides), so it
 // stays in reach whenever the direction is off 0, curl or no curl.
@@ -369,8 +376,9 @@ function fireTrigger(key) {
 }
 
 // --- Knobs (round 8 part 2): one value played as a rotary ---
-// The direction (`angle`) is an angle to point, not an amount to push, so
-// its knob cell is a dial: a ring with a tick at 0 (the top) and a pointer
+// An angle is something to point, not an amount to push, so its knob cell
+// is a dial (the mirror angle, the hue; the direction was the first, and
+// since round 11 is the bearing of the polar aim pad instead): a ring with a tick at 0 (the top) and a pointer
 // at the value, clockwise. Like the pad, the state lives in a hidden range
 // input (inputs[key]), so setUI, currentValues, presets, resetParam,
 // setGated and attachNumberField treat it exactly as a slider; the value
@@ -529,12 +537,35 @@ function buildKnobRow(def) {
 // subscriber treat the pair exactly as two sliders. The value cell holds
 // one small typed field per key (x above y).
 // The dot repaints from the holders whenever either key renders.
+//
+// Two forms (round 11). The Cartesian pad reads the point across and up:
+// x left → right, y bottom → top, a faint cross at zero. The POLAR pad
+// (`polar: true` in PADS; the aim pad, direction · curl) is round and reads
+// the point by bearing and distance: x is the key on the bearing, clockwise
+// from up, wrapping; y the key on the radius, read inward — the rim is its
+// min, the centre its max. Only the geometry and the arrows differ; the
+// holders, the fields, the gates, presets and reset are the same code.
 const PAD_HINT =
   'Drag the point; focused, arrows nudge it (shift ×10). Double-click the name or the pad to put both back to the marked preset.';
+const POLAR_HINT =
+  'Drag the point; ←/→ turn it, ↑/↓ move it out and in (shift ×10). Double-click puts both back.';
+// The polar pad's dead centre: inside it the pointer cannot say which way
+// it points, so the bearing stays as it was (no flicker passing through the
+// middle) and the radius key is simply at the centre's value. 4% of the
+// radius, and never less than a pixel and a half — on the mixer's 50 px pad
+// 4% is under one pixel, which would leave "all current" a one-pixel target;
+// 1.5 px makes it the centre pixel and the eight around it.
+const POLAR_DEAD = 0.04;
+const POLAR_DEAD_PX = 1.5;
+// key → the function that redraws its pad (the dot, and which axis is
+// locked), for setGated: a gate changes what the pad shows without any
+// value changing.
+const padPaint = {};
 
 function buildPadRow(pad) {
   const dx = defByKey[pad.x];
   const dy = defByKey[pad.y];
+  const polar = !!pad.polar;
   const axes = [
     ['x', dx],
     ['y', dy],
@@ -555,13 +586,22 @@ function buildPadRow(pad) {
   label.textContent = pad.label;
 
   const surface = document.createElement('div');
-  surface.className = 'pad knob';
+  surface.className = polar ? 'pad knob polar' : 'pad knob';
   surface.setAttribute('role', 'group');
   surface.setAttribute('aria-label', pad.label);
   surface.tabIndex = 0;
   surface.dataset.tip = pad.tip;
-  surface.dataset.hint = PAD_HINT;
+  surface.dataset.hint = polar ? POLAR_HINT : PAD_HINT;
   surface.dataset.param = row.dataset.param;
+  // The polar pad's needle: a faint line from the centre to the rim along
+  // the bearing, so the direction still reads when the dot sits on the
+  // centre. The dot rides it.
+  let spoke = null;
+  if (polar) {
+    spoke = document.createElement('span');
+    spoke.className = 'pad-spoke';
+    surface.appendChild(spoke);
+  }
   const dot = document.createElement('span');
   dot.className = 'pad-dot';
   surface.appendChild(dot);
@@ -569,10 +609,14 @@ function buildPadRow(pad) {
   // Where each axis is in its range, 0..1, from a view value.
   const frac = (def, view) => (view - def.min) / (def.max - def.min);
   const clamp01 = (n) => Math.min(1, Math.max(0, n));
-  // The cross marks zero on each axis (the middle, for a symmetric range).
-  const zero = (def) => (def.min <= 0 && def.max >= 0 ? frac(def, toView(def, 0)) : 0.5);
-  surface.style.setProperty('--zx', `${zero(dx) * 100}%`);
-  surface.style.setProperty('--zy', `${(1 - zero(dy)) * 100}%`);
+  // The cross marks zero on each axis: the middle of a symmetric range, the
+  // near edge of a range that starts at zero or never reaches it (dry ·
+  // wash and the wobble have their origin in the bottom-left corner).
+  const zero = (def) => frac(def, toView(def, Math.min(def.max, Math.max(def.min, 0))));
+  if (!polar) {
+    surface.style.setProperty('--zx', `${zero(dx) * 100}%`);
+    surface.style.setProperty('--zy', `${(1 - zero(dy)) * 100}%`);
+  }
 
   const holders = {};
   for (const [, def] of axes) {
@@ -588,6 +632,12 @@ function buildPadRow(pad) {
     holders[def.key] = h;
     inputs[def.key] = h;
   }
+  // An axis whose key is gated while the other is not (the wash, with the
+  // smear off) is LOCKED: the pad stays for the live axis, the locked one
+  // takes no pointer, arrow or reset, and its dot rests at that axis's
+  // zero — what is heard — until the gate lifts and the stored value shows
+  // again. (setGated disables the holder; with both gated the row hides.)
+  const locked = (def) => holders[def.key].disabled;
 
   const fields = document.createElement('div');
   fields.className = 'value pad-fields';
@@ -611,31 +661,75 @@ function buildPadRow(pad) {
     valueEls[def.key] = f;
   }
 
-  const paint = () => {
-    const fx = clamp01(frac(dx, Number(holders[dx.key].value)));
-    const fy = clamp01(frac(dy, Number(holders[dy.key].value)));
-    dot.style.left = `${fx * 100}%`;
-    dot.style.top = `${(1 - fy) * 100}%`;
-  };
+  // Polar geometry. The bearing is the x key as a fraction of its circle
+  // (0–359 by 1 is 360 steps: the span includes the step, as settle's
+  // does), clockwise from up; the reach is how far out the dot sits, 0 at
+  // the centre and 1 at the rim — the y key read inward, so its min is the
+  // rim.
+  const circle = dx.max - dx.min + (Number(dx.step) || 1);
+  const degreesOf = (view) => ((view - dx.min) * 360) / circle; // exact for whole degrees
+  const reachOf = (view) => 1 - clamp01(frac(dy, view));
+
+  const paint = polar
+    ? () => {
+        const deg = degreesOf(Number(holders[dx.key].value));
+        const a = (deg * Math.PI) / 180;
+        const r = reachOf(Number(holders[dy.key].value));
+        dot.style.left = `${50 + Math.sin(a) * r * 50}%`;
+        dot.style.top = `${50 - Math.cos(a) * r * 50}%`;
+        spoke.style.transform = `rotate(${deg}deg)`;
+      }
+    : () => {
+        const fx = locked(dx) ? zero(dx) : clamp01(frac(dx, Number(holders[dx.key].value)));
+        const fy = locked(dy) ? zero(dy) : clamp01(frac(dy, Number(holders[dy.key].value)));
+        dot.style.left = `${fx * 100}%`;
+        dot.style.top = `${(1 - fy) * 100}%`;
+        const lock = locked(dx) ? 'x' : locked(dy) ? 'y' : '';
+        if (lock) surface.dataset.locked = lock;
+        else delete surface.dataset.locked;
+      };
   onRender(dx.key, paint);
   onRender(dy.key, paint);
+  padPaint[dx.key] = paint;
+  padPaint[dy.key] = paint;
 
-  // A view value onto one axis: snapped on the stored grid, written, shown.
+  // A view value onto one axis: settled on the stored grid (snapped, and
+  // brought round if the def wraps), written, shown.
   const put = (def, view) => {
-    const v = quantize(def, fromView(def, view));
+    if (locked(def)) return;
+    const v = settle(def, fromView(def, view));
     queueWrite(def.key, v);
     setUI(def.key, v);
   };
 
-  // x left → right is min → max; y bottom → top, so up is up. Measured
-  // inside the border, where the dot travels.
-  const fromPointer = (e) => {
-    const r = surface.getBoundingClientRect();
-    const fx = clamp01((e.clientX - r.left - surface.clientLeft) / surface.clientWidth);
-    const fy = clamp01(1 - (e.clientY - r.top - surface.clientTop) / surface.clientHeight);
-    put(dx, dx.min + fx * (dx.max - dx.min));
-    put(dy, dy.min + fy * (dy.max - dy.min));
-  };
+  // Measured inside the border, where the dot travels. Cartesian: x left →
+  // right is min → max; y bottom → top, so up is up. Polar: the pointer's
+  // bearing from the centre is the direction and its distance the reach;
+  // past the rim the reach stops at 1 while the bearing still follows, and
+  // inside the dead centre the bearing is left alone.
+  const fromPointer = polar
+    ? (e) => {
+        const r = surface.getBoundingClientRect();
+        const rx = surface.clientWidth / 2;
+        const ry = surface.clientHeight / 2;
+        if (!rx || !ry) return; // not laid out: nothing to measure against
+        const px = (e.clientX - r.left - surface.clientLeft - rx) / rx;
+        const py = (e.clientY - r.top - surface.clientTop - ry) / ry;
+        const reach = Math.hypot(px, py);
+        if (reach < Math.max(POLAR_DEAD, POLAR_DEAD_PX / rx)) {
+          put(dy, dy.max);
+          return;
+        }
+        put(dx, dx.min + (Math.atan2(px, -py) / (2 * Math.PI)) * circle);
+        put(dy, dy.max - Math.min(1, reach) * (dy.max - dy.min));
+      }
+    : (e) => {
+        const r = surface.getBoundingClientRect();
+        const fx = clamp01((e.clientX - r.left - surface.clientLeft) / surface.clientWidth);
+        const fy = clamp01(1 - (e.clientY - r.top - surface.clientTop) / surface.clientHeight);
+        put(dx, dx.min + fx * (dx.max - dx.min));
+        put(dy, dy.min + fy * (dy.max - dy.min));
+      };
   let dragging = null;
   surface.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || dragging !== null) return;
@@ -663,13 +757,23 @@ function buildPadRow(pad) {
   surface.addEventListener('pointerup', release);
   surface.addEventListener('pointercancel', release);
 
-  // Arrows nudge one step on their own axis (shift ×10).
-  const NUDGE = {
-    ArrowLeft: [dx, -1],
-    ArrowRight: [dx, 1],
-    ArrowDown: [dy, -1],
-    ArrowUp: [dy, 1],
-  };
+  // Arrows nudge one step (shift ×10), and they follow the surface, not the
+  // number. Cartesian: each on its own axis. Polar: ←/→ turn the bearing
+  // (wrapping), ↑ moves the dot outward and ↓ inward — so ↑ LOWERS the
+  // radius key, whose min is the rim.
+  const NUDGE = polar
+    ? {
+        ArrowLeft: [dx, -1],
+        ArrowRight: [dx, 1],
+        ArrowDown: [dy, 1],
+        ArrowUp: [dy, -1],
+      }
+    : {
+        ArrowLeft: [dx, -1],
+        ArrowRight: [dx, 1],
+        ArrowDown: [dy, -1],
+        ArrowUp: [dy, 1],
+      };
   surface.addEventListener('keydown', (e) => {
     const nudge = NUDGE[e.key];
     if (!nudge) return;
@@ -679,11 +783,12 @@ function buildPadRow(pad) {
     put(def, Number(holders[def.key].value) + sign * step);
   });
 
-  // Double-click the name or the pad: both keys back to the marked preset.
+  // Double-click the name or the pad: both keys back to the marked preset
+  // (a locked axis is out of reach, like a hidden row, and stays).
   // The typed fields keep double-click for selecting their text.
   row.addEventListener('dblclick', (e) => {
     if (e.target.closest('input.value.num')) return;
-    for (const [, def] of axes) resetParam(def.key);
+    for (const [, def] of axes) if (!locked(def)) resetParam(def.key);
   });
 
   row.append(label, surface, fields);
@@ -1243,15 +1348,34 @@ function syncFor(key) {
 // off. A gated row is hidden (and disabled, so nothing can reach it by
 // keyboard either); `data-gate` records why, for the harness and for anyone
 // reading the DOM.
+//
+// A pad's row stands for two keys, and they need not share a gate (round
+// 11: dry is live with the smear off, the wash is not). So a pad row hides
+// only when BOTH its keys are gated, recording the first key's gate; when
+// one is, the pad stays for the live axis and the gated one folds away on
+// its own — its typed field hidden (hidden, not greyed, like a row), its
+// holder disabled, which the pad reads as a locked axis.
+const gates = {}; // key → the GATE name hiding it, or null
 function setGated(key, gate) {
   const gated = !!gate;
+  gates[key] = gate || null;
   inputs[key].disabled = gated;
   if (inputs[key].button) inputs[key].button.disabled = gated; // a trigger's face
   const value = valueEls[key];
   if (value.tagName === 'INPUT') value.disabled = gated;
   const row = rowEls[key];
-  row.hidden = gated;
-  if (gated) row.dataset.gate = gate;
+  let rowGate = gate || null;
+  const padKeys = row.dataset.keys?.split(' ');
+  if (padKeys) {
+    const cell = value.closest('.pad-field');
+    cell.hidden = gated;
+    if (gated) cell.dataset.gate = gate;
+    else delete cell.dataset.gate;
+    rowGate = padKeys.every((k) => gates[k]) ? gates[padKeys[0]] : null;
+    padPaint[key]?.();
+  }
+  row.hidden = !!rowGate;
+  if (rowGate) row.dataset.gate = rowGate;
   else delete row.dataset.gate;
 }
 

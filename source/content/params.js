@@ -142,6 +142,10 @@ export const DEFAULTS = {
                         // hard to live with for hours. Was coupled to driftY;
                         // detangled 2026-08-12 — audio knobs only, so performing
                         // the video never bends the sound.
+  audioFbWobbleRate: 0.1,
+                        // the wobble's speed in Hz, 0.1–8 (round 11, the
+                        // wobble pad's x). 0.1 is the fixed rate it always
+                        // had, so the resting sound is unchanged.
   audioFbClear: false,  // the smear never clears by default: gain < 1 IS its decay
   audioFbClearS: 1,     // when clearing is on: fade the wash over ~this long; 0 = hard cut
   audioFbClearMinS: 1,  // when clearing is on: the smear's own keyframe window,
