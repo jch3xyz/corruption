@@ -97,14 +97,16 @@ function tier1() {
       resetMinS: 2, // a tight visual keyframe window
       resetMaxS: 3,
       audioFbWobble: 0.2,
+      audioFbWobbleRate: 3,
       audioFbClearMinS: 5,
       audioFbClearMaxS: 9,
     });
     const leaked = ['driftY', 'resetMinS', 'resetMaxS'].filter((k) => k in wp);
     check(
-      'detangle: visual sliders never reach the worklet',
+      'detangle: visual sliders never reach the worklet (the wobble rate is an audio key)',
       leaked.length === 0 &&
         wp.wobble === 0.2 &&
+        wp.wobbleRate === 3 &&
         wp.clearMinS === 5 &&
         wp.clearMaxS === 9
     );
@@ -124,6 +126,18 @@ function tier1() {
     check(
       `detangle, exhaustive: no visual key moves the worklet surface (${moved.join(', ') || 'none move'})`,
       moved.length === 0
+    );
+  }
+
+  // …and the converse for the wobble rate (round 11): its stored key
+  // reaches the worklet, unrenamed in meaning, and moves nothing else.
+  {
+    const base = workletParams(DEFAULTS);
+    const wp = workletParams({ ...DEFAULTS, audioFbWobbleRate: 4 });
+    const others = Object.keys(base).filter((k) => k !== 'wobbleRate' && wp[k] !== base[k]);
+    check(
+      `detangle: audioFbWobbleRate maps to the worklet's wobbleRate and nothing else (resting ${base.wobbleRate} Hz)`,
+      base.wobbleRate === 0.1 && wp.wobbleRate === 4 && others.length === 0
     );
   }
 }
@@ -359,6 +373,7 @@ async function tier2() {
 
   await tier2Specificity();
   await tier2Resting();
+  await tier2WobbleRate();
 }
 
 // --- Tier 2b: does the source survive? --------------------------------------
@@ -611,6 +626,149 @@ async function tier2Resting() {
     check('resting state: digital silence in → exact zeros out', peakOf(out) === 0);
   } catch (e) {
     check(`resting-state silence render (${e.message})`, false);
+  }
+}
+
+// --- Tier 2d: the wobble's rate ---------------------------------------------
+//
+// Round 11 gave the smear's wobble a rate (`wobbleRate`, Hz, 0.1…8; stored as
+// audioFbWobbleRate). It was a 0.1 Hz constant, so 0.1 must change nothing.
+
+// Fraction of spectral energy (Hann, 8192-point, averaged) farther than
+// `halfBand` Hz from `hz`. A steady sine through a wobbling delay comes back
+// frequency-modulated: the Doppler deviation is f0 · base · depth · 2π · rate,
+// so at a fixed depth a faster wobble throws more energy off the carrier.
+function offCarrierShare(buf, hz, halfBand, skipS) {
+  const N = 8192;
+  const fft = createFFT(N);
+  const re = new Float32Array(N);
+  const im = new Float32Array(N);
+  const acc = new Float64Array(N / 2);
+  let frames = 0;
+  for (let off = Math.round(skipS * SR); off + N <= buf.length; off += N / 2) {
+    for (let i = 0; i < N; i++) {
+      re[i] = buf[off + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+      im[i] = 0;
+    }
+    fft.forward(re, im);
+    for (let k = 0; k < N / 2; k++) acc[k] += re[k] * re[k] + im[k] * im[k];
+    frames++;
+  }
+  if (!frames) return 0;
+  let off = 0;
+  let all = 0;
+  for (let k = 1; k < N / 2; k++) {
+    all += acc[k];
+    if (Math.abs(k * (SR / N) - hz) > halfBand) off += acc[k];
+  }
+  return off / (all || 1);
+}
+
+async function tier2WobbleRate() {
+  const RESTING = workletParams(DEFAULTS);
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const peakOf = (buf) => buf.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  const probe = () => {
+    seed = 4242;
+    return syllabic(0.25);
+  };
+  const without = (o, k) => {
+    const c = { ...o };
+    delete c[k];
+    return c;
+  };
+
+  // (1) The default is unchanged: 0.1 Hz said out loud renders the same
+  // samples as the rate left unsaid (the worklet's own default), at the
+  // resting depth and at full depth, where any change in the LFO would show.
+  try {
+    let ok = true;
+    for (const depth of [RESTING.wobble, 0.4]) {
+      const unsaid = await renderThrough(without({ ...RESTING, wobble: depth }, 'wobbleRate'), probe(), 4);
+      const said = await renderThrough({ ...RESTING, wobble: depth, wobbleRate: 0.1 }, probe(), 4);
+      ok = ok && same(unsaid.out, said.out);
+    }
+    check('wobble rate: 0.1 Hz explicit = the rate omitted, sample for sample (depth 0.01 and 0.4)', ok);
+  } catch (e) {
+    check(`wobble-rate default render (${e.message})`, false);
+  }
+
+  // (2) The rate is real. A steady 440 Hz sine through the smear alone (dry 1,
+  // body amount 0, so the body passes it untouched; short tail so the loop
+  // doesn't pile up), wobble depth 0.1: at 0.1 Hz the echo's pitch drifts by
+  // at most ±2% (±10 Hz); at 4 Hz it swings by up to ±88%. Measured: the share
+  // of output energy more than 40 Hz from the carrier.
+  try {
+    const SMEAR = {
+      direct: 1, bodyMix: 0, sustain: 2, drive: 1,
+      fb: true, fbDecay: 0.8, fbReturn: 1, fbClear: false, wobble: 0.1,
+    };
+    const sine = (data) => {
+      for (let i = 0; i < data.length; i++) data[i] = 0.2 * Math.sin((2 * Math.PI * 440 * i) / SR);
+    };
+    const slow = await renderThrough({ ...SMEAR, wobbleRate: 0.1 }, sine, 4);
+    const fast = await renderThrough({ ...SMEAR, wobbleRate: 4 }, sine, 4);
+    let dsum = 0;
+    for (let i = 0; i < slow.out.length; i++) dsum += (fast.out[i] - slow.out[i]) ** 2;
+    const drms = Math.sqrt(dsum / slow.out.length);
+    check(`wobble rate: 0.1 Hz and 4 Hz renders differ (delta rms ${drms.toFixed(5)})`, drms > 1e-3);
+    const sSlow = offCarrierShare(slow.out, 440, 40, 1);
+    const sFast = offCarrierShare(fast.out, 440, 40, 1);
+    check(
+      `wobble rate: the faster wobble modulates faster — energy > 40 Hz off a 440 Hz carrier ${(100 * sSlow).toFixed(2)}% at 0.1 Hz → ${(100 * sFast).toFixed(2)}% at 4 Hz (depth 0.1)`,
+      sFast > 0.05 && sFast > 5 * sSlow
+    );
+  } catch (e) {
+    check(`wobble-rate modulation render (${e.message})`, false);
+  }
+
+  // (3) At depth 0 the rate is inert: the delay is pinned at 0.35 s, so any
+  // rate renders the same samples.
+  try {
+    const a = await renderThrough({ ...RESTING, wobble: 0, wobbleRate: 0.1 }, probe(), 3);
+    const b = await renderThrough({ ...RESTING, wobble: 0, wobbleRate: 8 }, probe(), 3);
+    const c = await renderThrough({ ...RESTING, wobble: 0, wobbleRate: 2.7 }, probe(), 3);
+    check('wobble rate: depth 0 makes the rate inert (0.1, 2.7 and 8 Hz identical)', same(a.out, b.out) && same(a.out, c.out));
+  } catch (e) {
+    check(`wobble-rate depth-0 render (${e.message})`, false);
+  }
+
+  // (4) The far corner: 8 Hz at depth 0.4 drives the read point faster than
+  // real time (the tap runs backwards through the line for part of each
+  // cycle). Full-scale resonant drive, the longest tail, the full return:
+  // finite and under the soft clip. Out-of-range rates clamp (1000 → 8,
+  // −5 and NaN → 0.1) rather than reaching the LFO.
+  try {
+    const loud = (data) => {
+      for (let i = 0; i < data.length; i++) {
+        let v = 0;
+        for (const f of BODY_FUNDAMENTALS) v += Math.sin((2 * Math.PI * f * i) / SR) / 3;
+        data[i] = v;
+      }
+    };
+    const CORNER = { ...RESTING, wobble: 0.4, wobbleRate: 8, fbDecay: 0.999, fbReturn: 1 };
+    const { out } = await renderThrough(CORNER, loud, 4);
+    const peak = peakOf(out);
+    const tail = rmsOf(out, 3 * SR, SR);
+    check(
+      `wobble rate: 8 Hz × depth 0.4 under full-scale drive stays finite and under the soft clip (peak ${peak.toFixed(3)} ≤ 0.5, last-second rms ${tail.toFixed(3)})`,
+      out.every(Number.isFinite) && peak <= 0.5 && tail > 1e-4
+    );
+
+    const at = (rate) => renderThrough({ ...RESTING, wobble: 0.4, wobbleRate: rate }, probe(), 2);
+    // Sequential: probe() reseeds the LCG, and the input is built after an
+    // await inside renderThrough, so parallel renders would interleave it.
+    const hi = await at(1000);
+    const top = await at(8);
+    const lo = await at(-5);
+    const nan = await at(NaN);
+    const bottom = await at(0.1);
+    check(
+      'wobble rate: out-of-range rates clamp (1000 → 8 Hz; −5 and NaN → 0.1 Hz)',
+      same(hi.out, top.out) && same(lo.out, bottom.out) && same(nan.out, bottom.out)
+    );
+  } catch (e) {
+    check(`wobble-rate corner render (${e.message})`, false);
   }
 }
 
