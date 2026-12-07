@@ -1752,3 +1752,500 @@ right of centre down and one above it right; a quarter turn on 96 × 48
 keeps radius 16.0. **Not verified:** real footage, the extension in real
 Chrome, the ranges by eye.
 
+---
+
+# Round 11: the fresh user — cuts, ranges, pads, the lift again (2026-12-07)
+
+John came back with notes on every control outside the engines, written
+"from the perspective of a fresh user": "Lots of knobs, all foreign to me
+at first, pressure to perform, lack of understanding, feeling of
+overwhelm, confusion. As a user I wish there were fewer things to look at
+and more visual hierarchy to guide my attention." Before any of that:
+"It's still not lifting the page above it." As in round 9, evidence from
+use outranks the heuristics; this round is his notes applied, in the
+order he gave them, and the heuristics are the yardstick for the
+trade-offs. Branch `round-11`, version 0.11.0.
+
+## The field data
+
+| Group | Control | John |
+|---|---|---|
+| sort | amount | "Very impactful, dry-wet is always a necessary knob" |
+| | sort by | "Somewhat interesting, effect not necessarily noticeable to the undiscerning eye. Probably don't need." |
+| | jitter | "Impactful knob… not the most exciting effect. I'm on the fence with it." |
+| | edges | "One of the most impactful knobs here, but range is too large… in the positive direction, the effect is high impact until you push past ~.1 and then past that it's almost as if the entire glitch effect has turned off… I rarely ever go in the negative direction because it's hard to tell the difference between being 'anti-edges' and just having the edge effect at 0." |
+| | follow motion | "One of the most impactful knobs here… the range is too big and it's pretty much never useful to raise it above ~.5, most of the time it's operating ~0-0.25." |
+| flow | direction | "Flow direction is nice, it would be better as an XY pad" |
+| | flow | "a really nice control, it should have a different name though because I always get confused on what it actually does… My initial suggestion is to call it 'Curl'." |
+| | flow scale | "Impactful but not often reached for… increasing the scale reveals a uniform almost tiled flow field… On the fence about improving it or removing it." |
+| | flow speed | "willing to leave it for now and play with it more" |
+| feedback | feedback | integral, but "the various controls can get confusing as some of them only effect the feedback and some of them effect the sorting" |
+| | trail | "solid, necessary" |
+| | blend | "Great effect, dropdown is nice" |
+| | blend amount | "On the fence only because it's usually all the way up" |
+| | clear buffer | "I've never cleared the buffer" |
+| transform, colour | drift, zoom · twist, split | "Another example of XY pads being fun" |
+| transform | mirrors | "Amazing" |
+| | mirror angle | "Cool… something I would want to automate with absTime or an LFO… There are other parameters where it's occurred to me that it would be nice if I were able to automate their motion." |
+| colour | hue | "Impactful, on the fence about its implementation… boiling down color manipulation to a single knob colorizer is overly simplistic not as fun to play with." |
+| audio | mix | "Very impactful" |
+| | dry | "Very impactful, allows me to make the original more or less intelligible while I'm distorting it" |
+| | tail | "I never really am reaching for it… I tend to keep it all the way up" |
+| | level | "Between Mix, Dry, and Level all being individual knobs it gets confusing which one I want to turn to… maybe these can all be integrated somehow" |
+| | wobble | "I wonder if there's opportunity for an XY pad where one axis distorts time and the other distorts pitch? Just an idea." |
+
+## Decided in the conversation
+
+In order, his words where they decided something:
+
+- **Edges.** Shown a table of what each stretch of the old slider did
+  (below): "Okay that makes sense. Continue."
+- **Curl, and only curl.** Asked whether flow scale and flow speed should
+  be renamed with it: "Flow scale and Flow speed still make sense to me."
+- **No automation yet.** A "spin" gesture was proposed — knobs that turn
+  themselves at a set rate, for mirror angle first: "don't do this yet,
+  we'll address potential automation features later." Deferred, not
+  rejected.
+- **Hue → RGB.** "I think I'd rather have access to the RGB in some
+  way." Offered three level faders in its place or beside it: "Beside
+  hue."
+- **Follow motion.** "Does follow motion only apply to feedback? It's
+  only available when feedback is on." Told it gates the sort, and was
+  hidden only because its motion reading was computed in the feedback
+  step: "Yes, decouple it."
+
+Left alone at his word: jitter, flow speed, blend amount (each "on the
+fence" or "leave it for now").
+
+## What landed
+
+Eight commits, one per verified iteration.
+
+| Commit | From | What happened |
+|---|---|---|
+| `36148b0` | "It's still not lifting the page above it." | **The lift's second way**: where padding cannot lengthen the page (YouTube), one invisible element past the document's end. See *The lift, again*. Version 0.11.0. |
+| `7a78a99` | edges: "range is too large" | **The edges slider rescaled** onto the band real edges live in, so both halves spend their whole travel doing something. See *The edges scale*. |
+| `e37c129` | sort by, clear buffer, tail: not played | **Three rows leave the face**: sort by heads the Video engine; clear buffer goes to the Video engine beside the clear rhythm it interrupts; tail goes to the Audio engine under the smear switch that gates it. |
+| `e37c129` | flow: "call it 'Curl'" | **The `flowAmount` row is labelled curl.** Only that row; the group, flow scale, flow speed and flow mode keep their names; the key is unchanged. |
+| `e37c129` | follow motion: "never useful to raise it above ~.5" | **0–0.5 at step 0.005**: half the travel at twice the resolution, so the 0–0.25 he works in is half the slider instead of a quarter. |
+| `8dd56f6` | hue: "I'd rather have access to the RGB" | **Red, green and blue levels at output, beside hue** (`gainR`/`gainG`/`gainB`). See *The levels*. |
+| `be1118c` | "Yes, decouple it." | **Follow motion works with feedback off.** See *Follow motion, decoupled*. |
+| `73e97de` | flow scale: "a uniform almost tiled flow field" | **The flow field loses its grid.** See *The flow field*. |
+| `796a738` | wobble: "one axis distorts time and the other distorts pitch" | **The smear's wobble has a rate** (0.1–8 Hz; 0.1 is the old fixed rate, sample for sample). No row yet: the key and its pad came next. |
+| `5d88093` | "Another example of XY pads being fun"; "Mix, Dry, and Level… confusing" | **Three pads**: direction · curl (the first polar pad), dry · wash, wobble (rate × depth). See *The pads*. |
+
+## The lift, again
+
+**Why round 9's lift did nothing on YouTube.** Measured on the live watch
+page in a browser: `<html>` and `<body>` compute to 0 px tall; the whole
+app, `ytd-app`, is `position: absolute` with `min-height: 100%` inside a
+`<body>` that has `overflow-y: scroll`. The document scrolls, so the lift
+tried — but bottom padding on a 0 px root sits unseen at the top, and the
+document grew by 0 px. Round 9's self-check (the page must grow by
+exactly the strip's height) then took the padding back, every time. On
+the site John uses most, the lift had never done anything. The harness
+had no layout like it. An element placed past the end lengthened the same
+document by exactly 240 px.
+
+**The second way.** `createLift` (`strip.js`) now tries two things in
+order, only where the root scrolls:
+
+1. **Pad** — round 9's two declarations on `<html>`, unchanged.
+2. **Spacer** — only where padding did not lengthen the page. One empty
+   `<deflection-lift>` element, a child of `<html>` like the strip
+   itself, `visibility: hidden`, `pointer-events: none`, `aria-hidden`,
+   absolutely positioned just past the document's end with the strip's
+   height. Scrollable overflow is all it adds; nothing of the page's is
+   styled except `scroll-padding-bottom`, as in the first way. It is
+   verified the same way (the document must grow by exactly the strip's
+   height, or it goes).
+
+The spacer needs two things the padding did not:
+
+- **A clock.** A 0 px root never fires a resize, whatever the app inside
+  it does, so while the lift is not standing on padding the strip
+  re-judges it every 2 s (a sync that changes nothing reads two numbers
+  and writes none). That keeps the spacer at the end of a page that grows
+  (YouTube's comments load as you scroll) and puts it back if the page
+  throws it out.
+- **Restraint at the end.** Whether the page got shorter can only be read
+  with the spacer out of the way, which shortens the document for a
+  moment; a layout in that moment pulls a reader who is resting at the
+  very end back up. So it is not re-measured while the view reaches the
+  spacer.
+
+A root pinned at `height: 100%` under overflowing content — round 9's
+"stays covered" case — is lifted the same way now. New fixture
+`test/fixtures/lift/abs.html` (the YouTube layout as measured); the lift
+matrix gains that layout and an unguarded-spacer technique row, which
+shows why the guard matters (unguarded, it lengthens any document,
+app shells included).
+
+**What this still does not do, and John was told plainly.** It is still
+only the END of the page. What he asked for is the page ending where the
+strip begins, everything above it, nothing behind it. That needs a real
+viewport change, and a content script cannot make one (round 9, *The
+lift*: fixed positioning, `100vh` and the scrollport all hang from the
+viewport). The two homes that do resize the page:
+
+- **The side panel** — built, one choice away under *panel lives in*. It
+  resizes the page sideways rather than from below, and **a tab share
+  does not capture it**.
+- **The docked window** — assessed in round 9, not built: the page's
+  window shrinks and the panel sits flush under it. Only a whole-screen
+  share shows it.
+
+Recommendation given: build the docked window only if he shares the
+whole screen in his sets. **He has not answered; it stays open.**
+
+## The edges scale
+
+**Why his notes read the way they did.** The stored `edgeGate` went to
+the shader as the threshold itself, on an edge map that reads 0–1 but
+where real footage almost all sits in 0–0.25 (a soft gradient ~0.12,
+flat colour 0). On the right a pair trades only where both members *and*
+the span midpoint are at least that edgy, so everything happened in
+0…~0.1 and past it hardly anything qualified — "as if the entire glitch
+effect has turned off". On the left the cutoff is `1 + g`, which had to
+fall to about 0.25 before it met any real pixel: nothing visible
+happened until about −0.75, which is "hard to tell… from just having the
+edge effect at 0".
+
+**The rescale.** `edgeGateUniform` (`pipeline.js`) maps the stored −1…1
+onto that band on both sides, and the sort shader is byte-identical:
+
+- right (s = the stored value): trade where e ≥ 0.25·s²; full right is
+  the old +0.25;
+- left (s = its size): trade where e ≤ 0.25·(1 − s)²; just left of 0
+  only edges over ~0.25 hold, full left (the old −1) only perfectly flat
+  texels trade;
+- 0 is exactly inert, and no edge pass runs.
+
+The two constants, `EDGE_GATE_SPAN` 0.25 and `EDGE_GATE_CURVE` 2, are a
+by-eye calibration for John to judge on footage, retuned in
+`pipeline.js`, never in the shader. Shown the before column, John: "Okay
+that makes sense. Continue."
+
+| Stretch of the slider | Before (stored value = shader cutoff) | After |
+|---|---|---|
+| 0 | everywhere; no edge pass | the same, bit for bit |
+| right, first part | 0 → ~0.1: all the action, fills dropping out fast | 0 → ~0.63: cutoff 0 → 0.1 — the same action over most of the half |
+| right, the rest | ~0.1 → 1: next to nothing qualifies; reads as off | ~0.63 → 1: cutoff 0.1 → 0.25 — only the strongest outlines shred |
+| left, first part | 0 → ~−0.75: cutoff 1 → 0.25, above every real pixel — no visible change | 0 → −0.5: cutoff 0.25 → ~0.06 — outlines hold first, then softer edges |
+| left, the rest | ~−0.75 → −1: all the action | −0.5 → −1: cutoff ~0.06 → 0 — until only flat areas tear |
+
+(The "after" cutoffs are the formula's values, not measurements on
+footage.)
+
+## The pads
+
+John liked all three pads he had ("Another example of XY pads being
+fun") and asked for two more by name — direction "better as an XY pad",
+and wobble as "one axis distorts time and the other distorts pitch" —
+and named mix, dry and level as one confusion. `5d88093` builds three,
+by a Fable agent:
+
+- **direction · curl** (`PADS.aim`), in the flow column — **the panel's
+  first polar pad**. The same 50 px footprint, round. The dot's bearing
+  is the direction, degrees clockwise from up as before (0 up, 90
+  right); its distance from the centre is **1 − curl**. A tick stands at
+  0 (the top, like the dials'); a faint needle runs from the centre to
+  the rim along the bearing and the dot rides it; a small mark is the
+  centre. At rest (0°, curl 0.5) the dot sits halfway up.
+- **dry · wash** (`PADS.voice`), in Audio under mix: `audioDirect`
+  across, `audioFbReturn` up, both 0–1, so the origin is the bottom-left
+  corner — the body alone — and the cross lies along the left and bottom
+  edges as a graph's axes. Mix stays a slider above it, the master.
+- **wobble** (`PADS.warble`), under it: the new `audioFbWobbleRate`
+  across (0.1–8 Hz, 0.1 at rest), the depth `audioFbWobble` up. The
+  bottom edge is no wobble at any speed.
+
+**Why the radius is 1 − curl, not curl.** Curl 0 is the sort running
+straight the way it is pointed: that is where the direction is most
+plainly the picture, so it is the rim, where a bearing is also easiest
+to set and read. Inward the ribbons curl along the current, and the
+centre is all current. Flow scale and flow speed hide at curl 0 as
+before, which on the pad is the point at the rim. The direction still
+turns the whole streamline pattern at any curl, so the needle keeps the
+bearing readable when the dot is at or near the centre.
+
+**Arrows follow the surface, not the number.** On the polar pad ←/→
+turn the bearing (wrapping) and ↑ moves the dot outward, ↓ inward — so
+**↑ lowers curl**, whose minimum is the rim. Shift ×10, as on every pad.
+
+**Gates.** A pad's two keys need not share a gate, and `setGated` now
+handles that: a pad row hides only when both keys are gated; when one
+is, the pad stays for the live axis and the gated one is **locked** — its
+typed field folded away, its dot at that axis's zero (what is heard),
+no pointer, arrow or reset reaching it, the cursor saying which way the
+point still moves. With the smear off, the wash is gated and dry is not,
+so dry · wash stays and plays dry alone; the wobble pad's keys are both
+smear keys, so it hides whole.
+
+**Open design calls, made by the building agent and flagged for John to
+overrule:**
+
+- the needle on the polar pad;
+- the dead centre: within 4% of the radius (never less than 1.5 px — on
+  the mixer's 50 px pad, the centre pixel and the eight around it) the
+  pointer cannot say which way it points, so the bearing is held and
+  curl snaps to 1;
+- the captions on the typed fields: `°` / `c`, `d` / `w`, `r` / `d`;
+- with the smear off, dry · wash stays and plays dry alone (wash axis
+  locked), and the wobble pad hides;
+- the resting dots on the two audio pads sit half off the edge (dry 0
+  and rate 0.1 are each axis's minimum, so the dot is centred on the
+  border);
+- the word "level" has left the face: the pad is *dry · wash*, its field
+  captioned `w`. The key and its tip are unchanged.
+
+**The wobble's rate** (`796a738`). The smear's delay read point wobbled
+on an LFO fixed at 0.1 Hz. The worklet takes `wobbleRate` (clamped
+0.1–8) in the same expression, so 0.1 is sample for sample the sound it
+always was, and the phase still accumulates per sample, so a rate change
+never jumps the read point. At the far corner (8 Hz, depth 0.4) the read
+point runs **backwards** for part of every cycle and up to ~8× forward
+for the rest: a harsh pitch-and-reverse warble, bounded (the read stays
+0.21–0.49 s behind the write head in a 2 s line, linearly interpolated,
+tanh on write-back as before). John was told before playing it.
+
+## The levels
+
+`8dd56f6`. Round 10 chose one hue knob over a nine-knob channel mixer;
+his notes say the knob is too little to play, and he wanted "access to
+the RGB in some way", **beside** hue. `gainR`, `gainG`, `gainB`: 0–2
+each, 1 at rest, a per-channel multiply and a clamp in the output
+program. **Last**, so the order is now fold · split · hue · levels and
+each fader is the red, green or blue that reaches the screen: with the
+hue at 120, red at 0 takes away what is red on screen (the source's
+blue), not what was red in the source. 0 takes a channel out (the
+picture goes cyan, magenta or yellow), 2 burns it out. At 1/1/1 `present`
+draws with the passthrough as before, bit for bit; a channel at 1 is
+multiplied by exactly 1.0. Output only, like the mirrors and the rest of
+colour: the sort and the trail never see it, stills take it, no gate of
+its own. Three plain slider rows in the colour column, each thumb tinted
+its own channel (muted to the palette) so the block reads at a glance on
+a shared screen.
+
+## Follow motion, decoupled
+
+`be1118c`. Follow motion gates the sort, not the trail. It was hidden
+with feedback off only because the motion reading it needs — |frame −
+previous frame|, decaying, in the accumulator's alpha — was computed
+inside the feedback composite. With feedback off and follow motion above
+0, each frame is now a clean copy that also carries that reading
+(`runMotionCopy`: the composite run as a wire — no drift, no transform,
+blend amount 0 — whose RGB is bit for bit what a reset writes; tier 0
+pins it on the GPU). A fresh bundle resets first, so the first frame
+never reads an empty previous frame as motion. At follow motion 0 the
+job calls `runReset` exactly as before; feedback on is untouched. The
+row answers to the video chip instead of the feedback switch; its tip
+ends "Video only."
+
+**Known:** raising the knob from 0 with feedback off starts with the
+whole picture sorting, then contracts onto what moves in under a second
+(a reset writes alpha 1; the feedback keyframe does the same). Making it
+contract at once would change the feedback keyframe too; not done.
+
+## The flow field
+
+`73e97de`. The field summed two octaves of value noise on lattices
+square to the frame; value noise puts one swirl per lattice cell, so at
+a high flow scale the swirls stood in rows and columns ("a uniform almost
+tiled flow field"). At the resting scale (2.5) two or three cells are in
+view and it read as organic. Now `n2` (`shaders/field.js`) warps its
+domain by a slow offset (about ±0.9 cell, 0.22 waves per cell) and
+samples each octave in its own rotated frame (31° and −22°). Seeds, the
+curl step, the encoding, amount 0 = exact vertical and the
+counter-scroll are unchanged; four noise taps where there were two.
+
+**Rotation alone made it worse**: measured on its own, it raised the
+lattice score to 26.2 from 19.2 before — rotation only tilts the grid.
+The warp is what breaks it. With both, over 16 seeds:
+
+- Swirls per frame unchanged at scale 6 and 12 (25.9 → 25.5, 103.8 →
+  103.2); 3.8 → 4.8 at the resting 2.5.
+- A new tier-0 check pins it: the swirl centres' lattice score at scale
+  12 is 9.8 / 10.0 (the old shader: 22.9 / 22.1; pass under 13).
+
+It was judged from before/after pictures (direction as hue, streamlines
+overlaid) at scale 2.5, 6 and 12 on two seeds, by the building agent and
+by the main session, and the pictures were sent to John. **Two things
+are his to judge on footage:** a few stretched channels where the warp
+squeezes cells, and the morphing now drifting along the rotated axes.
+
+## The panel as it stands (at `5d88093`)
+
+| Section | Group | Rows |
+|---|---|---|
+| Video | sort | amount · jitter · edges · follow motion |
+| | flow | direction · curl (polar pad) · flow scale · flow speed |
+| | feedback | feedback · trail · blend · blend amount |
+| | transform | drift (pad) · zoom · twist (pad) · mirrors · mirror angle |
+| | colour | hue · split (pad) · red · green · blue |
+| | engine (folded) | sort by · ribbons · sort passes · max res · max videos · flow mode · clear buffer · clear min s · clear max s |
+| Audio | (none) | mix · dry · wash (pad) · wobble (pad) |
+| | engine (folded) | smear · tail · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
+
+**Face rows 26 → 23**, counted from `source/panel/defs.js` at `5d88093`
+with a pad as one row and the feedback switch as a row (25 → 22 without
+it): `e37c129` took three (26 → 23), the levels added three (26), the
+pads took three (23). Stored params **49 → 53** (`gainR`, `gainG`,
+`gainB`, `audioFbWobbleRate`). Still six effect columns, in view from
+1634 px: the columns' widths did not change. In the mixer the flow column
+is now its caption, the pad's two cells, flow scale and flow speed; the
+colour column its caption, hue, the split pad's two cells and the three
+levels, seven of eight; Audio its header's two cells, mix and the two
+pads, seven of eight. A pad's label column is 70 px (66 in round 10):
+"direction" is the widest word a pad label breaks into.
+
+Sort by in the engine is still a sort key (it answers to the mediums,
+not to feedback); clear buffer still hides with feedback off; tail still
+hides with smear off; follow motion now hides only with the video chip
+off. **Known cost:** the open Video engine is nine rows plus its
+caption, more than the eight cells a mixer column holds, so its last
+rows wrap into the next column whenever it is unfolded.
+
+## Trade-offs, stated
+
+- **Three rows a fold away** (aesthetic and minimalist design over
+  recognition rather than recall). Sort by, clear buffer and tail are no
+  longer on the face, so a stranger meets fewer knobs — which is what he
+  asked for as a fresh user — and anyone who wants them has to know the
+  engine exists. Each move follows his own use: "probably don't need",
+  "never cleared", "keep it all the way up". The cost lands on the
+  stranger who would have tried sort by; the effect is subtle to the
+  undiscerning eye, his words, so little is lost there.
+- **Clear buffer is a trigger in a fold** (flexibility lost, on
+  purpose). A button is the kind of control that wants to be at hand; it
+  sits beside the clear rhythm it interrupts, where it reads as part of
+  one idea, and he has never used it.
+- **Tail sits in the fold while the wash and the wobble stay out**
+  (minimalism over internal consistency). It sits under the switch that
+  gates it, the same split round 9 accepted for the switch itself.
+- **A row called curl in a group called flow, beside flow scale and flow
+  speed** (match with the real world over consistency and standards).
+  The row now says what it does — the ribbons curl — and the column
+  name, the two shaping rows and the engine's flow mode keep theirs, on
+  John's word: "Flow scale and Flow speed still make sense to me." A
+  stranger reads one name that differs from its neighbours; John reads
+  the knob he kept confusing named for what he sees.
+- **Edges breaks old stored values** (a slider with no dead travel over
+  consistency with what was saved). A value stored or captured in a
+  preset before `7a78a99` means something stronger now: his own −0.25
+  sat in the old dead zone (a cutoff of 0.75) and is now a cutoff of
+  ~0.14. Press **default** or re-set it. A migration would have had to
+  guess which old values were deliberate.
+- **Follow motion's range is cut in half** (efficiency for the performer
+  over the full range). The top half is no longer reachable from the
+  panel; he says it is never useful.
+- **The spacer adds an element to the page** (the page's integrity, a
+  little, for a lift on the site he uses most). Round 9 promised two
+  declarations on `<html>` and nothing else. The spacer is one empty,
+  hidden, inert element, only where padding failed, verified by effect
+  and removed on every way out — but it is a node a page's script can
+  see, and the 2 s clock is work on every such page while the strip is
+  up. A page that throws it out gets it back once per tick.
+- **The lift is still only the end** (visibility of system status: the
+  strip still covers whatever sits under it mid-page). Stated to John
+  rather than implied by the fix.
+- **A second pad form to learn** (consistency and standards against
+  match with the real world). Every pad so far read across and up; the
+  aim pad reads by bearing and distance. A stranger who has learnt the
+  drift pad meets a round one that behaves differently — but a direction
+  is a bearing, and a round surface with a needle says so on sight,
+  where an x/y pair for an angle would have to be decoded.
+- **Arrows follow the surface, so ↑ lowers the number** (match with the
+  real world over consistency with every other control). On the polar
+  pad ↑ moves the dot outward, toward the rim, which is curl's minimum;
+  the typed `c` field goes down as the key goes up. The alternative
+  would have the dot move away from the arrow pressed.
+- **"Level" leaves the face** (match with the real world over
+  consistency with the docs and the past). The pad says *wash*, the
+  thing heard; the stored key is `audioFbReturn`, parameters.md and the
+  tip still say level, and a performer who knew "level" has to find it
+  as the pad's y.
+- **More stored params in a round whose brief was fewer things to look
+  at** (minimalism, honestly counted). The stored params rose 49 → 53:
+  the three levels and the wobble's rate. Rows on the face still fell,
+  26 → 23, because the pads fold two rows into one each and three rows
+  went to the engines; but the levels are three sliders on the face that
+  round 10 did not have. What fell is the number of separate things to
+  look at; what rose is what each one does.
+- **Levels beside hue, not instead of it** (flexibility over
+  minimalism). Two ways to colour the picture, and they interact (the
+  levels act on the hue's result). John chose "Beside hue."
+- **Follow motion's first second with feedback off** (consistency with
+  the feedback keyframe over an instant response): raising it from 0
+  starts with the whole picture sorting.
+
+## Open
+
+- **The docked window**: build it only if he shares the whole screen in
+  sets. Asked; not answered.
+- **Automation** (mirror angle on an LFO or absTime, other knobs in
+  motion): deferred by John, not rejected.
+- **The pads' design calls** (above): the needle, the dead centre's snap
+  to curl 1, the captions, dry-only with the smear off, the resting dots
+  half off the edge, "level" off the face — the building agent's, for
+  him to overrule.
+- **The flow field on footage**: the stretched channels, the drift
+  along rotated axes.
+- **The edges constants by eye** (`EDGE_GATE_SPAN` 0.25,
+  `EDGE_GATE_CURVE` 2).
+- **Feedback vs sort confusion** ("some of them only effect the feedback
+  and some of them effect the sorting"): follow motion no longer hangs on
+  the feedback switch, which removes one case; the rest is for the
+  hierarchy pass below.
+- **Flow scale** — "on the fence about improving it or removing it": the
+  grid is broken up; removal is not decided.
+- **Jitter, flow speed, blend amount**: left as they are, at his word.
+- **"Only one audio effect"** (round 10): still open. The wobble pad
+  gives the wash a second dimension; whether that reads as a second
+  effect is his ear's call.
+
+## In progress (this round, not landed)
+
+- ~~The wobble pad's rate axis is linear~~ — **landed after the sweep:**
+  linear at `5d88093`, it squeezed 0.1–1 Hz into the left ninth of the
+  pad in steps of a whole octave at the bottom. The rate def is now
+  flagged `curve: 'log'` at step 0.01: the pad maps position to
+  min·(max/min)^f, so its middle is 0.89 Hz, not 4.05. Storage, presets,
+  the typed field and the clamp stay in plain Hz; an arrow moves 1% of the
+  travel (shift 10%) and falls back to one grid step where that would
+  snap to the same value, so a press always moves. Every unflagged axis
+  is unchanged. Panel suite 469 → 472.
+- **A visual-hierarchy pass for the fresh user** — one headline per
+  column, the rest quieter — is being drawn and will be shown to John
+  before it is committed.
+
+## How the work was done
+
+Opus agents for the mechanical parts, a Fable agent for the pads (John,
+standing instruction: "Use opus agents for dirty work and Fable agents
+for creative/cognitive work."). Each feature in its own git worktree,
+squash-merged one feature per commit by the main session, every suite
+re-run on the merged tree before each commit. The session was restarted
+mid-round; partial work survived in the worktrees and was finished from
+there.
+
+## Verification
+
+Headless Chrome, `node test/headless.mjs index panel strip text audio`,
+all run together on the merged tree by the main session at `5d88093`
+(the panel count is from the log-axis commit that followed it):
+visual **136/136** (118 at round 10: +6 the edges map pinned and
+containment and permutation re-derived on the new scale, +5 the levels,
++6 follow motion with feedback off, +1 no grid at flow scale 12), panel
+**472/472** (431: +1 the face, +10 the levels, +1 follow motion, +26 the
+pads, +3 the log axis), strip **90/90** (75: the spacer on the YouTube layout — lifted at
+both heights, scroll-into-view above the rail, following the page, put
+back once when the page removes it, gone in fullscreen and back after,
+the root exactly as it was on destroy), text **35/35**, audio **33/33**
+(26: the wobble rate). The 0 px `<html>`/`<body>` and the spacer's
++240 px were measured on the live YouTube watch page. **Not verified:**
+anything in real Chrome — the spacer on the real YouTube inside the
+extension's isolated world (and the page not jumping while the reader
+rests at the end), the edges scale by eye, the pads under a hand, the
+RGB levels and the flow field on footage, the wobble rate by ear, follow
+motion with feedback off on real video.

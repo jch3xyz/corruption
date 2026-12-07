@@ -82,20 +82,24 @@ Quick facts:
   press the panel's **default** preset after changing DEFAULTS (it is never stored).
   Presets A/B/C (`presets`) are snapshots; a row double-click returns to the last-loaded one (`presetBase`).
 - The panel is an instrument, not a form (rebuilt 2026-08-20; regrouped
-  around John's field data in round 9, 2026-12-06): two sections (Video,
+  around John's field data in round 9, 2026-12-06; pruned and padded on
+  his notes as a fresh user in round 11, 2026-12-07): two sections (Video,
   Audio) behind dividers, typed values that clamp and snap, double-click a
   row to restore one parameter, and a hover bubble on everything (nothing
   at rest). **Video has five effect groups (sort · flow · feedback ·
   transform · colour) and an engine; Audio is one effect with no caption, and an
   engine.** sort =
-  amount · sort by (`sortKey`: the ordering key; the barrier stays on
-  luma) · jitter · edges (`edgeGate`, from the CLEAN frame's edge map) ·
-  follow motion (`motionGate`, gated by feedback — it reads the trail);
-  flow = direction (`angle`, degrees clockwise from up, a **knob**) · flow
-  · flow scale · flow speed (the last two hide at flow 0); feedback = the
-  switch · trail · blend · blend amount (`feedbackBlend`/`feedbackMix`) ·
-  clear buffer (`keyframe`, a **trigger** row: a counter the button
-  writes up by one, never in a preset); transform (round 10) = how the
+  amount · jitter · edges (`edgeGate`, from the CLEAN frame's edge map;
+  the stored −1…1 is rescaled onto the 0–0.25 band real edges read by
+  `edgeGateUniform` in `pipeline.js`, round 11) · follow motion
+  (`motionGate`, 0–0.5, video only — feedback on or off since round 11:
+  with feedback off the frame is `runMotionCopy`, a reset with the motion
+  trail in alpha); flow = the **direction · curl** polar pad (`angle`,
+  degrees clockwise from up, on the bearing; `flowAmount`, labelled
+  *curl*, on the radius read inward: distance from the centre = 1 − curl)
+  · flow scale · flow speed (the last two hide at curl 0, the rim);
+  feedback = the switch · trail · blend · blend amount
+  (`feedbackBlend`/`feedbackMix`); transform (round 10) = how the
   trail moves each frame, two pads: drift (`driftX`/`driftY`) and zoom ·
   twist (`feedbackZoom`/`feedbackTwist`: a similarity transform about the
   frame's centre in the composite, 0/0 bit-identical, no history outside
@@ -107,25 +111,36 @@ Quick facts:
   images; colour (round 10; **no invert — John dropped it**) = hue
   (`hueShift`, a knob: a rotation about the grey axis, exact channel
   swaps at 120/240) · split (`splitX`/`splitY`, a pad: red the way it is
-  pushed, blue the other way), also in the output program, order fold ·
-  split · hue; audio = mix · dry
-  (`audioDirect`) · tail · level · wobble, directly under the Audio
-  header. Six effect columns, in view from 1634 px, the lane scrolling
+  pushed, blue the other way) · red · green · blue (`gainR`/`gainG`/
+  `gainB`, round 11, 0–2, 1 at rest: levels), also in the output program,
+  order fold · split · hue · levels; audio = mix · the **dry · wash** pad
+  (`audioDirect` across, `audioFbReturn` up — "level" is off the face; with
+  the smear off it stays and plays dry alone) · the **wobble** pad
+  (`audioFbWobbleRate`, 0.1–8 Hz, across on a log axis — `curve: 'log'`; `audioFbWobble` up), directly
+  under the Audio header. Six effect columns, in view from 1634 px, the lane scrolling
   sideways at 1512 and under. Everything that shapes rather than steers is in the
-  **engines**, folded by default (Video: ribbons, sort passes, max res,
-  max videos, flow mode, the clear rhythm; Audio: the smear switch, body
-  amount, ring time, drive, max sources, the smear clears — so the smear's
-  gate sits in the fold while tail · level · wobble sit outside it, an
-  accepted trade-off). Gates are keyed, not grouped. **Three control
-  forms the table drives:** **amount** is `threshold` shown inverted
-  (`invert: true`, `toView`/`fromView`; the stored key and presets stay
-  `threshold`), **a pad** plays two keys as one 2-D surface (`pad:`,
-  `PADS`: drift, spin and split; **`driftX` is `invert: true` too** — a positive
+  **engines**, folded by default (Video: sort by (`sortKey`: the ordering
+  key; the barrier stays on luma), ribbons, sort passes, max res, max
+  videos, flow mode, clear buffer (`keyframe`, a **trigger** row: a
+  counter the button writes up by one, never in a preset), the clear
+  rhythm; Audio: the smear switch, tail, body amount, ring time, drive,
+  max sources, the smear clears — so the smear's gate sits in the fold
+  while the wash axis and the wobble pad sit outside it, an accepted
+  trade-off). Gates are keyed, not grouped; a pad whose two keys answer
+  to different gates locks the gated axis and hides only when both are
+  gated. **Four control forms the table drives:** **amount** is
+  `threshold` shown inverted (`invert: true`, `toView`/`fromView`; the
+  stored key and presets stay `threshold`), **a pad** plays two keys as
+  one 2-D surface (`pad:`, `PADS`: drift, spin, split, voice (dry · wash)
+  and warble (wobble); **`driftX` is `invert: true` too** — a positive
   stored driftX carries the trail LEFT, so the pad plays −driftX to keep
-  right on the pad right on the picture; tier 0 pins the sense), and
-  **the knob** plays `angle` as a
-  rotary (`type: 'knob'`, `wrap: true`: 0–359, wrapping; `settle` in
-  defs.js). **The four chips are the four masters** (video, images, text,
+  right on the pad right on the picture; tier 0 pins the sense), **the
+  polar pad** (`polar: true`, so far `PADS.aim`, direction · curl: x on
+  the bearing, a `wrap` def; y on the radius, rim = min; arrows follow the
+  surface, so ↑ moves out and LOWERS curl), and **the knob** plays
+  `mirrorAngle` and `hueShift` as rotaries (`type: 'knob'`, `wrap: true`:
+  0–359, wrapping; `settle` in defs.js; `angle` was the first knob until
+  round 11). **The four chips are the four masters** (video, images, text,
   audio — text has no knobs). **Gated rows hide**, they do not grey.
   **Labels are the stranger's words, named for the result; keys never
   change** (storage, docs), and every tip ends with its key. Rows, groups
@@ -145,8 +160,11 @@ Quick facts:
   choice away under *panel lives in*. The default lives in `defs.js`, the
   service worker and `initStrip`; the harness checks they agree. **The
   strip lifts only the END of a document that scrolls** (`createLift` in
-  `strip.js`: guarded root padding + scroll padding, self-checked, restored
-  byte for byte); app shells, fixed footers and sticky bars stay covered.
+  `strip.js`: guarded root padding + scroll padding, else — where padding
+  does not lengthen the page, as on YouTube's 0 px root, round 11 — one
+  hidden `<deflection-lift>` spacer past the end, kept there by a 2 s
+  clock; self-checked, restored byte for byte); app shells, fixed footers
+  and sticky bars stay covered.
   That was measured (`node test/headless.mjs lift`, alone, ~1 min) — no
   in-page technique moves them without breaking pages, so don't retry
   transforms, containment or moving the scroll into `<body>`.
@@ -154,7 +172,7 @@ Quick facts:
   Per-knob documentation: [documentation/parameters.md](documentation/parameters.md).
   Site quirks: [documentation/site-notes.md](documentation/site-notes.md).
 - **Version.** `source/manifest.json`'s minor number is the design-review
-  round in progress (0.10.x during round 10), the patch number counts fixes
+  round in progress (0.11.x during round 11), the patch number counts fixes
   inside a round, 1.0.0 is the first release form put in front of
   strangers. Bump with a round's first commit.
 - **Release form is the browser extension** (John, 2026-10-12; options
