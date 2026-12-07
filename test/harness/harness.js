@@ -251,6 +251,126 @@ function tier0() {
     openOutside > 200
   );
 
+  // Follow motion with feedback off (round 11, 2026-12-07; John: "Yes,
+  // decouple it."). Straight sort keeps starting every frame from a clean
+  // copy of itself, but while the gate is up that copy is runMotionCopy —
+  // the composite run as a wire — so alpha carries the motion trail. These
+  // drive the pipeline the way video-job.js's feedback-off branch does:
+  // a fresh (unprimed) bundle resets, every later frame takes the copy.
+  {
+    const readAccum = (b) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const px = new Float32Array(b.w * b.h * 4);
+      gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.FLOAT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return px;
+    };
+    const onBundle = (w, h, steps) => {
+      const b = createBundle(gl, W, H, w, h);
+      try {
+        return steps(glc.pipeline, b);
+      } finally {
+        destroyBundle(gl, b);
+      }
+    };
+    const sameBits = (a, b2) => a.length === b2.length && a.every((v, i) => Object.is(v, b2[i]));
+    const rgbOf = (px) => px.filter((_, i) => i % 4 !== 3);
+    const alphaOf = (px) => px.filter((_, i) => i % 4 === 3);
+    const GATE_OFF = 0.5;
+    // The job's feedback-off branch, frame by frame, sorting as it goes.
+    const offFrame = (p, b, frame, passes) => {
+      p.uploadFrame(b, frame);
+      if (b.primed) p.runMotionCopy(b);
+      else p.runReset(b);
+      if (passes > 0) p.runSortPasses(b, passes, 0, 64, { motionGate: GATE_OFF });
+    };
+    // Frame one resets (alpha 1, the keyframe flood); ten still copies cool
+    // the trail to 0.9¹⁰ ≈ 0.35, under the gate.
+    const COOL = Array(11).fill(noisy);
+
+    // (1) RGB: the copy is the reset, bit for bit, over a history that has
+    // been sorted (any leak of history would show), at native size and
+    // downscaled (the composite doubles as the downscale, so the filtering
+    // must match too), after a run of copies and sorts.
+    const identity = [[W, H], [40, 24]].map(([w, h]) => onBundle(w, h, (p, b) => {
+      const fresh = !b.primed;
+      for (const f of [noisy, f2, noisy, f2]) offFrame(p, b, f, 200);
+      p.uploadFrame(b, noisy);
+      p.runMotionCopy(b);
+      const viaCopy = rgbOf(readAccum(b));
+      p.runReset(b); // the same uploaded frame
+      const viaReset = rgbOf(readAccum(b));
+      return fresh && b.primed && viaCopy.some((v) => v > 0) && sameBits(viaCopy, viaReset);
+    }));
+    check(
+      `pipeline: follow motion, feedback off — the motion-carrying clean copy's RGB is bit-identical to runReset's over a sorted history (native ${identity[0] ? 'ok' : 'DIFFERS'}, downscaled ${identity[1] ? 'ok' : 'DIFFERS'}); a fresh bundle is unprimed until its first reset`,
+      identity.every(Boolean)
+    );
+
+    // (2) Alpha: hot where the source moved between two frames, not where
+    // it was still — and the same trail, bit for bit, the feedback
+    // composite keeps over the same frames.
+    const offAlpha = onBundle(W, H, (p, b) => {
+      for (const f of COOL) offFrame(p, b, f, 200);
+      offFrame(p, b, f2, 0);
+      return alphaOf(readAccum(b));
+    });
+    const fbAlpha = onBundle(W, H, (p, b) => {
+      p.uploadFrame(b, noisy);
+      p.runReset(b);
+      const still = { driftX: 0, driftY: 0, decay: 0.5, threshold: 0 };
+      for (let i = 0; i < 10; i++) p.runComposite(b, still);
+      p.uploadFrame(b, f2);
+      p.runComposite(b, still);
+      return alphaOf(readAccum(b));
+    });
+    let bandHot = 0;
+    let outsideMax = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const a = offAlpha[y * W + x]; // the accumulator, unflipped: row y is source row y
+        if (y >= 24 && y < 36) bandHot += a >= GATE_OFF ? 1 : 0;
+        else outsideMax = Math.max(outsideMax, a);
+      }
+    }
+    check(
+      `pipeline: follow motion, feedback off — alpha carries motion where the source moved (${bandHot}/${12 * W} band pixels over the gate) and only the cooled trail where it was still (max ${outsideMax.toFixed(3)}, want 0.9¹¹ ≈ 0.314), identical to the feedback composite's trail`,
+      bandHot > 0.8 * 12 * W && Math.abs(outsideMax - 0.9 ** 11) < 0.01 && sameBits(offAlpha, fbAlpha)
+    );
+
+    // (3) The gate with that alpha contains the damage to the moving band,
+    // and every pass is a permutation (each column keeps its pixels).
+    const offRun = (passes) => run((p, b) => {
+      for (const f of COOL) offFrame(p, b, f, 200);
+      offFrame(p, b, f2, passes);
+    });
+    const offBase = offRun(0);
+    const offGated = offRun(200);
+    let offIn = 0;
+    let offOut = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const moved = offGated[i] !== offBase[i] || offGated[i + 1] !== offBase[i + 1] || offGated[i + 2] !== offBase[i + 2];
+        if (!moved) continue;
+        if (bandRows.has(y)) offIn++;
+        else offOut++;
+      }
+    }
+    check(
+      `pipeline: follow motion, feedback off — the gate confines sorting to the moving band (inside ${offIn}, outside ${offOut})`,
+      offIn > 50 && offOut === 0
+    );
+    const unsortedF2 = run((p, b) => {
+      p.uploadFrame(b, f2);
+      p.runReset(b);
+    });
+    check(
+      'pipeline: follow motion, feedback off — every pass is a permutation (1, 7 and 200 passes keep each column\'s pixels; the clean copy is f2 itself)',
+      sameColumns(offBase, unsortedF2) && [1, 7, 200].every((n) => sameColumns(offRun(n), unsortedF2))
+    );
+  }
+
   // The composite's core contract, pinned where pane visibility can't
   // interfere: history outlives its source through a composite (the trail),
   // and a reset wipes it (straight sort has no history). This is the
@@ -1994,6 +2114,85 @@ async function run() {
       return n > 20 && n < 55;
     })
   );
+
+  // Follow motion with feedback off (round 11, 2026-12-07; John: "Yes,
+  // decouple it."). The test videos are flat fields, so a sort inside them
+  // is invisible on the canvas; the honest measure is the job's own
+  // accumulator and the path it takes. With the gate up, the feedback-off
+  // branch takes runMotionCopy and the trail in alpha (what the gate reads)
+  // sits on the moving bar and nowhere in the static top rows; at gate 0
+  // it takes runReset every frame and never the copy, exactly as before.
+  {
+    const glc = registry.jobs.get(videos[1])?.glc;
+    const pl = glc?.pipeline;
+    const calls = { copy: 0, reset: 0 };
+    const origCopy = pl?.runMotionCopy;
+    const origReset = pl?.runReset;
+    if (pl) {
+      pl.runMotionCopy = function (...a) {
+        calls.copy++;
+        return origCopy.apply(this, a);
+      };
+      pl.runReset = function (...a) {
+        calls.reset++;
+        return origReset.apply(this, a);
+      };
+    }
+    const trailOf = () => {
+      const j = registry.jobs.get(videos[1]);
+      const b = j?.bundle;
+      if (!j?.active || !b) return null;
+      const gl = j.glc.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const px = new Float32Array(b.w * b.h * 4);
+      gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.FLOAT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // Rows in source order (the upload is unflipped); the bar spans source
+      // rows 20–140 of 180, the top 16 rows are background throughout.
+      const sy = b.h / 180;
+      let barHot = 0;
+      let barN = 0;
+      let topMax = 0;
+      for (let y = 0; y < b.h; y++) {
+        for (let x = 0; x < b.w; x++) {
+          const a = px[(y * b.w + x) * 4 + 3];
+          if (y < 16 * sy) topMax = Math.max(topMax, a);
+          else if (y > 25 * sy && y < 135 * sy) {
+            barN++;
+            if (a >= 0.25) barHot++;
+          }
+        }
+      }
+      return { barHot, frac: barHot / Math.max(1, barN), topMax };
+    };
+    // Gate 0 left every frame a reset (alpha 1): the first copies inherit
+    // that flood, which the sort carries along whole columns and keeps
+    // topped up from the bar until the bar leaves a column; then it decays
+    // at 0.90 a frame. Headless frames come slowly, hence the long wait.
+    params.motionGate = 0.25;
+    let last = null;
+    const localised = await waitFor(() => {
+      last = trailOf();
+      return !!last && calls.copy > 10 && last.barHot > 100 && last.frac < 0.5 && last.topMax < 0.25;
+    }, 20000);
+    check(
+      `follow motion, feedback off: the job takes the motion-carrying copy (${calls.copy} copies) and the trail the gate reads sits on the moving bar (${last?.barHot} px over the gate, ${((last?.frac ?? 0) * 100).toFixed(0)}% of the bar rows) and not on the still background (top rows max ${last?.topMax?.toFixed(3)})`,
+      localised
+    );
+    params.motionGate = 0;
+    await sleep(150); // let any frame already in flight with the gate up land
+    calls.copy = 0;
+    calls.reset = 0;
+    const resetsOnly = await waitFor(() => calls.reset > 10, 4000, 20);
+    check(
+      `follow motion at 0, feedback off: the job is unchanged — runReset every frame (${calls.reset}), never the copy (${calls.copy})`,
+      !!pl && resetsOnly && calls.copy === 0
+    );
+    if (pl) {
+      pl.runMotionCopy = origCopy;
+      pl.runReset = origReset;
+    }
+  }
   params.feedbackVideo = true;
 
   // --- The clear-buffer trigger (round 8): `keyframe` is a counter. A value

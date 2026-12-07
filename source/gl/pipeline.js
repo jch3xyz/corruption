@@ -116,8 +116,11 @@ export function createPipeline(gl) {
   // Keep a clean downscaled copy of the frame just consumed — the motion
   // reference for the NEXT composite. Runs after every reset/composite so
   // the reference is always exactly one frame behind, whatever mode the
-  // job is in.
+  // job is in. `primed` marks a bundle whose reference holds a real frame
+  // (a fresh bundle's is zeroed: diffing against it reads the whole frame
+  // as motion), so runMotionCopy's caller knows to reset first.
   function snapshotPrev(bundle) {
+    bundle.primed = true;
     gl.bindFramebuffer(gl.FRAMEBUFFER, bundle.prev.fbo);
     gl.viewport(0, 0, bundle.w, bundle.h);
     gl.useProgram(passthrough.handle);
@@ -213,6 +216,21 @@ export function createPipeline(gl) {
       bundle.read = write;
       gl.activeTexture(gl.TEXTURE0);
       snapshotPrev(bundle);
+    },
+
+    // Follow motion with feedback off (round 11, 2026-12-07; John: "Yes,
+    // decouple it."): the frame as a clean copy of itself in RGB — bit for
+    // bit what runReset writes — while alpha carries the motion trail, the
+    // same measure and the same 0.90 decay the composite keeps, against the
+    // same clean previous frame. It IS the composite, run as a wire: no
+    // drift, no transform (the shader's old path, history at vUV), blend
+    // amount 0, so kept = mix(incoming, ·, 0) = incoming exactly and the
+    // dark-barrier mask then chooses between incoming and itself — decay
+    // and threshold are never seen in RGB. The history is read for its
+    // alpha alone. Tier 0 pins the bytes against a reset. Only for a primed
+    // bundle (snapshotPrev): on a fresh one the caller resets first.
+    runMotionCopy(bundle) {
+      this.runComposite(bundle, { driftX: 0, driftY: 0, decay: 0, threshold: 0, blend: 0, mix: 0 });
     },
 
     // K compare-exchange passes ping-ponging over the working buffer.

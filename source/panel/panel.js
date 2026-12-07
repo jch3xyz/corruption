@@ -65,10 +65,9 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 
 // The feedback shaping knobs are live only while video feedback is on
 // (images are one-shot stills; there is no image feedback).
-// motionGate lives here: it judges motion via the alpha trail, which only
-// exists where a composite runs — without a feedback mode it has nothing
-// to read (its row sits in the sort group since round 9, beside edges, but
-// its gate is still the feedback switch's). temperature is NOT here: it
+// motionGate left in round 11 (2026-12-07; John: "Yes, decouple it."):
+// every video frame carries the motion trail now, feedback on or off, so
+// it answers to the video chip alone (VIDEO_KEYS). temperature is NOT here: it
 // bites in straight sort too. The clear timings (resetMinS/resetMaxS) sit
 // in the engine since the handles round but still answer to the feedback
 // switch, as do the blend and its amount (design review M5): they shape
@@ -78,7 +77,7 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 // feedback is off.
 // And the loop transform (round 10): drift, zoom and twist move a trail
 // that only a composite carries — the transform group's two pads.
-const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
+const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix', 'keyframe'];
 
 // Audio rows hide when the audio master toggle is off; the smear rows
 // additionally require their own toggles. Since round 9 the handles carry
@@ -122,9 +121,12 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // (ribbons) and `flowMode`, each answer to the medium (and the flow's shape
 // to curl, FLOW_ONLY). The other engine rows (passes, max res, max videos) are not
 // gated row by row; the engine group hides with the mediums. follow motion
-// sits in the sort group but is a feedback key (FEEDBACK_SHARED).
+// sits in the sort group but is video only (VIDEO_KEYS): stills have no
+// motion to follow.
 const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'flowMode'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
+// Video only, feedback or not (round 11): follow motion.
+const VIDEO_KEYS = ['motionGate'];
 const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle', 'mirror'];
 
 // The output fold (round 10): mirrors · mirror angle, in the transform
@@ -1285,12 +1287,13 @@ function syncVideoUI() {
   for (const key of FEEDBACK_KEYS) {
     setGated(key, !video ? GATE.video : key !== 'feedbackVideo' && !fbOn ? GATE.feedback : null);
   }
+  for (const key of VIDEO_KEYS) setGated(key, !video ? GATE.video : null);
   const mirrored = storedOf('mirror') > 0;
   for (const key of MIRROR_KEYS) {
     setGated(key, !anyMedium ? GATE.medium : MIRRORS_ONLY.includes(key) && !mirrored ? GATE.mirrors : null);
   }
   for (const key of COLOUR_KEYS) setGated(key, !anyMedium ? GATE.medium : null);
-  // sort holds follow motion too (a feedback key, hidden row by row); the
+  // sort holds follow motion too (video only, hidden row by row); the
   // group itself shows whenever either medium is on, as does flow.
   setGroupShown('video', 'sort', anyMedium);
   setGroupShown('video', 'flow', anyMedium);

@@ -27,8 +27,10 @@ export const DEFAULTS = {
   streak: 256,       // max compare-exchange stride: longer = longer ribbons
   temperature: 0,    // fraction of pair-verdicts inverted per pass: the sort
                      // simmers at its equilibrium instead of settling into it
-  motionGate: 0,     // feedback modes: a pair trades only when both members'
-                     // motion trail clears this; 0 = sort regardless of motion
+  motionGate: 0,     // video, feedback on or off (decoupled round 11,
+                     // 2026-12-07; John: "Yes, decouple it."): a pair trades
+                     // only when both members' motion trail clears this;
+                     // 0 = sort regardless of motion
   edgeGate: 0,       // where the sort may happen, by the clean frame's own
                      // edges (round 8 part 3), −1…1, rescaled round 11 by
                      // edgeGateUniform (pipeline.js) to the 0–0.25 band

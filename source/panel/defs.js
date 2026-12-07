@@ -161,8 +161,10 @@ export const DEFS = [
   // The gates (round 8 part 3): each is a condition both members of a pair
   // must meet before they trade, computed identically by both, so every pass
   // stays a permutation; they stack. Both inert at 0. Edges shapes images
-  // too; follow motion reads the feedback trail, so it hides with feedback
-  // off (its gate is the feedback switch's, whatever group it sits in).
+  // too; follow motion is video only — it reads the motion trail, which
+  // every video frame now carries, feedback on or off (round 11,
+  // 2026-12-07; John: "Yes, decouple it."), so it answers to the video
+  // chip and no longer to the feedback switch.
   {
     key: 'edgeGate',
     label: 'edges',
@@ -183,7 +185,7 @@ export const DEFS = [
     step: 0.005,
     section: 'video',
     group: 'sort',
-    tip: 'How closely the sort follows motion. 0 = the whole picture sorts; up = only what moves, then only what moves fast. Action smears, stillness heals. Reads the feedback trail.',
+    tip: 'How closely the sort follows motion. 0 = the whole picture sorts; up = only what moves, then only what moves fast. Action smears, stillness heals. Video only.',
   },
 
   // --- Video · flow: which way the sort runs ---

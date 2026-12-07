@@ -312,8 +312,14 @@ export class VideoJob {
     if (!params.feedbackVideo) {
       // Straight pixel sorting: every frame starts from a clean copy of
       // itself — no history, no drift, no keyframe rhythm. All the motion
-      // comes from the stride-ladder sort below.
-      p.runReset(b);
+      // comes from the stride-ladder sort below. Follow motion still needs
+      // its trail here (round 11, 2026-12-07; John: "Yes, decouple it."):
+      // with the gate up, the clean copy is runMotionCopy — the same RGB
+      // bit for bit, the motion trail in alpha. A bundle with no previous
+      // frame yet (job start, resize) takes a plain reset first; at gate 0
+      // nothing changes.
+      if ((params.motionGate ?? 0) > 0 && b.primed) p.runMotionCopy(b);
+      else p.runReset(b);
     } else if (now >= this.nextResetAt) {
       // Keyframe rhythm: every resetMinS..resetMaxS seconds (with jitter)
       // the accumulator is overwritten with a clean frame and the damage

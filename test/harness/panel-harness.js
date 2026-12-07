@@ -253,6 +253,13 @@ function tier1() {
       byKey.motionGate.tip.startsWith('How closely the sort follows motion. 0 = the whole picture sorts; up = only what moves, then only what moves fast.') &&
       byKey.audioFbReturn.tip.startsWith('How loud the wash sits under the sound.')
   );
+  // Round 11 (2026-12-07; John: "Yes, decouple it."): follow motion no
+  // longer reads the feedback trail — every video frame carries one — so its
+  // tip ends on the one gate it still has.
+  check(
+    'follow motion\'s tip ends "Action smears, stillness heals. Video only." and no longer says it reads the feedback trail',
+    byKey.motionGate.tip.endsWith('Action smears, stillness heals. Video only.') && !/feedback/i.test(byKey.motionGate.tip)
+  );
   // The feedback blend (design review M5): a select over the four rules in
   // the shader's order, brighter (the codec-faithful rule) at rest, and an
   // amount whose rest is the full rule — the resting picture is unchanged.
@@ -2379,17 +2386,19 @@ async function tier2() {
   const ungated = (k) => !row(k).hidden && !('gate' in row(k).dataset) && !row(k).querySelector('input, select').disabled;
   await setToggle('feedbackVideo', false);
   check(
-    'feedback off: every feedback knob hides, motion gate and the blend included, and the feedback switch stays as the header',
-    ['motionGate', 'decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix'].every((k) => gateSays(k, 'feedback')) &&
+    'feedback off: every feedback knob hides, the blend included, and the feedback switch stays as the header',
+    ['decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix'].every((k) => gateSays(k, 'feedback')) &&
       shown(row('feedbackVideo')) && groupShown('video', 'feedback')
   );
-  // Round 9: the two gates sit in sort. Follow motion still reads the trail,
-  // so it hides with feedback; edges reads the frame, so it stays — and the
-  // clear-buffer button (in the engine since round 11) goes with the switch,
-  // while sort by (in the engine too) stays: it answers to the mediums.
+  // Round 9: the two gates sit in sort. Edges reads the frame, so it stays;
+  // follow motion stays too since round 11 (2026-12-07; John: "Yes,
+  // decouple it."): every video frame carries the motion trail, feedback
+  // on or off, so its only gate is the video chip. The clear-buffer button
+  // (in the engine since round 11) goes with the switch, while sort by (in
+  // the engine too) stays: it answers to the mediums.
   check(
-    'feedback off: in sort, follow motion hides (its gate is still feedback) while edges and the rest stay; the where group is gone; clear buffer hides with the feedback knobs, sort by stays',
-    gateSays('motionGate', 'feedback') && ['threshold', 'temperature', 'edgeGate'].every((k) => shown(row(k)) && !row(k).hidden) &&
+    'feedback off: in sort, follow motion stays (live, ungated: it no longer reads the feedback trail) as do edges and the rest; the where group is gone; clear buffer hides with the feedback knobs, sort by stays',
+    shown(row('motionGate')) && ungated('motionGate') && ['threshold', 'temperature', 'edgeGate'].every((k) => shown(row(k)) && !row(k).hidden) &&
       ungated('sortKey') &&
       groupShown('video', 'sort') && !doc.querySelector('#controls .group[data-group="gate"]') &&
       row('keyframe').hidden && row('keyframe').dataset.gate === 'feedback'
@@ -2468,10 +2477,11 @@ async function tier2() {
   // The handles in their columns, and the keys of theirs filed in the engine.
   // (Round 9: SORT is the sort and flow groups' medium-gated rows — edges
   // among them — and ribbons joined flow mode in the engine; follow motion
-  // sits in sort but is a feedback key. Round 11: sort by joined them.)
+  // sits in sort but answers to the video chip alone, checked on its own
+  // below. Round 11: sort by joined them.)
   const SORT = ['threshold', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed'];
   const SORT_ENGINE = ['sortKey', 'streak', 'flowMode'];
-  const FEEDBACK = ['feedbackVideo', 'decay', 'driftX', 'driftY', 'motionGate', 'feedbackBlend', 'feedbackMix'];
+  const FEEDBACK = ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix'];
   // The clear-buffer button is a feedback key too (an engine row since
   // round 11), but a trigger has no input for gateSays to read, so it is
   // asserted on its own.
