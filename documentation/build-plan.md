@@ -47,15 +47,9 @@ mirror is fixed** at the view (`driftX` is `invert: true`). **Mirror →
 kaleidoscope at output** (`mirror`, `mirrorAngle`), in the transform
 group, for videos and images. **The colour column** (`hueShift`, a knob;
 `splitX`/`splitY`, a pad), also at output — no invert (John: "forget the
-invert"); six effect columns. **The grain layer** (`audioGrain` and its
-size, scatter, pitch and hold), 0 at rest — a second audio effect; seven
-effect columns, in view from 1852 px. It was built before the body; John
-listened to renders and **moved it to the end of the chain** (2026-12-07:
-stream → body → smear → grain → clip), so the grains are made of the
-finished sound. Version 0.10.4. Suites at head (headless): visual
-118/118, panel 447/447, strip 75/75, text 35/35, audio 60/60. He has
-heard the before-the-body renders only; the after-everything renders and
-the layer in real Chrome are still his to judge. Next: John's real-Chrome pass (the
+invert"); six effect columns, in view from 1634 px. Version 0.10.2.
+Suites at head (headless): visual 118/118, panel 431/431, strip 75/75,
+text 35/35, audio 26/26. Next: John's real-Chrome pass (the
 checklist's round-9 and round-10 items), then his pick from the
 additions queue in `design-review.md`.
 
@@ -560,25 +554,8 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   red the way it is pushed, blue the other way, green stays), in the
   output program in the order fold · split · hue; no invert, on John's
   word; a new Video group, colour — six effect columns, in view from
-  1634 px. (5) `e8496ea` **the grain layer** — John chose all four sounds
-  (hold/freeze, cloud, stutter, pitch scatter) entering before the body:
-  `GrainLayer` in dsp.js (a 3 s memory, 16 Hann voices, a seeded PRNG)
-  feeds the body cos·stream + sin·grains; `audioGrain` (0 at rest: not
-  run, nothing allocated), `audioGrainSize`, `audioGrainScatter`,
-  `audioGrainPitch`, `audioGrainHold` (excluded from presets; never
-  silent on an empty memory); pause and ended are cut by the existing
-  bypass and mute / volume 0 now gates the grains; 56 renders at grain 0
-  hash identically before and after. A captioned grain group in Audio —
-  seven effect columns, in view from 1852 px. Version 0.10.3. Stored
-  params 42 → 54. Suites (headless): visual 118/118, panel 447/447, strip
-  75/75, text 35/35, audio 54/54. Not heard by anyone yet. (6) `21c115b`
-  **the grains go last** — John, on hearing (5)'s renders: "Grains should
-  go after the body after all", and of the two places, after everything.
-  The chain is stream → body → smear → grain → soft clip; the body and
-  smear always run on the stream beneath the grains; the amount is slewed
-  over 20 ms (a jump would click at the output); the silence gate waits
-  for both the output and the sound beneath the grains; at grain 0 all 56
-  hashes still match the pre-layer set. Version 0.10.4; audio 60/60. Not verified: real
+  1634 px. Version 0.10.2. Stored params 42 → 49. Suites (headless):
+  visual 118/118, panel 431/431, strip 75/75, text 35/35, audio 26/26. Not verified: real
   footage, the ranges by eye (at trail 0.999 the useful area of the zoom
   · twist pad is its inner fifth), the mirrors' ceiling of 8.
 
@@ -745,8 +722,8 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   read as timeout since Phase 4), and the still-re-render check nudged
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
-- **Totals at round 10 (2026-12-06, headless):** visual 118, panel 447,
-  strip 75, text 35, audio 60. `node test/headless.mjs lift` prints the
+- **Totals at round 10 (2026-12-06, headless):** visual 118, panel 431,
+  strip 75, text 35, audio 26. `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
   suite's MIDI checks are gone, and the audio suite gained resting-state
@@ -847,22 +824,6 @@ and comb items went with their features.
   should stay symmetric with the fringes inside it. Double-click each:
   the picture is exactly as before. Six columns: at your width all in
   view; on a laptop the lane scrolls to reach colour and audio.
-- **Round 10: grain** — by ear; nothing here has been heard. On a
-  talking head and on music (the grains are made of the finished sound,
-  body and wash together, since 2026-12-07): raise **grain** — four more
-  rows appear. At grain 1 the whole sound runs one grain late against
-  the picture (120 ms at rest, up to 500 ms): noticeable? **scatter** from
-  0 to 1: a short delay turning into a cloud; is it a second effect, or
-  more of the same wash? **size** short and long. **pitch** up: octaves
-  and a fifth — right intervals over the body's chord? **hold**: with
-  scatter up, the moment freezes and sustains through a quiet passage;
-  with scatter 0 and size short, it stutters. Let go: the stream fades
-  back in. Pause the video while held: silence; play: the texture is
-  still there. Mute while held: it fades in a fifth of a second. Lower
-  the volume while held: the held sound does not follow (known). Leave
-  hold on and go to another video: it records 3 s and sticks (by
-  design — is that right?). Would you want a stutter that keeps
-  following the source without hold?
 - **The strip on YouTube at your width.** **The rail:** 40 px along the
   bottom with the `CORRUPTION ▴` tab standing above its right end; a click
   on the title or a gap unfolds it, a click on a chip or a preset does
@@ -870,8 +831,8 @@ and comb items went with their features.
   player; the A/B latches on a click and compares while held past 600 ms;
   the four chips drop their medium; Ctrl+Shift+P folds and unfolds;
   fullscreen hides the strip and the tab. **The mixer:** sort · flow ·
-  feedback · transform · colour · audio · grain across your width with
-  no sideways scroll from 1852 (it scrolls at 1728 and under);
+  feedback · transform · colour · audio across your width with no
+  sideways scroll from 1634 (it scrolls at 1512 and under);
   the prefs line wraps inside the cluster; `engine ▸` on a title line
   unfolds a captioned column; hovering a row shows a bubble beside it
   (none on the rail); the audio status line under AUDIO names sources on

@@ -80,8 +80,7 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
 
 // Audio rows hide when the audio master toggle is off; the smear rows
-// additionally require their own toggles, and the grain layer's four
-// shaping rows the grain knob (AUDIO_GRAIN_ONLY). Since round 9 the five handles
+// additionally require their own toggles. Since round 9 the five handles
 // (mix · dry · tail · level · wobble) carry no group and sit under the
 // section header, and the smear's switch is in the engine: tail, level and
 // wobble still answer to it wherever it lives.
@@ -100,16 +99,7 @@ const AUDIO_ONLY = [
   'audioMaxTaps',
   'audioSustain',
   'audioDrive',
-  'audioGrain',
-  'audioGrainSize',
-  'audioGrainScatter',
-  'audioGrainPitch',
-  'audioGrainHold',
 ];
-// The grain layer (round 10): its four shaping rows only mean anything
-// while grain is above 0 (data-gate="grain"), and sit right under the row
-// that gates them, as the flow's scale and speed do under flow.
-const AUDIO_GRAIN_ONLY = ['audioGrainSize', 'audioGrainScatter', 'audioGrainPitch', 'audioGrainHold'];
 const AUDIO_FB_ONLY = [
   'audioFbDecay',
   'audioFbReturn',
@@ -121,7 +111,7 @@ const AUDIO_FB_ONLY = [
 ];
 // These need fb clear on too.
 const AUDIO_FB_CLEAR_ONLY = ['audioFbClearS', 'audioFbClearMinS', 'audioFbClearMaxS'];
-const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear', 'audioGrain'];
+const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 
 // The sort knobs shape video and images alike; with both mediums off they
 // have nothing to act on. The feedback group is video only (round 3, item 7).
@@ -177,7 +167,6 @@ const GATE = {
   audio: 'audio',
   smear: 'smear',
   clear: 'clear',
-  grain: 'grain',
 };
 const SECTION_OFF = {
   medium: 'off — switch video or images on above',
@@ -1318,7 +1307,6 @@ function syncAudioUI() {
   const on = inputs.audioEnabled.checked;
   const fbOn = inputs.audioFeedback.checked;
   const clearOn = inputs.audioFbClear.checked;
-  const grainOn = storedOf('audioGrain') > 0;
   for (const key of AUDIO_ONLY) {
     // The outermost switch that is off is the one recorded.
     setGated(
@@ -1329,15 +1317,11 @@ function syncAudioUI() {
           ? GATE.smear
           : AUDIO_FB_CLEAR_ONLY.includes(key) && !clearOn
             ? GATE.clear
-            : AUDIO_GRAIN_ONLY.includes(key) && !grainOn
-              ? GATE.grain
-              : null,
+            : null,
     );
   }
-  // The five handles are group-less rows, hidden one by one above; grain
-  // (round 10) and the engine are Audio's groups, whole or gone with the
-  // audio switch.
-  setGroupShown('audio', 'grain', on);
+  // The five handles are group-less rows, hidden one by one above; the
+  // engine is Audio's only group.
   setGroupShown('audio', 'engine', on);
   setSectionOff('audio', on ? null : SECTION_OFF.audio);
 }

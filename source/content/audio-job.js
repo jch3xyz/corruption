@@ -34,9 +34,6 @@ export class AudioJob {
       this.sync();
     };
     this.onEncrypted = () => this.abandon('drm');
-    // Mute and volume are the user's, and they act upstream of the tap; a
-    // held grain texture would ignore them (graph.js setGrainGate).
-    this.onVolume = () => this.syncGrainGate();
 
     el.addEventListener('playing', this.onPlaying);
     el.addEventListener('pause', this.onQuiet);
@@ -44,23 +41,12 @@ export class AudioJob {
     el.addEventListener('emptied', this.onSrcChange);
     el.addEventListener('loadstart', this.onSrcChange);
     el.addEventListener('encrypted', this.onEncrypted);
-    el.addEventListener('volumechange', this.onVolume);
 
     if (this.playing()) this.onPlaying();
   }
 
   playing() {
     return !this.el.paused && !this.el.ended && this.el.readyState >= 2;
-  }
-
-  // Can the user hear this element at all? (Not whether it is playing:
-  // pause and ended go through bypass, which idles the worklet entirely.)
-  audible() {
-    return !this.el.muted && this.el.volume > 0;
-  }
-
-  syncGrainGate() {
-    if (this.tap && this.graph) this.graph.setGrainGate(this.tap, this.audible());
   }
 
   setAllowed(on) {
@@ -104,7 +90,6 @@ export class AudioJob {
       this.tap = this.graph.getTap(this.el);
       if (!this.tap) return this.abandon('page-web-audio');
     }
-    this.syncGrainGate(); // before engaging, so a new worklet starts in the right state
 
     if (!this.tap.engaged) {
       this.graph.whenRunning(() => {
@@ -163,7 +148,6 @@ export class AudioJob {
     el.removeEventListener('emptied', this.onSrcChange);
     el.removeEventListener('loadstart', this.onSrcChange);
     el.removeEventListener('encrypted', this.onEncrypted);
-    el.removeEventListener('volumechange', this.onVolume);
     if (this.tap?.engaged) this.graph?.bypass(this.tap);
     // The tap itself stays in the graph's WeakMap: if this element comes
     // back (YouTube re-parenting), the next job reuses it — re-tapping

@@ -133,30 +133,6 @@ export const DEFAULTS = {
   audioMaxTaps: 8,   // concurrent taps, most recently playing first
   audioSustain: 12,  // T60 at the lowest fundamental, seconds
   audioDrive: 1.0,   // drive into the resonators
-
-  // --- the grain layer (round 10; John, 2026-12-06: "granular audio" — all
-  // four of hold, cloud, stutter and pitch scatter). Built in front of the
-  // body; he heard it there and moved it (2026-12-07: "grains should go
-  // after the body after all" — after EVERYTHING). A 3 s memory of the
-  // FINISHED sound (body + smear, pre-clip) replayed as overlapping grains
-  // and mixed against it, last before the soft clip; made of nothing but
-  // what the piece itself just put out. Audio knobs only: no picture knob
-  // reaches it. ---
-  audioGrain: 0,          // how much of the finished sound is grains, 0–1. 0 = the
-                          // layer does not run and allocates nothing: the
-                          // sound is the round-9 sound, bit for bit
-  audioGrainSize: 120,    // grain length, ms (10–500). At scatter 0, unheld,
-                          // the layer is a clean delay of one grain, so at
-                          // grain 1 the whole sound runs this late
-  audioGrainScatter: 0.3, // where grains are drawn from: 0 = the latest slice
-                          // (a short clean delay; held, the STUTTER) · 1 =
-                          // anywhere in the last 3 s (the CLOUD)
-  audioGrainPitch: 0,     // the share of grains played off-speed — an octave
-                          // down, an octave up, a fifth up (the SHIMMER)
-  audioGrainHold: false,  // stop recording: the grains keep playing what is
-                          // held (the FREEZE). A gesture, not a look —
-                          // presets neither capture nor load it. A hold with
-                          // an unfilled memory keeps listening until it fills
 };
 
 // The feedback blends, in the order of the composite shader's uBlend int.

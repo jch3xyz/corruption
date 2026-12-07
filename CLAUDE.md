@@ -34,17 +34,6 @@ sound (envelope correlation −0.01 on the syllabic probe); that is his call,
 made knowing it — don't "fix" it. Dry is the knob that brings the source
 back, and he plays it. The audio harness still gates the process property
 where the dry path is up (dry 1 / body amount 1 / level 0.25, corr ≥ 0.7).
-**The grain layer** (round 10: `GrainLayer` in dsp.js, a 3 s memory of
-windowed grains — John chose hold, cloud, stutter and pitch scatter) is
-the second audio effect, and it is **the LAST stage, after the body and
-the smear** (stream → body → smear → grain → clip): the grains are made
-of the finished sound. It was built before the body first; John heard
-that and moved it (2026-12-07) — don't move it back. At `audioGrain` 0
-it does not run and the sound is bit-identical. It sorts nothing and
-replaces nothing, which is what separates it from the two retired
-designs. The body and smear keep running under the grains. Hold sustains
-through quiet while the media plays; pause, ended and mute release it.
-Judge it by John's ears, not by its measurements.
 Retired designs live in tags — `audio-v1` (spectral sorting, mirrored the
 pixel-sort grammar), `audio-bakeoff` (the timebase engine, lost on John's
 ears) and `pre-round-9` (the tree before round 9's cuts: comb, gated
@@ -92,8 +81,8 @@ Quick facts:
   Audio) behind dividers, typed values that clamp and snap, double-click a
   row to restore one parameter, and a hover bubble on everything (nothing
   at rest). **Video has five effect groups (sort · flow · feedback ·
-  transform · colour) and an engine; Audio is five handles with no
-  caption, a grain group, and an engine.** sort =
+  transform · colour) and an engine; Audio is one effect with no caption, and an
+  engine.** sort =
   amount · sort by (`sortKey`: the ordering key; the barrier stays on
   luma) · jitter · edges (`edgeGate`, from the CLEAN frame's edge map) ·
   follow motion (`motionGate`, gated by feedback — it reads the trail);
@@ -116,10 +105,8 @@ Quick facts:
   pushed, blue the other way), also in the output program, order fold ·
   split · hue; audio = mix · dry
   (`audioDirect`) · tail · level · wobble, directly under the Audio
-  header; grain (round 10) = grain (`audioGrain`, 0 at rest) · size ·
-  scatter · pitch · hold (`audioGrainHold`, never in a preset), the last
-  four hidden at grain 0. Seven effect columns, in view from 1852 px, the
-  lane scrolling sideways at 1728 and under. Everything that shapes rather than steers is in the
+  header. Six effect columns, in view from 1634 px, the lane scrolling
+  sideways at 1512 and under. Everything that shapes rather than steers is in the
   **engines**, folded by default (Video: ribbons, sort passes, max res,
   max videos, flow mode, the clear rhythm; Audio: the smear switch, body
   amount, ring time, drive, max sources, the smear clears — so the smear's
