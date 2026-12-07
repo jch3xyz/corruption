@@ -389,7 +389,7 @@ function tier1() {
     const r = byKey.audioFbWobbleRate;
     const src = Object.keys(DEFAULTS);
     check(
-      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.01 on a log curve, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS',
+      'the wobble rate is a stored parameter with a row: audioFbWobbleRate, 0.1–8 by 0.01 on a log curve, resting at 0.1 (on its grid), labelled wobble rate, a loose Audio row right before the wobble’s depth, declared right after it in DEFAULTS; two defs carry a curve, ribbons and the wobble rate, both log over a range above zero',
       DEFAULTS.audioFbWobbleRate === 0.1 && r?.min === 0.1 && r.max === 8 && r.step === 0.01 && r.curve === 'log' && r.label === 'wobble rate' &&
         r.section === 'audio' && r.group === undefined && r.type === undefined && numeric.includes(r) &&
         quantize(r, DEFAULTS.audioFbWobbleRate) === 0.1 && quantize(r, 0) === 0.1 && quantize(r, 99) === 8 && quantize(r, 2.044) === 2.04 &&
@@ -397,7 +397,8 @@ function tier1() {
         DEFS.indexOf(byKey.audioFbWobble) === DEFS.indexOf(r) + 1 &&
         src.indexOf('audioFbWobbleRate') === src.indexOf('audioFbWobble') + 1 &&
         r.tip.startsWith('How fast the warble turns over, in Hz.') && byKey.audioFbWobble.tip.startsWith('How deep the echoes warble.') &&
-        DEFS.filter((d) => d.curve).map((d) => d.key).join() === 'audioFbWobbleRate'
+        DEFS.filter((d) => d.curve).map((d) => d.key).join() === 'streak,audioFbWobbleRate' &&
+        DEFS.filter((d) => d.curve).every((d) => d.curve === 'log' && d.min > 0)
     );
   }
   // The log axis (round 11): position f on the pad is min · (max/min)^f, so
@@ -426,7 +427,7 @@ function tier1() {
     check(
       'the drift pad is declared: driftX and driftY both carry pad "drift", PADS.drift names them x and y, labelled drift',
       padKeys.map((d) => `${d.key}:${d.pad}`).join() ===
-        'angle:aim,flowAmount:aim,driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split,audioDirect:voice,audioFbReturn:voice,audioFbWobbleRate:warble,audioFbWobble:warble' &&
+        'streak:weave,passes:weave,angle:aim,flowAmount:aim,driftX:drift,driftY:drift,feedbackTwist:spin,feedbackZoom:spin,splitX:split,splitY:split,audioDirect:voice,audioFbReturn:voice,audioFbWobbleRate:warble,audioFbWobble:warble' &&
         pad?.x === 'driftX' && pad.y === 'driftY' && pad.label === 'drift' &&
         byKey.driftX.label === 'drift' && byKey.driftY.label === 'drift' && !pad.caps && !pad.fields
     );
@@ -522,14 +523,47 @@ function tier1() {
       );
     }
     {
+      // Round 11, later (John, 2026-12-07: "Can you put ribbons and sort
+      // passes together on an XY pad?"): the sort column's last two rows
+      // are one pad. Ribbons across on a LOG axis (the engine rounds it to a
+      // power of two, so every doubling gets the same travel), sort passes
+      // up, linear. Both keep their keys, ranges, steps, rests and labels.
+      const weave = PADS.weave;
+      const st = byKey.streak;
+      const ps = byKey.passes;
+      check(
+        'the ribbons · passes pad is declared: streak is its x (right = longer ribbons, on a log axis) and passes its y (up = more settled, linear), labelled ribbons · passes, fields captioned r above p; ribbons still 1–256 by 1 and sort passes 0–64 by 1, resting at 256 and 64, both in sort right after jitter, labels kept, neither inverted',
+        weave?.x === 'streak' && weave.y === 'passes' && weave.label === 'ribbons · passes' && !weave.polar &&
+          weave.caps?.x === 'r' && weave.caps?.y === 'p' && !weave.fields &&
+          st.min === 1 && st.max === 256 && st.step === 1 && st.curve === 'log' && st.label === 'ribbons' &&
+          ps.min === 0 && ps.max === 64 && ps.step === 1 && !ps.curve && ps.label === 'sort passes' &&
+          DEFAULTS.streak === 256 && DEFAULTS.passes === 64 && !st.invert && !ps.invert &&
+          st.group === 'sort' && ps.group === 'sort' && st.section === 'video' &&
+          DEFS.indexOf(st) === DEFS.indexOf(byKey.temperature) + 1 && DEFS.indexOf(ps) === DEFS.indexOf(st) + 1 &&
+          st.pad === 'weave' && ps.pad === 'weave'
+      );
+      // The log axis on an integer grid from 1: the left edge is 1, the
+      // right 256, the middle √256 = 16, a quarter across 4 and three
+      // quarters 64 — each doubling an eighth of the travel. The field and
+      // storage stay plain integers.
+      check(
+        'the ribbons axis by ratio: f 0 → 1, f 1 → 256, f ½ → 16, f ¼ → 4, f ¾ → 64, every power of two k/8 of the way across; settled on the step-1 grid; typed integers clamp to 1–256 and snap to whole numbers',
+        logValue(st, 0) === 1 && logValue(st, 1) === 256 && Math.abs(logValue(st, 0.5) - 16) < 1e-9 &&
+          settle(st, logValue(st, 0.5)) === 16 && settle(st, logValue(st, 0.25)) === 4 && settle(st, logValue(st, 0.75)) === 64 &&
+          [1, 2, 4, 8, 16, 32, 64, 128, 256].every((v, k) => Math.abs(logFrac(st, v) - k / 8) < 1e-12) &&
+          quantize(st, 0) === 1 && quantize(st, 999) === 256 && quantize(st, 37.4) === 37 && quantize(st, 37.6) === 38 &&
+          fmtNumber(st, 128) === '128' && quantize(ps, -5) === 0 && quantize(ps, 99) === 64 && fmtNumber(ps, 32) === '32'
+      );
+    }
+    {
       // A pad's cross marks zero. Three pads straddle it (drift, spin,
       // split: the cross is the centre); two start there or just above it
       // (dry · wash, the wobble: the origin is the bottom-left corner); the
       // polar pad has no cross — its centre is the far end of its radius key.
       const bipolar = ['drift', 'spin', 'split'];
-      const corner = ['voice', 'warble'];
+      const corner = ['voice', 'warble', 'weave'];
       check(
-        'a pad’s two keys are numeric and sit next to each other in DEFS, x then y; drift, zoom · twist and split are symmetric about 0 (the cross is the centre), dry · wash and the wobble start at 0 or just above it (the origin is the bottom-left corner), and aim is the polar one; the drift’s two share one range and step',
+        'a pad’s two keys are numeric and sit next to each other in DEFS, x then y; drift, zoom · twist and split are symmetric about 0 (the cross is the centre), ribbons · passes, dry · wash and the wobble start at 0 or just above it (the origin is the bottom-left corner), and aim is the polar one; the drift’s two share one range and step',
         Object.entries(PADS).every(([id, p]) => {
           const [a, b] = [byKey[p.x], byKey[p.y]];
           const i = DEFS.indexOf(a);
@@ -539,7 +573,7 @@ function tier1() {
               ? a.min >= 0 && b.min >= 0 && a.min < a.max / 10 && b.min === 0 && !p.polar
               : id === 'aim' && p.polar === true && a.wrap === true && !b.wrap;
           return numeric.includes(a) && numeric.includes(b) && shape && DEFS[i + 1] === b && a.pad === id && b.pad === id;
-        }) && Object.keys(PADS).join() === 'aim,drift,spin,split,voice,warble' &&
+        }) && Object.keys(PADS).join() === 'weave,aim,drift,spin,split,voice,warble' &&
           byKey.driftX.min === byKey.driftY.min && byKey.driftX.max === byKey.driftY.max && byKey.driftX.step === byKey.driftY.step
       );
     }
@@ -552,13 +586,17 @@ function tier1() {
         PADS.split.tip.startsWith('Pulls the colours apart') && /red goes the way you push/.test(PADS.split.tip) && /green stays/.test(PADS.split.tip)
     );
     check(
-      'the three new pads say what each direction does: aim — push the point the way the pixels should climb, the rim straight, the centre all current; dry · wash — right the source, up the wash, bottom left the body alone, mix above; wobble — up deeper, right faster, the bottom edge steady',
+      'the four new pads say what each direction does: ribbons · passes — right longer, up more fully sorted, the bottom edge no sort (ribbons’ own tip still says power of two, both fields’ tips and the sort caption’s say images take them); aim — push the point the way the pixels should climb, the rim straight, the centre all current; dry · wash — right the source, up the wash, bottom left the body alone, mix above; wobble — up deeper, right faster, the bottom edge steady',
       PADS.aim.tip.startsWith('Which way the sort runs and how much it wanders.') && /Push the point the way the pixels should climb/.test(PADS.aim.tip) &&
         /at the rim they run straight/.test(PADS.aim.tip) && /centre is all current/.test(PADS.aim.tip) && /Shapes images too/.test(PADS.aim.tip) &&
         PADS.voice.tip.startsWith('What you hear inside the process.') && /Right = the source itself, words and tune/.test(PADS.voice.tip) &&
         /up = the wash rises/.test(PADS.voice.tip) && /Bottom left is the body alone/.test(PADS.voice.tip) && /Mix, above, sets it against the original/.test(PADS.voice.tip) &&
         PADS.warble.tip.startsWith('Tape warble on the echoes.') && /Up = deeper; right = faster/.test(PADS.warble.tip) &&
         /Bottom edge = a steady wash/.test(PADS.warble.tip) &&
+        PADS.weave.tip.startsWith('How far the ribbons run and how settled they get.') && /Right = longer, to streaks across the frame/.test(PADS.weave.tip) &&
+        /up = more fully sorted, at more cost to the graphics card/.test(PADS.weave.tip) && PADS.weave.tip.endsWith('Bottom edge = no sort.') &&
+        /power of two/.test(byKey.streak.tip) && /0 = no sort/.test(byKey.passes.tip) &&
+        [byKey.streak, byKey.passes].every((d) => /Shapes images too/.test(d.tip)) && /Every image takes these too/.test(GROUPS.find((g) => g.id === 'sort').tip) &&
         /wobble pad fold away/.test(byKey.audioFeedback.tip) && /dry · wash pad plays dry only/.test(byKey.audioFeedback.tip)
     );
   }
@@ -882,7 +920,7 @@ async function tier2() {
       return (
         [...doc.querySelectorAll('.btn, .chip-toggle, .row:not(.pad-row):not(.knob-row)')].every(
           (el) => el.getBoundingClientRect().height * 1.6 < r.height
-        ) && pads.length === 6 && pads.every((p) => p.width > 0 && r.width * r.height > 3 * p.width * p.height) &&
+        ) && pads.length === 7 && pads.every((p) => p.width > 0 && r.width * r.height > 3 * p.width * p.height) &&
         k.width > 0 && r.width * r.height > 3 * k.width * k.height
       );
     })()
@@ -1743,7 +1781,7 @@ async function tier2() {
       padRow === row('feedbackZoom') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'spin' &&
         text(padRow.querySelector('label')) === 'zoom · twist' && padRow.closest('.group') === group &&
         padRow.previousElementSibling === row('driftX') && padRow.nextElementSibling === row('mirror') &&
-        doc.querySelectorAll('#controls .row.pad-row').length === 6
+        doc.querySelectorAll('#controls .row.pad-row').length === 7
     );
     check(
       'its two fields say which is which — z (zoom) above t (twist), in the label’s order — each named for its key, and the label is not cut short',
@@ -2041,6 +2079,231 @@ async function tier2() {
     sel.value = 'hue';
     sel.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
+  }
+
+  // -- the ribbons · passes pad (round 11, later; John, 2026-12-07: "Can
+  // you put ribbons and sort passes together on an XY pad?"): streak across
+  // on a LOG axis (the engine rounds it to a power of two, so every
+  // doubling gets the same travel; the middle is 16), passes up, linear.
+  // The sort column's last row, in the two cells the two rows had. --
+  {
+    const padRow = row('streak');
+    const pad = padRow.querySelector('.pad');
+    const dot = pad.querySelector('.pad-dot');
+    const st = byKey.streak;
+    const ps = byKey.passes;
+    const frac = (def, v) => (def.curve === 'log' ? logFrac(def, v) : (v - def.min) / (def.max - def.min));
+    const dotIs = (ribbons, passes) => {
+      const r = pad.getBoundingClientRect();
+      const d = dot.getBoundingClientRect();
+      const fx = (d.left + d.width / 2 - r.left - pad.clientLeft) / pad.clientWidth;
+      const fy = 1 - (d.top + d.height / 2 - r.top - pad.clientTop) / pad.clientHeight;
+      const tol = 1.5 / pad.clientWidth;
+      return Math.abs(fx - frac(st, ribbons)) <= tol && Math.abs(fy - frac(ps, passes)) <= tol;
+    };
+    const at = (fx, fy) => {
+      const r = pad.getBoundingClientRect();
+      return {
+        clientX: r.left + pad.clientLeft + fx * pad.clientWidth,
+        clientY: r.top + pad.clientTop + (1 - fy) * pad.clientHeight,
+      };
+    };
+    const tapAt = async (fx, fy) => {
+      pointer(pad, 'pointerdown', at(fx, fy));
+      pointer(pad, 'pointerup', at(fx, fy));
+      await sleep(60);
+    };
+    const group = doc.querySelector('#controls .group[data-section="video"][data-group="sort"]');
+    const caps = [...padRow.querySelectorAll('.pad-field')];
+    const lab = padRow.querySelector('label');
+    check(
+      'streak and passes render as ONE row, labelled ribbons · passes, the sort column’s last, right under jitter (amount · edges · follow motion · jitter · the pad); a square pad, not a polar one, its fields captioned r above p and named ribbons and sort passes, the label uncut',
+      padRow === row('passes') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'weave' &&
+        padRow.dataset.keys === 'streak passes' && text(lab) === 'ribbons · passes' && padRow.closest('.group') === group &&
+        [...group.querySelectorAll('.row')].map((r) => r.dataset.pad ?? r.dataset.key).join() === 'threshold,edgeGate,motionGate,temperature,weave' &&
+        padRow.previousElementSibling === row('temperature') && padRow.nextElementSibling === null &&
+        doc.querySelectorAll('.row[data-key="passes"]').length === 0 && doc.querySelectorAll('#controls .row[data-keys~="streak"]').length === 1 &&
+        !pad.classList.contains('polar') && !pad.querySelector('.pad-spoke') &&
+        caps.map((f) => `${f.dataset.axis}:${f.dataset.cap}`).join() === 'x:r,y:p' &&
+        caps.map((f) => win.getComputedStyle(f, '::before').content).join() === '"r","p"' &&
+        field('streak').getBoundingClientRect().bottom <= field('passes').getBoundingClientRect().top + 0.5 &&
+        field('streak').getAttribute('aria-label') === 'ribbons' && field('passes').getAttribute('aria-label') === 'sort passes' &&
+        field('streak').dataset.tip === st.tip && field('passes').dataset.tip === ps.tip && pad.dataset.tip === PADS.weave.tip &&
+        slider('streak').dataset.for === 'streak' && slider('passes').dataset.for === 'passes' &&
+        lab.scrollWidth <= lab.clientWidth + 1
+    );
+    // The typed-values checks above left ribbons 128 and passes 21.
+    const carried = store.streak === 128 && store.passes === 21 && dotIs(128, 21);
+    await sleep(600); // let any flash finish
+    fire(lab, 'dblclick');
+    await sleep(90);
+    {
+      const v = win.getComputedStyle(pad, '::before');
+      const h = win.getComputedStyle(pad, '::after');
+      check(
+        'double-clicking the name puts BOTH back to the marked preset — John’s rest, ribbons 256 and passes 64 — and the dot goes to the top-right corner, half off it like any pad at its extremes; the fields read 256 and 64, the row flashes, and the cross is the bottom-left corner (1 and 0)',
+        carried && store.streak === 256 && store.passes === 64 && dotIs(256, 64) && padRow.classList.contains('flash') &&
+          field('streak').value === '256' && field('passes').value === '64' &&
+          (() => {
+            const r = pad.getBoundingClientRect();
+            const d = dot.getBoundingClientRect();
+            return Math.abs(d.left + d.width / 2 - (r.left + pad.clientLeft + pad.clientWidth)) <= 1.5 &&
+              Math.abs(d.top + d.height / 2 - (r.top + pad.clientTop)) <= 1.5;
+          })() &&
+          win.getComputedStyle(pad).getPropertyValue('--zx').trim() === '0%' && win.getComputedStyle(pad).getPropertyValue('--zy').trim() === '100%' &&
+          parseFloat(v.left) === 0 && Math.abs(parseFloat(h.top) - (pad.clientHeight - 1)) < 0.5
+      );
+    }
+    await tapAt(0.5, 0.5);
+    const centre = store.streak === 16 && store.passes === 32 && dotIs(16, 32) && field('streak').value === '16' && field('passes').value === '32';
+    await tapAt(0.25, 0.25);
+    const quarter = store.streak === 4 && store.passes === 16 && dotIs(4, 16);
+    const r = pad.getBoundingClientRect();
+    pointer(pad, 'pointerdown', { clientX: r.left + 0.5, clientY: r.bottom - 0.5 });
+    pointer(pad, 'pointerup', { clientX: r.left + 0.5, clientY: r.bottom - 0.5 });
+    await sleep(60);
+    const floor = store.streak === 1 && store.passes === 0 && dotIs(1, 0);
+    pointer(pad, 'pointerdown', { clientX: r.right - 0.5, clientY: r.top + 0.5 });
+    await sleep(60);
+    const corner = store.streak === 256 && store.passes === 64;
+    pointer(pad, 'pointermove', at(0.75, 0.5));
+    await sleep(60);
+    pointer(pad, 'pointerup', at(0.75, 0.5));
+    check(
+      `right is longer ribbons on a log axis and up is more passes on a linear one: the centre stores ribbons 16 (√256, not the linear 128) and passes 32; a quarter in from the bottom left is 4 and 16; the bottom-left corner 1 and 0 (no sort); the top-right 256 and 64; a drag to three quarters across is 64 (${store.streak}, ${store.passes})`,
+      centre && quarter && floor && corner && store.streak === 64 && store.passes === 32 && dotIs(64, 32)
+    );
+    // The dot by ratio: each doubling an eighth of the way across.
+    {
+      const dotFx = () => {
+        const rr = pad.getBoundingClientRect();
+        const d = dot.getBoundingClientRect();
+        return (d.left + d.width / 2 - rr.left - pad.clientLeft) / pad.clientWidth;
+      };
+      const tol = 1.5 / pad.clientWidth;
+      const xs = [];
+      for (const v of [1, 2, 16, 128, 256]) {
+        win.chrome.storage.local.set({ streak: v });
+        await sleep(40);
+        xs.push(dotFx());
+      }
+      check(
+        `the dot sits by ratio: ribbons 1 at the left edge, 2 an eighth across, 16 in the middle, 128 seven eighths, 256 at the right edge (${xs.map((x) => x.toFixed(3)).join(', ')})`,
+        [0, 1 / 8, 0.5, 7 / 8, 1].every((f, i) => Math.abs(xs[i] - f) <= tol)
+      );
+    }
+    // Arrows: the log axis moves 1% of the travel (shift 10%) or one grid
+    // step, whichever moves, so on the integer grid every press changes the
+    // stored value; passes steps one (shift ten). Read off the holders,
+    // which are synchronous.
+    {
+      const hx = slider('streak');
+      const hy = slider('passes');
+      const walk = (hold, key, lo, hi, shiftKey) => {
+        let presses = 0;
+        let ok = true;
+        const upKey = key === 'ArrowRight' || key === 'ArrowUp';
+        for (let i = 0; i < 400; i++) {
+          const before = Number(hold.value);
+          if ((upKey && before >= hi) || (!upKey && before <= lo)) break;
+          press(pad, key, { shiftKey });
+          const after = Number(hold.value);
+          presses++;
+          if (!(upKey ? after > before : after < before) || after < lo || after > hi || !Number.isInteger(after)) ok = false;
+        }
+        return { presses, ok, end: Number(hold.value) };
+      };
+      win.chrome.storage.local.set({ streak: 1, passes: 0 });
+      await sleep(60);
+      pad.focus();
+      press(pad, 'ArrowRight');
+      const firstRight = Number(hx.value);
+      press(pad, 'ArrowLeft');
+      const backLeft = Number(hx.value);
+      press(pad, 'ArrowLeft');
+      const stayLeft = Number(hx.value);
+      press(pad, 'ArrowDown');
+      const stayDown = Number(hy.value);
+      const right1 = walk(hx, 'ArrowRight', 1, 256, false);
+      press(pad, 'ArrowRight');
+      const stayRight = Number(hx.value);
+      press(pad, 'ArrowLeft');
+      const nearTop = Number(hx.value);
+      press(pad, 'ArrowRight');
+      const left1 = walk(hx, 'ArrowLeft', 1, 256, false);
+      const right10 = walk(hx, 'ArrowRight', 1, 256, true);
+      const left10 = walk(hx, 'ArrowLeft', 1, 256, true);
+      const up1 = walk(hy, 'ArrowUp', 0, 64, false);
+      press(pad, 'ArrowUp');
+      const stayUp = Number(hy.value);
+      const down10 = walk(hy, 'ArrowDown', 0, 64, true);
+      await sleep(60);
+      pad.blur();
+      check(
+        `every arrow press moves and none leaves the ranges: → from ribbons 1 steps one grid step to ${firstRight} (1% of travel would snap back), ← there is 1 and ← again stays 1; → walks 1 to 256 in ${right1.presses} presses and stays at 256, ← from 256 lands on ${nearTop} (1% of travel), ← walks back in ${left1.presses}; shift walks it in ${right10.presses} and ${left10.presses}; passes ↑ walks 0 to 64 in ${up1.presses} and stays, shift+↓ back in ${down10.presses}, ↓ at 0 stays 0; every value an integer`,
+        firstRight === 2 && backLeft === 1 && stayLeft === 1 && stayDown === 0 &&
+          right1.ok && right1.end === 256 && right1.presses >= 60 && right1.presses <= 75 && stayRight === 256 && nearTop === 242 &&
+          left1.ok && left1.end === 1 && left1.presses >= 60 && left1.presses <= 75 &&
+          right10.ok && right10.end === 256 && right10.presses >= 8 && right10.presses <= 12 &&
+          left10.ok && left10.end === 1 && left10.presses >= 8 && left10.presses <= 12 &&
+          up1.ok && up1.end === 64 && up1.presses === 64 && stayUp === 64 && down10.ok && down10.end === 0 && down10.presses === 7 &&
+          store.streak === 1 && store.passes === 0
+      );
+    }
+    // The typed fields are plain integers that clamp and snap.
+    type('streak', '999');
+    press(field('streak'), 'Enter');
+    await sleep(60);
+    const hi = store.streak === 256 && field('streak').value === '256';
+    type('streak', '0');
+    press(field('streak'), 'Enter');
+    await sleep(60);
+    const lo = store.streak === 1 && field('streak').value === '1';
+    type('streak', '37.6');
+    press(field('streak'), 'Enter');
+    await sleep(60);
+    const snapped = store.streak === 38 && field('streak').value === '38' && dotIs(38, 0);
+    field('streak').blur();
+    type('passes', '99');
+    press(field('passes'), 'Enter');
+    await sleep(60);
+    const phi = store.passes === 64 && field('passes').value === '64';
+    type('passes', '-3');
+    press(field('passes'), 'Enter');
+    await sleep(60);
+    const plo = store.passes === 0 && field('passes').value === '0';
+    field('passes').blur();
+    check(
+      'typed values are plain integers: ribbons 999 → 256, 0 → 1, 37.6 → 38 (the dot by ratio); passes 99 → 64, −3 → 0; each stored under its own key',
+      hi && lo && snapped && phi && plo
+    );
+    // Gating: both keys answer to the mediums, as the rest of the sort does.
+    chip('video').querySelector('.chip-toggle').click();
+    await sleep(60);
+    const stills = !padRow.hidden && !('gate' in padRow.dataset) && !slider('streak').disabled && !slider('passes').disabled &&
+      !field('streak').disabled && !field('passes').disabled;
+    chip('images').querySelector('.chip-toggle').click();
+    await sleep(60);
+    const gone = padRow.hidden && padRow.dataset.gate === 'video or images' && slider('streak').disabled && slider('passes').disabled &&
+      field('streak').disabled && field('passes').disabled;
+    chip('images').querySelector('.chip-toggle').click();
+    chip('video').querySelector('.chip-toggle').click();
+    await sleep(60);
+    check(
+      'the pad answers to the mediums alone: video off with images on it stays, live (stills take it); both off it hides whole, gated "video or images", both holders and fields disabled; both back on it returns, live',
+      stills && gone && !padRow.hidden && !('gate' in padRow.dataset) && !slider('streak').disabled && !field('passes').disabled &&
+        store.video === true && store.images === true
+    );
+    // Leave ribbons 64 (passes back at rest) for the presets below to capture.
+    await sleep(600);
+    fire(pad, 'dblclick');
+    await sleep(60);
+    const padReset = store.streak === 256 && store.passes === 64 && padRow.classList.contains('flash');
+    type('streak', '64');
+    press(field('streak'), 'Enter');
+    field('streak').blur();
+    await sleep(60);
+    check('double-clicking the pad puts both back too (256, 64)', padReset && store.streak === 64);
   }
 
   // -- the aim pad (round 11): direction · curl on one POLAR surface. The
@@ -2727,10 +2990,11 @@ async function tier2() {
   slot('A').click();
   await sleep(60);
   check(
-    'save mode then a slot writes presets.A with every parameter but the A/B (drift in the stored sense: the pad left view x −0.0025, so driftX +0.0025, not the view)',
+    'save mode then a slot writes presets.A with every parameter but the A/B (both keys of the ribbons · passes pad among them; drift in the stored sense: the pad left view x −0.0025, so driftX +0.0025, not the view)',
     !!store.presets?.A &&
       store.presets.A.threshold === 0.58 &&
       store.presets.A.passes === 30 &&
+      store.presets.A.streak === 64 &&
       !('enabled' in store.presets.A) &&
       !('keyframe' in store.presets.A) &&
       store.presets.A.driftX === 0.0025 &&
@@ -3547,26 +3811,37 @@ async function tier3() {
     }
     {
       // The sort column since round 11 (later; John, 2026-12-07, after
-      // trying the panel): the Video header, the sort caption and six rows —
-      // amount · edges · follow motion · jitter · ribbons · sort passes (sort
-      // by went to the engine; ribbons and sort passes came back from it) —
-      // all eight of the lane's cells, top to bottom in one column, each row
-      // its own 28 px cell, the last inside the lane.
-      const sortRows = ['threshold', 'edgeGate', 'motionGate', 'temperature', 'streak', 'passes'].map((k) => q(`.row[data-key="${k}"]`));
+      // trying the panel): the Video header, the sort caption, four rows —
+      // amount · edges · follow motion · jitter — and then (John, the same
+      // day: "Can you put ribbons and sort passes together on an XY pad?")
+      // the ribbons · passes pad in the two cells ribbons and sort passes
+      // had: all eight of the lane's cells, top to bottom in one column, the
+      // last inside the lane. The pad's label wraps like direction · curl's.
+      const sortRows = ['threshold', 'edgeGate', 'motionGate', 'temperature'].map((k) => q(`.row[data-key="${k}"]`));
+      const wr = q('.row[data-keys~="streak"]');
+      const all = [...sortRows, wr];
       const cap = groupHead('video', 'sort');
       const vh = rect(q('#section-video'));
-      const tops = sortRows.map((el) => rect(el).top);
+      const tops = all.map((el) => rect(el).top);
+      const sq = rect(wr.querySelector('.pad'));
+      const wl = wr.querySelector('label');
+      const fields = [...wr.querySelectorAll('.pad-field')].map(rect);
       check(
-        `at ${width} px the sort column is the Video header, the caption and six rows (amount · edges · follow motion · jitter · ribbons · sort passes), all eight cells, in one column inside the lane (last row ends ${Math.round(rect(sortRows[sortRows.length - 1]).bottom)} ≤ ${Math.round(cr.bottom)})`,
-        cap.textContent === 'sort' && sortRows.every(vis) && !q('#controls .group[data-group="sort"] .row[data-key="sortKey"]') && sortRows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
+        `at ${width} px the sort column is the Video header, the caption, four rows (amount · edges · follow motion · jitter) and the ribbons · passes pad (${Math.round(rect(wr).height)} px, square ${Math.round(sq.width)} px), all eight cells, in one column inside the lane (the pad ends ${Math.round(rect(wr).bottom)} ≤ ${Math.round(cr.bottom)}); every part of the pad inside its row, its label (${Math.round(rect(wl).height)} px tall) clear of the square and uncut`,
+        cap.textContent === 'sort' && all.every(vis) && !q('#controls .group[data-group="sort"] .row[data-key="sortKey"]') &&
+          all.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           Math.abs(vh.left - rect(cap).left + 8) <= 10 && vh.top < rect(cap).top &&
-          tops.every((t, i) => i === 0 || t >= rect(sortRows[i - 1]).bottom - 1) && rect(cap).bottom <= tops[0] + 1 &&
+          tops.every((t, i) => i === 0 || t >= rect(all[i - 1]).bottom - 1) && rect(cap).bottom <= tops[0] + 1 &&
           sortRows.every((el) => Math.abs(rect(el).height - 28) < 1) &&
-          [...q('#controls .group[data-section="video"][data-group="sort"]').querySelectorAll('.row')].filter(vis).length === 6 &&
-          rect(sortRows[sortRows.length - 1]).bottom <= cr.bottom + 1 &&
-          sortRows.every((el) => {
+          wr.dataset.pad === 'weave' && wr.classList.contains('pad-row') && Math.abs(rect(wr).height - 56) < 1 &&
+          Math.abs(sq.width - 50) < 1 && Math.abs(sq.height - 50) < 1 && sq.top >= rect(wr).top - 0.5 && sq.bottom <= rect(wr).bottom + 0.5 &&
+          [...q('#controls .group[data-section="video"][data-group="sort"]').querySelectorAll('.row')].filter(vis).length === 5 &&
+          rect(wr).bottom <= cr.bottom + 1 &&
+          rect(wl).right <= sq.left + 0.5 && rect(wl).top >= rect(wr).top - 0.5 && rect(wl).bottom <= rect(wr).bottom + 0.5 &&
+          wl.scrollWidth <= wl.clientWidth + 1 && fields.every((f) => f.left >= sq.right - 0.5 && f.right <= rect(wr).right + 0.5) &&
+          all.every((el) => {
             const l = el.querySelector('label');
-            return l.scrollWidth <= l.clientWidth + 1 && [...el.querySelectorAll('*')].filter(vis).every((x) => rect(x).right <= rect(el).right + 0.5);
+            return l.scrollWidth <= l.clientWidth + 1 && [...el.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(el).left - 0.5 && rect(x).right <= rect(el).right + 0.5);
           })
       );
     }
@@ -3674,8 +3949,8 @@ async function tier3() {
         .map((l) => l.textContent);
       check(
         `at ${width} px every lane label sits on one line, and a pad’s on at most two inside its two-cell row (${[...wrapped, ...padCut].join(', ') || 'all do'}; pad labels ${padLabels.map((l) => `${l.textContent} ${Math.round(rect(l).height)} px`).join(', ')})`,
-        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 6 &&
-          padLabels.map((l) => l.textContent).join() === 'direction · curl,drift,zoom · twist,split,dry · wash,wobble'
+        wrapped.length === 0 && padCut.length === 0 && padLabels.length === 7 &&
+          padLabels.map((l) => l.textContent).join() === 'ribbons · passes,direction · curl,drift,zoom · twist,split,dry · wash,wobble'
       );
     }
     {

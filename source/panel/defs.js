@@ -59,7 +59,7 @@ export const GROUPS = [
     id: 'sort',
     section: 'video',
     title: 'sort',
-    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and where it may happen — by the picture’s own edges, by what moves — then how much it boils, how far a ribbon runs and how settled the sort gets. Every image takes these too, except follow motion.',
+    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and where it may happen — by the picture’s own edges, by what moves — then how much it boils; last, one pad for how far a ribbon runs and how settled the sort gets. Every image takes these too, except follow motion.',
   },
   {
     id: 'flow',
@@ -149,7 +149,9 @@ export const DEFS = [
   // (John: "Jitter can move below 'follow motion'", and ribbons and sort
   // passes back "in the sort column underneath Jitter"), it is amount ·
   // edges · follow motion · jitter · ribbons · sort passes: with the Video
-  // header and the caption, all eight of the mixer column's cells.
+  // header and the caption, all eight of the mixer column's cells. Then the
+  // last two became one pad (John: "Can you put ribbons and sort passes
+  // together on an XY pad?"), ribbons · passes, in the same two cells.
   {
     key: 'threshold',
     label: 'amount',
@@ -212,10 +214,19 @@ export const DEFS = [
   // (2026-12-07), after trying the panel, he asked for it back: "Take
   // 'Ribbons' and 'Sort Passes' out of the engine and put them back in the
   // sort column underneath Jitter." Sort passes, filed in the engine beside
-  // it, came with it. Both still answer to the mediums only.
+  // it, came with it. Both still answer to the mediums only. Right after,
+  // the same day: "Can you put ribbons and sort passes together on an XY
+  // pad?" — so the two rows are one pad, the weave (PADS below): ribbons
+  // across, sort passes up, in the two cells the rows had.
+  // `curve: 'log'` on ribbons: the engine rounds it down to a power of two,
+  // so the pad lays it out by ratio — every doubling the same travel, the
+  // middle of the pad 16. Storage, presets, the field and the step-1 grid
+  // stay plain integers.
   {
     key: 'streak',
     label: 'ribbons',
+    pad: 'weave', // x axis of the ribbons · passes pad
+    curve: 'log',
     min: 1,
     max: 256,
     step: 1,
@@ -226,12 +237,13 @@ export const DEFS = [
   {
     key: 'passes',
     label: 'sort passes',
+    pad: 'weave', // y axis: how settled
     min: 0,
     max: 64,
     step: 1,
     section: 'video',
     group: 'sort',
-    tip: 'How settled the ribbons get each frame. Fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
+    tip: 'How settled the ribbons get each frame. 0 = no sort; fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
   },
 
   // --- Video · flow: which way the sort runs, then the current's size, pace and shape ---
@@ -786,7 +798,7 @@ export const DEFS = [
 // two typed fields when "x" and "y" would not say which is which, and
 // `fields` orders them (default x above y). The cross marks zero on each
 // axis: the middle of a pad whose ranges straddle it (drift, spin, split),
-// the bottom-left corner of one that starts there (voice, warble).
+// the bottom-left corner of one that starts there (voice, warble, weave).
 //
 // `polar: true` (round 11) is the second pad form: a round surface whose
 // point is read by bearing and distance rather than across and up. `x` is
@@ -795,6 +807,20 @@ export const DEFS = [
 // max. The names stay x and y so everything that walks a pad's two keys
 // (the row, gating, presets, reset, the two holders) is one code path.
 export const PADS = {
+  // ribbons · passes (round 11, 2026-12-07; John: "Can you put ribbons and
+  // sort passes together on an XY pad?"): the sort column's last two rows
+  // as one surface, in the cells they had. Right = longer ribbons
+  // (`streak`, on a log axis: the engine rounds it to a power of two, so
+  // each doubling gets the same travel); up = more passes (`passes`),
+  // linear. The bottom edge is no sort at all. John's rest (256, 64) is the
+  // top-right corner.
+  weave: {
+    x: 'streak',
+    y: 'passes',
+    label: 'ribbons · passes',
+    caps: { x: 'r', y: 'p' },
+    tip: 'How far the ribbons run and how settled they get. Right = longer, to streaks across the frame; up = more fully sorted, at more cost to the graphics card. Bottom edge = no sort.',
+  },
   // aim (round 11; John: "Flow direction is nice, it would be better as an
   // XY pad"): direction · curl on one polar surface. The dot's bearing is
   // the way the sort climbs on the picture (0 = up, 90 = right); its
@@ -917,7 +943,8 @@ export function toView(def, v) {
 
 export const fromView = toView;
 
-// A logarithmic axis (a def with `curve: 'log'`, the wobble rate): where a
+// A logarithmic axis (a def with `curve: 'log'`: the wobble rate, and
+// ribbons on the weave pad): where a
 // value sits along a pad, 0…1, and back. Position f is the value
 // min · (max/min)^f, so equal travel is an equal ratio — every octave the
 // same width. The ends are exact (f 0 is min, f 1 is max, no float drift),
