@@ -1581,7 +1581,7 @@ world, the new defaults by ear, the regrouped panel under a hand.
 
 ---
 
-# Round 10: additions — zoom and twist, mirrors, colour (2026-12-06)
+# Round 10: additions — zoom and twist, mirrors, colour, grain (2026-12-06)
 
 The first of the additions queue from round 9. John's list had
 *transform*; the recommendation was to put it **in the feedback loop**,
@@ -1633,6 +1633,20 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
   is folded (a kaleidoscope stays symmetric), and the hue turns the
   fringes with everything else. Videos and images.
 
+- `e8496ea` **the grain layer** (John: "next, granular audio"). Round 9
+  had named the problem — "there's only one audio effect" — and noted
+  that granular sits beside both retired audio designs, so he was asked
+  what he hears: he chose all four (hold/freeze, cloud, stutter, pitch
+  scatter), entering before the body. One engine, five controls: **grain**
+  (how much of the body's input is grains; 0 at rest, the layer does not
+  run) · **size** · **scatter** (the latest slice ↔ anywhere in the last
+  3 s: the cloud) · **pitch** (the share of grains at an octave down, an
+  octave up, a fifth up) · **hold** (stop recording: the freeze; at
+  scatter 0 with a short size, the stutter). Before the body, so the
+  metal rings the grains, the wash is never chopped, and dry passes them
+  raw. Nothing is sorted and the body is not replaced: it is neither
+  `audio-v1` nor the timebase engine.
+
 ## The panel as it stands
 
 | Section | Group | Rows |
@@ -1644,9 +1658,10 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
 | | colour | hue · split (pad) |
 | | engine (folded) | ribbons · sort passes · max res · max videos · flow mode · clear min s · clear max s |
 | Audio | (none) | mix · dry · tail · level · wobble |
+| | grain | grain · size · scatter · pitch · hold (the last four hidden at grain 0) |
 | | engine (folded) | smear · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
 
-Stored params 42 → 49.
+Stored params 42 → 54.
 
 ## Trade-offs, stated
 
@@ -1680,6 +1695,23 @@ Stored params 42 → 49.
   scrolls to reach colour and audio. The column uses four of its eight
   cells; there is room for two more colour handles before it costs
   anything further.
+- **A seventh column** (a second audio effect over the 1920 fit). Seven
+  columns are in view from 1852 px — 1920 and his ~2000, barely — and
+  scroll at 1728 and under. At rest the grain column is its caption and
+  one row, the other four appearing with grain above 0, so the cost at
+  rest is width, not rows. Round 9 cut the panel to four columns; round
+  10 has put three back. Each was asked for; together they are the bloat
+  the cuts were meant to hold off, and the next round of field data
+  should be read with that in mind.
+- **Stutter is played with hold, not on its own** (fewer handles over a
+  dedicated one). Scatter 0 without hold is a clean delay; the repeat
+  needs the memory frozen. A free-running beat-repeat that keeps
+  following the source would be a sixth control and is not built.
+- **Hold is a latch that is stored** (control over error prevention).
+  Left on, each new source records its first 3 s and freezes; presets and
+  *default* leave it alone, as they leave clear buffer alone. It is the
+  performer's gesture; a stranger who leaves it on will hear every video
+  stick.
 - **Hue is one knob, not a mixer** (minimalism over control). It reaches
   only the rotations of the colour wheel, not arbitrary channel mixes;
   the two exact swaps are the mixer's most legible states.
@@ -1712,6 +1744,15 @@ Stored params 42 → 49.
   hue before the split) instead of turning with it; split is in frame
   fractions like drift, so a diagonal push is longer sideways than
   upward on 16:9. Between the two swaps saturated colours clamp.
+- **Grain, by ear — none of it has been heard.** Everything known is
+  measured (below). The scatter default (0.3), the size range, whether
+  the shimmer's three intervals are the right ones over a fixed chord,
+  and whether the cloud is a second effect or more of the same wash at
+  dry 0 are John's. WAV renders of a plucked phrase at his defaults and
+  at dry 1 were made for a first listen. Lowering a video's volume
+  without muting does not quiet a held texture (volume is applied before
+  the tap); mute and pause release it. The audio column's captionless
+  rows now sit beside a captioned group.
 - A paused video does not re-fold when the mirrors move (it does on its
   next seek or play), as with every sort key. A performer turning the
   angle over a paused frame sees nothing; images do re-render.
@@ -1723,8 +1764,14 @@ Stored params 42 → 49.
 Headless Chrome, `node test/headless.mjs index panel strip text audio`:
 visual **118/118** (91 after round 9: eight loop-transform checks, the
 drift pin, ten mirror checks, eight colour checks), panel **431/431**
-(387), strip 75/75,
-text 35/35, audio 26/26. Mirrors as measured: with one mirror the half
+(387; 447 with the grain group), strip 75/75,
+text 35/35, audio **54/54** (26: the grain layer's checks). Grain as
+measured: level within ±0.11 dB of the stream across scatter (worst
+−2.1 dB at pitch 1, scatter 0); the cloud takes envelope correlation from
+1.00 to 0.03; a 440 Hz sine at pitch 1 lands at 220 / 880 / 660 Hz; a
+held texture is −0.6 dB six seconds after the input stops; the stutter
+is periodic at half the grain; 56 renders at grain 0 hash identically
+before and after. Mirrors as measured: with one mirror the half
 clockwise from the angle is kept (0 right, 90 bottom, 180 left, 270
 top); axis mirrors reflect exactly; kaleidoscopes match a CPU
 pixel-space fold within 0.7/255 on square and 2:1 frames. The loop-transform checks also passed in a visible tab on the
