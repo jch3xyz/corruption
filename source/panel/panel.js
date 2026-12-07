@@ -121,9 +121,9 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear', 'audioB
 // answers to the medium (and the flow shape to flow, FLOW_ONLY). The other
 // engine rows (passes, max res, max videos) are not gated row by row; the
 // engine group hides with the mediums.
-// The where group's other gates (edges, span, soft barrier; round 8 part 3)
-// shape images too, so they answer to the mediums like any sort key.
-const SORT_KEYS = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak', 'edgeGate', 'span', 'barrierSoft', 'flowMode', 'flowScale', 'flowSpeed'];
+// The where group's other gate (edges; round 8 part 3) shapes images too,
+// so it answers to the mediums like any sort key.
+const SORT_KEYS = ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak', 'edgeGate', 'flowMode', 'flowScale', 'flowSpeed'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
 const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle'];
 

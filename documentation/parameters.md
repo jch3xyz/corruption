@@ -43,8 +43,6 @@ rather than steers.
 | **Video · where** (round 8 part 3) | | | | |
 | `motionGate` | follow motion | **0** | 0–1 | *Video feedback only* (its row moved from feedback to **where** in round 8 part 3; it still reads the trail, so it still hides with feedback off). A pair may only trade when BOTH members' motion trail clears this, so damage stays strictly inside what the transmission itself is changing: action smears, stillness holds and heals. The trail decays ~1 s; each keyframe floods it hot, so a reset briefly sorts everywhere before confinement returns. 0 = sort regardless of motion. |
 | `edgeGate` | edges | **0** | −1…1 | Where the sort may happen, by the picture's own edges (John: an automatic mask from the video that stacks with follow motion — "sounds fun"). An **edge map** is rendered each frame from the **clean** frame, never the sorted buffer (Sobel on luma, ÷ 8 × 4, clamped: a hard black/white edge reads 1, a 1/32-per-pixel gradient ~0.12, flat colour 0). **Right of centre (g > 0)**: a pair trades only where both members — and the span midpoint — read at least g: outlines shred, fills hold. **Left of centre (g < 0)**: only where they read at most 1 + g: flat regions tear, outlines hold. **0 = everywhere**, bit-identical, and no edge pass runs. Stacks with follow motion and the barrier. A permutation at every value (harness-pinned). Shapes images too. |
-| `span` | span | **0** | 0–512, step 8 | Extra walls every `span` pixels along the sort direction (John: "I'll judge by eye"): a pair trades only inside one cell of the projection, so no run ever reaches past its cell. **0 = no walls**, bit-identical. Short = fine banding of small sorted cells; long = whole-frame tears. *Ribbons* (`streak`) is how far a pixel jumps per frame; *span* is how far a run may ever reach. Measured in pixels along the direction (diagonals included); cells start at a frame edge whatever the direction, so a span longer than the picture is no wall at all. Shapes images too. |
-| `barrierSoft` | soft barrier | **0** | 0–0.5 | Frays the ends of ribbons (John: "I'll judge by eye"): the luma barrier becomes a band `barrierSoft` deep under the threshold, where a pixel passes with odds rising from 0 at the band's floor to 1 at the threshold — one draw per pair per pass, shared by both members and the midpoint, so the sort stays a permutation and the fray shimmers frame to frame. **0 = the hard cut**, bit-identical. *The band is not floored at black*: at the resting amount (threshold 0.05) a band wider than 0.05 reaches below 0, so true black itself trades now and then — with odds (soft − threshold)/soft, about 0.83 at 0.3 — and the barrier dissolves rather than only fraying; at higher thresholds only the near-dark trades. Shapes images too. |
 | **Video · engine (folded)** | | | | |
 | `keyframe` | clear buffer (a button) | **0** | a counter | *Video feedback only.* **A trigger, not a value** (round 8, John: a clear-buffer button, a utility rather than a headline handle). The row's **clear** button writes the counter up by one; every video job that sees a larger value than it last answered takes the keyframe branch on its next tick — the trail wiped to a clean frame, exactly as the random `resetMinS`/`resetMaxS` clock does, and the clock keeps running. A job starts level with the counter it is built with, so a value left in storage never fires on load. Presets never capture or load it, *default* and a double-click leave it alone, and a learned MIDI CC fires it once per rise through 64 (bind a button for a rhythm). First in the engine because the feedback column was full when it came; the feedback switch's tip points to it. |
 | `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. |
@@ -260,23 +258,12 @@ recovers automatically when real content returns.
   the threshold tests (both members, the span midpoint) still read
   `luma()`. Key 0 is the very same expression as before, so the default is
   bit-identical.
-- `barrierSoft` → `uSoft`: with it above 0 the threshold tests (both
-  members, the span midpoint) become `softPass(l, draw)` — pass at or
-  above `uThreshold`, never under `uThreshold − uSoft`, and in between
-  when the pair's one draw (`softDraw`, the temperature's hash family on
-  the upper member and the pass seed, other constants) falls under
-  `(l − (uThreshold − uSoft)) / uSoft`. At 0 the old `<` comparisons run
-  in their own branch.
 - `edgeGate` → `uEdgeGate`, and **the edge pass**: while it is off 0 both
   jobs call `runEdgePass` after the reset/composite, rendering `edge.js`
   (Sobel on the clean upload `frameTex`, ÷ 8 × 4, clamped, into the
   bundle's R8 `edge` texture at processing resolution). The sort samples it
   on unit 2 as `uEdge`: g > 0 refuses unless both members (and the
   midpoint) read ≥ g, g < 0 unless they read ≤ 1 + g.
-- `span` → `uSpan` (floored to whole pixels): a pair trades only when
-  `floor((t − t0) / (span·|v|))` agrees for both members, `t` the brick's
-  projection `dot(p, v)` and `t0` the frame's smallest projection along
-  `v`.
 - `angle` → `uAngle`, in radians (the jobs convert: `angleRadians` in
   params.js). With flow on it is added to the field's angle in
   `fieldDir`, before `quantizeDir`; with flow off and `uAngle` ≠ 0 the one
@@ -355,7 +342,7 @@ shapes rather than steers is filed in the engine:
   own switch, then trail, the drift pad, blend and blend amount, how the
   trail meets the new frame), **where** (round 8 part 3: the gates — follow
   motion, which reads the feedback trail and so still hides with feedback
-  off, then edges, span and soft barrier, which shape images too and hide
+  off, then edges, which shapes images too and hides
   only with both mediums off; each a condition both pixels must meet, and
   they stack), **engine** (clear buffer, a button that wipes the trail
   now; sort passes, max res, max videos; the flow's shape: flow mode, flow scale, flow speed, shown while flow is
@@ -372,7 +359,7 @@ shapes rather than steers is filed in the engine:
 
 In the mixer the effect columns fit their eight lane cells (sort 8 —
 exactly full since direction, feedback 7 since follow motion moved to
-where, where 5, body 8 — exactly full since follow, smear 5); the engines
+where, where 3, body 8 — exactly full since follow, smear 5); the engines
 are 9 rows each (the Video engine since clear buffer), so an unfolded
 engine spills into a second column. Five effect columns are in view with
 no sideways scroll from 1440 px up; at 1280 the lane scrolls sideways

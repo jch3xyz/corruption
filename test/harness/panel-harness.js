@@ -80,7 +80,7 @@ const LAYOUT = {
     groups: [
       ['sort', ['threshold', 'sortKey', 'angle', 'flowAmount', 'temperature', 'streak']],
       ['feedback', ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix']],
-      ['gate', ['motionGate', 'edgeGate', 'span', 'barrierSoft']],
+      ['gate', ['motionGate', 'edgeGate']],
       ['engine', ['keyframe', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'flowScale', 'flowSpeed', 'resetMinS', 'resetMaxS']],
     ],
   },
@@ -103,7 +103,7 @@ const LABELS = {
   threshold: 'amount', sortKey: 'sort by', angle: 'direction', flowAmount: 'flow', temperature: 'jitter', streak: 'ribbons',
   feedbackVideo: 'feedback', decay: 'trail', driftX: 'drift', driftY: 'drift', motionGate: 'follow motion',
   feedbackBlend: 'blend', feedbackMix: 'blend amount',
-  edgeGate: 'edges', span: 'span', barrierSoft: 'soft barrier',
+  edgeGate: 'edges',
   keyframe: 'clear buffer', passes: 'sort passes', maxRes: 'max res', maxVideos: 'max videos',
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
@@ -2105,10 +2105,10 @@ async function tier2() {
       shown(row('feedbackVideo')) && groupShown('video', 'feedback')
   );
   // Round 8 part 3: follow motion sits in where but still reads the trail;
-  // the other three gates read the frame, so they stay.
+  // edges reads the frame, so it stays.
   check(
-    'feedback off: in where, follow motion hides (its gate is still feedback) while edges, span and soft barrier stay',
-    gateSays('motionGate', 'feedback') && ['edgeGate', 'span', 'barrierSoft'].every((k) => shown(row(k)) && !row(k).hidden) &&
+    'feedback off: in where, follow motion hides (its gate is still feedback) while edges stays',
+    gateSays('motionGate', 'feedback') && ['edgeGate'].every((k) => shown(row(k)) && !row(k).hidden) &&
       groupShown('video', 'gate') && text(doc.querySelector('#controls .group[data-section="video"][data-group="gate"] .group-head')) === 'where'
   );
   await setToggle('feedbackVideo', true);
@@ -2147,7 +2147,7 @@ async function tier2() {
   const SORT_ENGINE = ['flowMode', 'flowScale', 'flowSpeed'];
   const FEEDBACK = ['feedbackVideo', 'decay', 'driftX', 'driftY', 'motionGate', 'feedbackBlend', 'feedbackMix'];
   const FEEDBACK_ENGINE = ['resetMinS', 'resetMaxS'];
-  const WHERE = ['edgeGate', 'span', 'barrierSoft'];
+  const WHERE = ['edgeGate'];
   chip('video').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
@@ -2157,7 +2157,7 @@ async function tier2() {
       groupShown('video', 'sort') && !shown(offNote('video'))
   );
   check(
-    'video off (images on): where stays for the stills — edges, span and soft barrier shown, follow motion hidden by the video gate',
+    'video off (images on): where stays for the stills — edges shown, follow motion hidden by the video gate',
     groupShown('video', 'gate') && WHERE.every((k) => shown(row(k))) && gateSays('motionGate', 'video')
   );
   chip('images').querySelector('.chip-toggle').click();
@@ -2380,19 +2380,18 @@ async function tier3() {
       );
     }
     {
-      // The where column (round 8 part 3): its caption, then follow motion,
-      // edges, span and soft barrier, top to bottom in one column — five of
-      // the eight cells.
-      const keys = ['motionGate', 'edgeGate', 'span', 'barrierSoft'];
+      // The where column (round 8 part 3): its caption, then follow motion
+      // and edges, top to bottom in one column — three of the eight cells.
+      const keys = ['motionGate', 'edgeGate'];
       const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
       const cap = groupHead('video', 'gate');
       const tops = rows.map((el) => rect(el).top);
       check(
-        `at ${width} px the where column is its caption and four rows (follow motion · edges · span · soft barrier), in one column`,
+        `at ${width} px the where column is its caption and two rows (follow motion · edges), in one column`,
         vis(cap) && cap.textContent === 'where' && rows.every(vis) &&
           rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t > tops[i - 1]) &&
-          rect(rows[3]).bottom <= cr.bottom + 1
+          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1
       );
     }
     {

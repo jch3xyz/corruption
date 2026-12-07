@@ -257,8 +257,8 @@ export const DEFS = [
   // Each is a condition both members of a pair must meet before they trade,
   // computed identically by both, so every pass stays a permutation; they
   // stack. follow motion moved here from feedback (it still reads the
-  // trail, so it still hides with feedback off); the other three shape
-  // images too. All inert at 0: the resting picture is bit-identical.
+  // trail, so it still hides with feedback off); edges shapes images
+  // too. All inert at 0: the resting picture is bit-identical.
   {
     key: 'motionGate',
     label: 'follow motion',
@@ -278,26 +278,6 @@ export const DEFS = [
     section: 'video',
     group: 'gate',
     tip: 'Where the sort may happen, by the picture’s own edges. Left of centre = only flat regions tear and outlines hold; right = only edges shred and fills hold; centre = everywhere. Stacks with follow motion. Shapes images too.',
-  },
-  {
-    key: 'span',
-    label: 'span',
-    min: 0,
-    max: 512,
-    step: 8,
-    section: 'video',
-    group: 'gate',
-    tip: 'Extra walls every so many pixels along the sort direction. 0 = none. Short = fine banding of small sorted cells; long = whole-frame tears. Ribbons is how far a pixel jumps per frame; span is how far a run may ever reach.',
-  },
-  {
-    key: 'barrierSoft',
-    label: 'soft barrier',
-    min: 0,
-    max: 0.5,
-    step: 0.01,
-    section: 'video',
-    group: 'gate',
-    tip: 'Frays the ends of ribbons: pixels just under the dark barrier trade now and then instead of never. 0 = a hard cut. Shapes images too.',
   },
 
   // --- Video · engine: the clear button, setup, the shape of the flow, the clear rhythm ---

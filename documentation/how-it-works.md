@@ -347,12 +347,12 @@ at 0 and both preserving the symmetric-swap/permutation property:
   so the damage boundary IS the motion boundary. Harness-pinned: with the
   gate up, a moving band sorts while pixels outside it stay byte-identical.
 
-Three more gates came with the panel's **where** group (round 8 part 3,
-John 2026-10-12: follow motion is the gate he likes; edges, span and a soft
-barrier stack with it). The rule is the one every gate above keeps: a
-condition **both members must meet, computed identically by both**, so a
-refusal is symmetric and every pass stays a permutation. They stack — a
-pair trades only where every gate that is up lets it — and each is exactly
+One more gate came with the panel's **where** group (round 8 part 3,
+John 2026-10-12: follow motion is the gate he likes; edges stacks with
+it). The rule is the one every gate above keeps: a condition **both
+members must meet, computed identically by both**, so a refusal is
+symmetric and every pass stays a permutation. The gates stack — a pair
+trades only where every gate that is up lets it — and each is exactly
 inert at 0, so the resting picture is bit-identical (all harness-pinned).
 
 - **`edgeGate`** (*edges*, −1…1) — an automatic mask from the picture's own
@@ -368,33 +368,11 @@ inert at 0, so the resting picture is bit-identical (all harness-pinned).
   shred and fills hold; with g < 0 only where they read at most 1 + g — flat
   regions tear and outlines hold. The pass runs only while the gate is off
   0, and the sort samples the map only then.
-- **`span`** — walls along the sort direction, every `span` pixels. Cells
-  are cut along the brick's own projection `t = dot(p, v)`; the partner's
-  is `t ± s·|v|²`, and a pair trades only inside one cell, so no run ever
-  reaches past it (ribbons is how far a pixel moves per frame; span is how
-  far a run may ever reach). The cell is `span·|v|` projection units long,
-  so it is pixels along `v` for diagonals and knight moves too, and `t` is
-  measured from the frame's first corner along `v`, so cells start at a
-  frame edge in every direction — without that a negative-going `v` would
-  put a wall one pixel in from the edge, and a span longer than the frame
-  would not be "no wall". Cells are contiguous along the projection, so the
-  midpoint needs no check of its own.
-- **`barrierSoft`** (*soft barrier*) — the luma barrier as a band. At or
-  above the threshold a member passes; more than `barrierSoft` under it,
-  never; in between it passes when the pair's draw falls under
-  `(l − (threshold − soft)) / soft`, so the odds rise toward the threshold
-  and ribbon ends fray instead of cutting clean. **One draw per pair per
-  pass**, from the temperature's hash family (upper member + pass seed)
-  with different constants, so it is independent of the temperature's
-  draw; the same draw judges self, other and the midpoint. At 0 the old
-  comparisons run in their own branch. The band is not floored at black:
-  at the resting threshold (0.05) a band wider than 0.05 reaches below 0,
-  and black itself then trades with odds `(soft − threshold) / soft`.
 
-The per-pass seed both draws use is a counter shared across calls, so a
-hot sort is not replayable by default; `runSortPasses` takes `opts.seed`
-to start the sequence from a given value, which is how tier 0 pins
-determinism for jitter and the soft barrier.
+The per-pass seed the temperature's draw uses is a counter shared across
+calls, so a hot sort is not replayable by default; `runSortPasses` takes
+`opts.seed` to start the sequence from a given value, which is how tier 0
+pins determinism for jitter.
 
 
 ```

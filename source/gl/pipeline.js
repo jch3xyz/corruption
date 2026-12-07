@@ -59,8 +59,6 @@ export function createPipeline(gl) {
     'uAngle',
     'uEdge',
     'uEdgeGate',
-    'uSpan',
-    'uSoft',
   ]);
   const edge = buildProgram(gl, VERT_FULLSCREEN, FRAG_EDGE, ['uFrame', 'uTexel']);
   const field = buildProgram(gl, VERT_FULLSCREEN, FRAG_FIELD, [
@@ -230,17 +228,11 @@ export function createPipeline(gl) {
       // must be at least this edgy, < 0 at most 1 + it; 0 = off. The edge
       // map is likewise always bound and only sampled when the gate is on.
       gl.uniform1f(sort.uniforms.uEdgeGate, opts.edgeGate || 0);
-      // Span walls (round 8 part 3): pixels along the sort direction, whole
-      // numbers; 0 = none.
-      gl.uniform1f(sort.uniforms.uSpan, Math.max(0, Math.floor(opts.span || 0)));
-      // The soft barrier (round 8 part 3): how far under threshold the band
-      // reaches; 0 = the hard cut.
-      gl.uniform1f(sort.uniforms.uSoft, Math.max(0, opts.soft || 0));
       gl.uniform1i(sort.uniforms.uEdge, 2);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, bundle.edge.tex);
       gl.activeTexture(gl.TEXTURE0);
-      // The per-pass seed (temperature, soft barrier): the shared counter,
+      // The per-pass seed (temperature): the shared counter,
       // or — when opts.seed is an integer — a sequence starting from it, so
       // a caller (tier 0) can replay the exact draws. The counter does not
       // advance for a seeded call.
