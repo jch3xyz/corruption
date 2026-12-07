@@ -20,7 +20,7 @@ export const SECTIONS = [
   {
     id: 'video',
     title: 'Video',
-    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the split and three levels, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
+    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow how and which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the split and three levels, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
   },
   {
     id: 'audio',
@@ -44,7 +44,12 @@ export const SECTIONS = [
 // not play — sort by, clear buffer, the smear's tail — in the engines, so
 // Audio's face is four handles — which round 11's pads then play as three
 // rows: mix, the dry · wash pad, the wobble pad (PADS below; the flow
-// column's direction and curl became the polar aim pad in the same pass). A
+// column's direction and curl became the polar aim pad in the same pass).
+// Then, after trying the panel (John, 2026-12-07): "Take 'Ribbons' and 'Sort
+// Passes' out of the engine and put them back in the sort column underneath
+// Jitter", jitter below follow motion, and flow mode "out of the engine back
+// to the flow column at the top of it" — so the Video engine is setup alone
+// again: sort by, max res, max videos, clear buffer and the clear rhythm. A
 // row names its group with `group`; rows
 // without one render above any group. An `engine` group is folded away behind a disclosure; its open
 // state is panel furniture (storage key `engineOpen`), not a parameter.
@@ -53,13 +58,13 @@ export const GROUPS = [
     id: 'sort',
     section: 'video',
     title: 'sort',
-    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts, how much it boils, and where it may happen — by the picture’s own edges, by what moves. Every image takes these too, except follow motion.',
+    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and where it may happen — by the picture’s own edges, by what moves — then how much it boils, how far a ribbon runs and how settled the sort gets. Every image takes these too, except follow motion.',
   },
   {
     id: 'flow',
     section: 'video',
     title: 'flow',
-    tip: 'Which way the sort runs: one direction, or a slowly changing current the ribbons curl along — then the size of its swirls and how fast they change. Every image takes these too.',
+    tip: 'The shape of the current, facets or paths; then which way the sort runs and how much the ribbons curl along that current; then the size of its swirls and how fast they change. Every image takes these too.',
   },
   {
     id: 'feedback',
@@ -89,7 +94,7 @@ export const GROUPS = [
     section: 'video',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup and fine shape rather than look: what the sort orders by; how far a ribbon runs; how hard the sort works, at what detail, on how many videos; the shape of the current (while curl is up); a button that wipes the trail now, and how often it wipes on its own. Folded away until you open it.',
+    tip: 'Setup rather than look: what decides which pixel climbs; the detail the sort works at and how many videos it bends; a button that wipes the trail now, and how often it wipes on its own. Folded away until you open it.',
   },
   {
     id: 'engine',
@@ -133,13 +138,17 @@ export const DEFS = [
     tip: 'Images on/off. Off puts every still picture back as it arrived. Images take their look from the sort knobs in the Video section.',
   },
 
-  // --- Video · sort: how much, how restless, and where ---
+  // --- Video · sort: how much, where, how restless, how far and how settled ---
   // Round 9 (John's field data, 2026-12-06): the sort column is the sort and
   // its two gates. The where group dissolved into it once span and the soft
   // barrier were cut — two rows do not earn a column — and the direction and
   // the flow left for a group of their own. Round 11 (John's notes,
-  // 2026-12-07): sort by went to the engine, so the column is amount ·
-  // jitter · edges · follow motion.
+  // 2026-12-07): sort by went to the engine, so the column was amount ·
+  // jitter · edges · follow motion. Later that day, after trying the panel
+  // (John: "Jitter can move below 'follow motion'", and ribbons and sort
+  // passes back "in the sort column underneath Jitter"), it is amount ·
+  // edges · follow motion · jitter · ribbons · sort passes: with the Video
+  // header and the caption, all eight of the mixer column's cells.
   {
     key: 'threshold',
     label: 'amount',
@@ -152,16 +161,6 @@ export const DEFS = [
     section: 'video',
     group: 'sort',
     tip: 'How much of the picture is sorted. 0 = untouched; 1 = everything but true black, which always holds as a barrier. The most expressive knob. Stored inverted, as threshold (1 − amount). Shapes images too.',
-  },
-  {
-    key: 'temperature',
-    label: 'jitter',
-    min: 0,
-    max: 0.5,
-    step: 0.005,
-    section: 'video',
-    group: 'sort',
-    tip: 'Random swaps on top of the sort. 0 = clean ribbons; up = grain and shimmer. A fraction of each pass’s decisions is flipped, so ribbons boil at their edges and never settle; dark barriers still hold. Shapes images too.',
   },
   // The gates (round 8 part 3): each is a condition both members of a pair
   // must meet before they trade, computed identically by both, so every pass
@@ -192,8 +191,68 @@ export const DEFS = [
     group: 'sort',
     tip: 'How closely the sort follows motion. 0 = the whole picture sorts; up = only what moves, then only what moves fast. Action smears, stillness heals. Video only.',
   },
+  // Jitter sat right under amount from the handles round; since round 11
+  // (John, 2026-12-07, after trying the panel: "Jitter can move below
+  // 'follow motion'") it follows the two gates and heads what the sort does
+  // to the ribbons it makes: how much they boil, how far they run, how
+  // settled they get.
+  {
+    key: 'temperature',
+    label: 'jitter',
+    min: 0,
+    max: 0.5,
+    step: 0.005,
+    section: 'video',
+    group: 'sort',
+    tip: 'Random swaps on top of the sort. 0 = clean ribbons; up = grain and shimmer. A fraction of each pass’s decisions is flipped, so ribbons boil at their edges and never settle; dark barriers still hold. Shapes images too.',
+  },
+  // Ribbons was a sort handle from the handles round until round 9, when it
+  // went to the engine as fine shape: John never played it. In round 11
+  // (2026-12-07), after trying the panel, he asked for it back: "Take
+  // 'Ribbons' and 'Sort Passes' out of the engine and put them back in the
+  // sort column underneath Jitter." Sort passes, filed in the engine beside
+  // it, came with it. Both still answer to the mediums only.
+  {
+    key: 'streak',
+    label: 'ribbons',
+    min: 1,
+    max: 256,
+    step: 1,
+    section: 'video',
+    group: 'sort',
+    tip: 'How far the ribbons run: the distance a pixel can travel in one frame. Short = fine grain; long = streaks across the frame. The longest swap distance, rounded down to a power of two. Shapes images too.',
+  },
+  {
+    key: 'passes',
+    label: 'sort passes',
+    min: 0,
+    max: 64,
+    step: 1,
+    section: 'video',
+    group: 'sort',
+    tip: 'How settled the ribbons get each frame. Fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
+  },
 
-  // --- Video · flow: which way the sort runs ---
+  // --- Video · flow: the shape of the current, then which way the sort runs ---
+  // Flow mode was filed in the engine in the handles round as the flow's
+  // fine shape; in round 11 (John, 2026-12-07, after trying the panel):
+  // "Bring 'flow mode' out of the engine back to the flow column at the top
+  // of it." In the engine it hid while curl was 0 unless the direction was
+  // off 0 (it is also the direction's quantizer: facets turns the sort in
+  // 45° steps, paths glides). At the top of the column, above the pad that
+  // sets curl and direction, a row that came and went would shift the pad
+  // under the player's hand, so it now stays whenever video or images are
+  // on — like the direction itself — and its tip says when it changes
+  // nothing instead.
+  {
+    key: 'flowMode',
+    label: 'flow mode',
+    type: 'select',
+    options: ['paths', 'facets'],
+    section: 'video',
+    group: 'flow',
+    tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. 8 fixed directions, or 16 dithered. At curl 0 with the direction on a multiple of 45° it changes nothing.',
+  },
   // The direction (round 8 part 2) was the panel's first KNOB — a rotary,
   // since an angle is a direction to point, not an amount to push. Since
   // round 11 (John's notes, 2026-12-07: "it would be better as an XY pad")
@@ -449,7 +508,11 @@ export const DEFS = [
     tip: 'How much blue reaches the screen. 1 = as it is; down = the picture goes yellow; up = blue burns out. Done last, so it is the blue you see. Shapes images too.',
   },
 
-  // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---
+  // --- Video · engine: setup and the clear rhythm ---
+  // Round 11 (John, 2026-12-07, after trying the panel): ribbons and sort
+  // passes went back to the sort column and flow mode to the top of the
+  // flow column (their comments there say why), so the engine is six rows —
+  // one mixer column again when it is open.
   // The comparison key (round 8 part 2; John: "visually impactful", and the
   // name is his pick — "sort by" over "sort mode"). Ordering only: the dark
   // barrier stays on luma, so amount means the same under every key. A sort
@@ -464,28 +527,6 @@ export const DEFS = [
     section: 'video',
     group: 'engine',
     tip: 'What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands; saturation = the vivid rises over the drab; red/green/blue = one channel leads. The dark barrier still holds. Shapes images too.',
-  },
-  // Ribbons was a sort handle from the handles round until round 9: John
-  // never plays it, so it is fine shape again.
-  {
-    key: 'streak',
-    label: 'ribbons',
-    min: 1,
-    max: 256,
-    step: 1,
-    section: 'video',
-    group: 'engine',
-    tip: 'How far the ribbons run: the distance a pixel can travel in one frame. Short = fine grain; long = streaks across the frame. The longest swap distance, rounded down to a power of two. Shapes images too.',
-  },
-  {
-    key: 'passes',
-    label: 'sort passes',
-    min: 0,
-    max: 64,
-    step: 1,
-    section: 'video',
-    group: 'engine',
-    tip: 'How settled the ribbons get each frame. Fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
   },
   {
     key: 'maxRes',
@@ -506,15 +547,6 @@ export const DEFS = [
     section: 'video',
     group: 'engine',
     tip: 'How many videos bend at once, biggest on screen first; the rest play untouched. Paused videos count, and each gets one sorted still.',
-  },
-  {
-    key: 'flowMode',
-    label: 'flow mode',
-    type: 'select',
-    options: ['paths', 'facets'],
-    section: 'video',
-    group: 'engine',
-    tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. facets uses 8 fixed directions; paths uses 16 with a boundary that dithers every pass.',
   },
   // A trigger, not a value (round 8, John: "a clear buffer button under the
   // feedback tab"). It went to the engine then only because the feedback

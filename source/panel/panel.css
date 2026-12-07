@@ -800,9 +800,14 @@ select {
    word a pad label breaks into is "direction", 67 px (it was 66 while
    "zoom ·" was the widest).
    Round 11's pads: the flow column is the aim pad — round, the same 50 px —
-   then flow scale and flow speed, four of its eight cells; the Audio column
+   then flow scale and flow speed; the Audio column
    is its header (two cells), mix, the dry · wash pad and the wobble pad,
-   seven of eight. */
+   seven of eight. Later in round 11 (John, 2026-12-07, after trying the
+   panel) flow mode came out of the engine to head the flow column — its
+   caption, flow mode, the pad, scale and speed: six of eight — and ribbons
+   and sort passes came back to the sort column under jitter: the Video
+   header, the caption and six rows fill all eight. The Video engine, six
+   rows under its own caption, is one column again when open. */
 :root[data-layout='mixer'] .row.pad-row { grid-row: span 2; height: 56px; margin: 0 -4px; grid-template-columns: 70px 1fr 58px; }
 :root[data-layout='mixer'] #controls .row.pad-row > label { white-space: normal; line-height: 1.2; }
 :root[data-layout='mixer'] .pad.knob { width: 50px; height: 50px; }

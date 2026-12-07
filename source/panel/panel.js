@@ -124,18 +124,23 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // The sort knobs shape video and images alike; with both mediums off they
 // have nothing to act on. The feedback group is video only (round 3, item 7).
 // These gate by key, not by group: the sort and flow groups' rows (round
-// 11: sort = amount · jitter · edges, flow = direction · curl · flow scale
-// · flow speed) and three engine rows, `sortKey` (sort by), `streak`
-// (ribbons) and `flowMode`, each answer to the medium (and the flow's shape
-// to curl, FLOW_ONLY). The other engine rows (passes, max res, max videos) are not
-// gated row by row; the engine group hides with the mediums. follow motion
-// sits in the sort group but is video only (VIDEO_KEYS): stills have no
-// motion to follow.
-const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'flowMode'];
+// 11, after John tried the panel on 2026-12-07: sort = amount · edges ·
+// jitter · ribbons · sort passes, flow = flow mode · direction · curl ·
+// flow scale · flow speed) and one engine row, `sortKey` (sort by), each
+// answer to the medium (and the flow's size and pace to curl, FLOW_ONLY).
+// Sort passes joined the list when it came back from the engine with
+// ribbons: in the engine it was not gated row by row, since the engine
+// group hides with the mediums, and in the sort column it answers to them
+// as its neighbours do. The other engine rows (max res, max videos) are
+// still not gated row by row. follow motion sits in the sort group but is
+// video only (VIDEO_KEYS): stills have no motion to follow.
+const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'passes', 'flowMode'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
 // Video only, feedback or not (round 11): follow motion.
 const VIDEO_KEYS = ['motionGate'];
-const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle', 'mirror'];
+// (`angle` left this list in round 11, 2026-12-07: with flow mode no
+// longer gated on the direction, turning it changes no row's gate.)
+const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'mirror'];
 
 // The output fold (round 10): mirrors · mirror angle, in the transform
 // group under the two pads. Not feedback keys — the fold is applied on the
@@ -155,12 +160,17 @@ const COLOUR_KEYS = ['splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 // above zero (data-gate="flow": the gate keeps the group's name). Scale and
 // speed sit in the flow group, right under the curl row that gates them
 // (round 9; curl is the radius of the aim pad since round 11, so "curl at
-// 0" is the point at the rim); flow mode is in the folded engine, so with curl at 0 it is
-// hidden twice. One exception: flow mode is also the direction's quantizer
-// (round 8 part 2: facets turns the sort in 45° steps, paths glides), so it
-// stays in reach whenever the direction is off 0, curl or no curl.
-const FLOW_ONLY = ['flowMode', 'flowScale', 'flowSpeed'];
-const ANGLE_TOO = ['flowMode'];
+// 0" is the point at the rim). Flow mode was gated here too while it sat in
+// the folded engine — hidden at curl 0 unless the direction was off 0
+// (ANGLE_TOO: it is also the direction's quantizer, facets turning the sort
+// in 45° steps, paths gliding). Since round 11 (John, 2026-12-07: "Bring
+// 'flow mode' out of the engine back to the flow column at the top of it")
+// it heads the flow column, ABOVE the pad that sets curl and direction; a
+// row that came and went there would shift the pad under the player's hand
+// and leave a hole in the mixer, so it answers to the mediums alone, like
+// the direction, and its tip says when it changes nothing. ANGLE_TOO went
+// with it.
+const FLOW_ONLY = ['flowScale', 'flowSpeed'];
 
 // A gated row is HIDDEN, not greyed (John, 2026-10-11: "if controls are
 // greyed out contingent on a different toggle being on, then those controls
@@ -1426,10 +1436,8 @@ function syncVideoUI() {
   const anyMedium = video || inputs.images.checked;
   const fbOn = inputs.feedbackVideo.checked;
   const flowOn = storedOf('flowAmount') > 0;
-  const turned = storedOf('angle') !== 0;
   for (const key of SORT_KEYS) {
-    const shaped = flowOn || (turned && ANGLE_TOO.includes(key));
-    setGated(key, !anyMedium ? GATE.medium : FLOW_ONLY.includes(key) && !shaped ? GATE.flow : null);
+    setGated(key, !anyMedium ? GATE.medium : FLOW_ONLY.includes(key) && !flowOn ? GATE.flow : null);
   }
   for (const key of FEEDBACK_KEYS) {
     setGated(key, !video ? GATE.video : key !== 'feedbackVideo' && !fbOn ? GATE.feedback : null);

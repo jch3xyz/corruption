@@ -53,6 +53,12 @@
 // wash pad (audioDirect × audioFbReturn) and the wobble pad (the new
 // audioFbWobbleRate × audioFbWobble).
 //
+// Later in round 11 (John, 2026-12-07, after trying the panel): jitter
+// moved below follow motion, ribbons and sort passes came back from the
+// engine to the sort column under it, and flow mode came out to head the
+// flow column — always shown with its medium, no longer gated on curl or
+// the direction. The Video engine is six rows, one column when open.
+//
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/panel.html
 
 import { DEFAULTS } from '../../source/content/params.js';
@@ -99,7 +105,10 @@ const CHIP_KEYS = ['video', 'images', 'textScramble', 'audioEnabled'];
 // split, between feedback and the engine; round 11, John's notes
 // 2026-12-07: sort by, clear buffer and tail filed in the engines, and the
 // red, green and blue levels under the split — the hue knob that stood
-// above it went the same day), in
+// above it went the same day; later that day, after John tried the panel,
+// sort = amount · edges · follow motion · jitter · ribbons · sort passes,
+// flow mode heads the flow column, and the Video engine is setup and the
+// clear rhythm alone), in
 // render order: rows
 // that sit above the groups,
 // then each group's rows. Key → the player's label.
@@ -107,12 +116,12 @@ const LAYOUT = {
   video: {
     loose: [],
     groups: [
-      ['sort', ['threshold', 'temperature', 'edgeGate', 'motionGate']],
-      ['flow', ['angle', 'flowAmount', 'flowScale', 'flowSpeed']],
+      ['sort', ['threshold', 'edgeGate', 'motionGate', 'temperature', 'streak', 'passes']],
+      ['flow', ['flowMode', 'angle', 'flowAmount', 'flowScale', 'flowSpeed']],
       ['feedback', ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix']],
       ['transform', ['driftX', 'driftY', 'feedbackTwist', 'feedbackZoom', 'mirror', 'mirrorAngle']],
       ['colour', ['splitX', 'splitY', 'gainR', 'gainG', 'gainB']],
-      ['engine', ['sortKey', 'streak', 'passes', 'maxRes', 'maxVideos', 'flowMode', 'keyframe', 'resetMinS', 'resetMaxS']],
+      ['engine', ['sortKey', 'maxRes', 'maxVideos', 'keyframe', 'resetMinS', 'resetMaxS']],
     ],
   },
   audio: {
@@ -293,20 +302,21 @@ function tier1() {
       byKey.sortKey.options.join() === 'luma,hue,saturation,red,green,blue' &&
       DEFAULTS.sortKey === 'luma' && byKey.sortKey.group === 'engine' && byKey.sortKey.section === 'video' &&
       DEFS.find((d) => d.section === 'video' && d.group === 'engine') === byKey.sortKey &&
-      DEFS.indexOf(byKey.temperature) === DEFS.indexOf(byKey.threshold) + 1 &&
+      DEFS.indexOf(byKey.edgeGate) === DEFS.indexOf(byKey.threshold) + 1 &&
       byKey.sortKey.tip.startsWith('What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands;') &&
       /dark barrier still holds/.test(byKey.sortKey.tip) && /Shapes images too/.test(byKey.sortKey.tip)
   );
   // Direction (round 8 part 2): an angle in whole degrees that wraps
   // (0–359), 0 at rest. The panel's first knob until round 11; now the
-  // bearing of the aim pad (no `type`: a pad key is a plain numeric def), so
-  // it still heads the flow group with curl, the pad's radius, right after.
+  // bearing of the aim pad (no `type`: a pad key is a plain numeric def),
+  // with curl, the pad's radius, right after. It headed the flow group
+  // until flow mode came out of the engine above it (round 11, later).
   check(
-    'direction: a wrapping angle, 0–359 in whole degrees, 0 at rest, no longer a knob — it is played on the aim pad — first in the flow group with curl right after it, tip naming the four quarters',
+    'direction: a wrapping angle, 0–359 in whole degrees, 0 at rest, no longer a knob — it is played on the aim pad — in the flow group right under flow mode, with curl right after it, tip naming the four quarters',
     byKey.angle?.type === undefined && byKey.angle.pad === 'aim' && byKey.angle.wrap === true && byKey.angle.label === 'direction' &&
       byKey.angle.min === 0 && byKey.angle.max === 359 && byKey.angle.step === 1 && DEFAULTS.angle === 0 &&
       byKey.angle.group === 'flow' && numeric.includes(byKey.angle) &&
-      DEFS.find((d) => d.section === 'video' && d.group === 'flow') === byKey.angle &&
+      DEFS.indexOf(byKey.angle) === DEFS.indexOf(byKey.flowMode) + 1 &&
       DEFS.indexOf(byKey.flowAmount) === DEFS.indexOf(byKey.angle) + 1 &&
       byKey.angle.tip.startsWith('Which way the sort climbs: 0 = up, 90 = right, 180 = down, 270 = left.') &&
       /45° steps/.test(byKey.angle.tip) && /Shapes images too/.test(byKey.angle.tip)
@@ -321,11 +331,12 @@ function tier1() {
       )
   );
   // What left the effect columns for the engines, in order: the engines
-  // hold setup plus everything demoted, and nothing else.
+  // hold setup plus everything demoted, and nothing else. (Round 11, later:
+  // ribbons, sort passes and flow mode came back out of the Video engine.)
   check(
-    'the engines hold exactly their setup plus the demoted keys, in order (sort by first, then ribbons, flow mode, clear buffer and the clear rhythm; the smear switch and its tail first, then the body, sources and the smear clears)',
+    'the engines hold exactly their setup plus the demoted keys, in order (sort by first, then max res, max videos, clear buffer and the clear rhythm — six rows, no ribbons, sort passes or flow mode; the smear switch and its tail first, then the body, sources and the smear clears)',
     DEFS.filter((d) => d.section === 'video' && d.group === 'engine').map((d) => d.key).join() ===
-      'sortKey,streak,passes,maxRes,maxVideos,flowMode,keyframe,resetMinS,resetMaxS' &&
+      'sortKey,maxRes,maxVideos,keyframe,resetMinS,resetMaxS' &&
       DEFS.filter((d) => d.section === 'audio' && d.group === 'engine').map((d) => d.key).join() ===
         'audioFeedback,audioFbDecay,audioBodyMix,audioSustain,audioDrive,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
   );
@@ -336,6 +347,29 @@ function tier1() {
     byKey.flowScale.group === 'flow' && byKey.flowSpeed.group === 'flow' &&
       DEFS.indexOf(byKey.flowScale) === DEFS.indexOf(byKey.flowAmount) + 1 &&
       DEFS.indexOf(byKey.flowSpeed) === DEFS.indexOf(byKey.flowScale) + 1
+  );
+  // Round 11, later (John, 2026-12-07, after trying the panel): "Jitter can
+  // move below 'follow motion'. Bring 'flow mode' out of the engine back to
+  // the flow column at the top of it. Take 'Ribbons' and 'Sort Passes' out
+  // of the engine and put them back in the sort column underneath Jitter."
+  // Pinned here exactly, independent of the LAYOUT table above.
+  {
+    const col = (g) => DEFS.filter((d) => d.section === 'video' && d.group === g).map((d) => d.key).join();
+    check(
+      'the three columns John regrouped, exactly: sort = amount · edges · follow motion · jitter · ribbons · sort passes; flow = flow mode · direction · curl · flow scale · flow speed; the Video engine = sort by · max res · max videos · clear buffer · clear min s · clear max s',
+      col('sort') === 'threshold,edgeGate,motionGate,temperature,streak,passes' &&
+        col('flow') === 'flowMode,angle,flowAmount,flowScale,flowSpeed' &&
+        col('engine') === 'sortKey,maxRes,maxVideos,keyframe,resetMinS,resetMaxS'
+    );
+  }
+  // Flow mode heads the flow column, above the pad that sets curl and the
+  // direction, so it no longer hides at curl 0: its tip says when it does
+  // nothing instead, after the sentences that say what it is.
+  check(
+    'flow mode: a select (paths · facets), its tip leading with the shape of the current and saying that at curl 0 on a multiple of 45° it changes nothing',
+    byKey.flowMode.type === 'select' && byKey.flowMode.options.join() === 'paths,facets' &&
+      byKey.flowMode.tip.startsWith('The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves.') &&
+      /curl 0/.test(byKey.flowMode.tip) && /multiple of 45° it changes nothing/.test(byKey.flowMode.tip)
   );
   // Round 9: John's gallery settings are the resting state of the sound.
   check(
@@ -1024,7 +1058,7 @@ async function tier2() {
       [...doc.querySelectorAll(`#controls .group.engine[data-section="${sec}"] .group-rows > .row`)].flatMap(keysOf);
     check(
       'the rendered engines hold exactly the setup and the demoted keys, in order, beneath their caption',
-      engineRows('video').join() === 'sortKey,streak,passes,maxRes,maxVideos,flowMode,keyframe,resetMinS,resetMaxS' &&
+      engineRows('video').join() === 'sortKey,maxRes,maxVideos,keyframe,resetMinS,resetMaxS' &&
         engineRows('audio').join() ===
           'audioFeedback,audioFbDecay,audioBodyMix,audioSustain,audioDrive,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
         ['video', 'audio'].every(
@@ -1961,7 +1995,7 @@ async function tier2() {
     check(
       'the sort by row is a select heading the Video engine (right under its caption), showing luma at rest — in the dropdown alone: the value cell beside it is blank',
       !!sel && r.previousElementSibling?.classList.contains('group-cap') && r.closest('.group')?.dataset.group === 'engine' &&
-        r.closest('.group')?.dataset.section === 'video' && row('threshold').nextElementSibling === row('temperature') &&
+        r.closest('.group')?.dataset.section === 'video' && row('threshold').nextElementSibling === row('edgeGate') &&
         [...sel.options].map((o) => o.value).join() === 'luma,hue,saturation,red,green,blue' &&
         sel.value === 'luma' && text(r.querySelector('.value')) === '' && r.classList.contains('select-row') && !('sortKey' in store)
     );
@@ -2049,10 +2083,10 @@ async function tier2() {
     const holders = [...pad.querySelectorAll('input[type=range]')];
     const caps = [...padRow.querySelectorAll('.pad-field')];
     check(
-      'angle and flowAmount render as ONE row, labelled direction · curl, heading the flow group with flow scale next; no dial is left in the flow column',
+      'angle and flowAmount render as ONE row, labelled direction · curl, in the flow group right under flow mode with flow scale next; no dial is left in the flow column',
       pairRows.length === 1 && padRow === row('flowAmount') && padRow.classList.contains('pad-row') && padRow.dataset.pad === 'aim' &&
         padRow.dataset.keys === 'angle flowAmount' && text(padRow.querySelector('label')) === 'direction · curl' &&
-        padRow.previousElementSibling === null && padRow.closest('.group')?.dataset.group === 'flow' &&
+        padRow.previousElementSibling === row('flowMode') && row('flowMode').previousElementSibling === null && padRow.closest('.group')?.dataset.group === 'flow' &&
         padRow.nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed') &&
         !padRow.classList.contains('knob-row') && !padRow.closest('.group').querySelector('.dial') && padRow.children.length === 3
     );
@@ -2260,16 +2294,20 @@ async function tier2() {
     const gated = (k) => row(k).hidden && row(k).dataset.gate === 'flow' && slider(k).disabled;
     const live = (k) => !row(k).hidden && !('gate' in row(k).dataset) && !slider(k).disabled;
     await tap(0, 1);
-    const rimTop = store.flowAmount === 0 && store.angle === 0 && gated('flowScale') && gated('flowSpeed') && row('flowMode').dataset.gate === 'flow' && shown(padRow);
+    // Flow mode heads the column above the pad (round 11, later), so it
+    // stays at the rim whatever the direction: shown, live, and right above
+    // the pad, which therefore never moves under the hand.
+    const modeLive = () => shown(row('flowMode')) && !row('flowMode').hidden && !('gate' in row('flowMode').dataset) && !row('flowMode').querySelector('select').disabled;
+    const padTop0 = padRow.getBoundingClientRect().top;
+    const rimTop = store.flowAmount === 0 && store.angle === 0 && gated('flowScale') && gated('flowSpeed') && modeLive() && shown(padRow) &&
+      Math.abs(padRow.getBoundingClientRect().top - padTop0) < 0.5;
     await tap(1, 0);
-    // Flow mode is also the direction's quantizer, so it stays in reach
-    // while the direction is off 0 even with curl at 0.
-    const rimRight = store.flowAmount === 0 && store.angle === 90 && gated('flowScale') && gated('flowSpeed') && !row('flowMode').dataset.gate;
+    const rimRight = store.flowAmount === 0 && store.angle === 90 && gated('flowScale') && gated('flowSpeed') && modeLive();
     await tap(0.5, 0);
     const inside = store.flowAmount === 0.5 && live('flowScale') && live('flowSpeed') && shown(row('flowScale')) && shown(row('flowSpeed')) &&
-      padRow.nextElementSibling === row('flowScale');
+      padRow.nextElementSibling === row('flowScale') && modeLive() && Math.abs(padRow.getBoundingClientRect().top - padTop0) < 0.5;
     check(
-      'pushed to the rim (curl 0) flow scale and flow speed hide right under the pad, gated "flow", and the pad stays; flow mode gates too at 0° but stays live while the direction is turned (it picks 45° steps or the glide); brought back inside, scale and speed return',
+      'pushed to the rim (curl 0) flow scale and flow speed hide right under the pad, gated "flow", and the pad stays; flow mode stays above it, live and ungated, at 0° and turned alike, so the pad never moves; brought back inside, scale and speed return',
       rimTop && rimRight && inside
     );
 
@@ -3063,23 +3101,25 @@ async function tier2() {
     ['decay', 'driftX', 'motionGate', 'feedbackBlend', 'feedbackMix'].every((k) => shown(row(k))) && ['resetMinS', 'resetMaxS'].every(ungated)
   );
   // Curl is the aim pad's radius since round 11; typed here, with the
-  // direction put to 0 for the moment (off 0 it keeps flow mode in reach,
-  // checked with the pad above), and both put back by their fields after.
+  // direction put to 0 for the moment (until round 11, later, that was the
+  // one place flow mode hid; now it stays), and both put back by their
+  // fields after.
   const aimWas = { angle: field('angle').value, curl: field('flowAmount').value };
   press(type('angle', '0'), 'Enter');
   press(type('flowAmount', '0'), 'Enter');
   await sleep(60);
   check(
-    'curl at 0: flow scale and flow speed hide right under the pad, flow mode in the engine; the direction · curl pad stays, both its fields live, and the flow group with it',
-    ['flowMode', 'flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowAmount')) && row('flowAmount') === row('angle') &&
+    'curl at 0 and direction 0: flow scale and flow speed hide right under the pad; flow mode stays above it, shown and ungated; the direction · curl pad stays, both its fields live, and the flow group with it',
+    ['flowScale', 'flowSpeed'].every((k) => gateSays(k, 'flow')) && shown(row('flowMode')) && ungated('flowMode') &&
+      row('flowMode').nextElementSibling === row('angle') && shown(row('flowAmount')) && row('flowAmount') === row('angle') &&
       !row('angle').hidden && !field('angle').disabled && !field('flowAmount').disabled && groupShown('video', 'flow')
   );
   press(type('flowAmount', aimWas.curl), 'Enter');
   press(type('angle', aimWas.angle), 'Enter');
   await sleep(60);
   check(
-    'curl back up: scale and speed are back in view beneath the pad, and flow mode is ungated again (in the engine, where the fold decides whether it shows)',
-    Number(aimWas.curl) > 0 && ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && ungated('flowMode') &&
+    'curl back up: scale and speed are back in view beneath the pad, and flow mode is still there above it',
+    Number(aimWas.curl) > 0 && ['flowScale', 'flowSpeed'].every((k) => shown(row(k)) && ungated(k)) && shown(row('flowMode')) && ungated('flowMode') &&
       row('flowAmount').nextElementSibling === row('flowScale') && row('flowScale').nextElementSibling === row('flowSpeed')
   );
   // The output fold (round 10): mirror angle answers to the mirrors — with
@@ -3147,9 +3187,11 @@ async function tier2() {
   // (Round 9: SORT is the sort and flow groups' medium-gated rows — edges
   // among them — and ribbons joined flow mode in the engine; follow motion
   // sits in sort but answers to the video chip alone, checked on its own
-  // below. Round 11: sort by joined them.)
-  const SORT = ['threshold', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed'];
-  const SORT_ENGINE = ['sortKey', 'streak', 'flowMode'];
+  // below. Round 11: sort by joined them; later in round 11 ribbons and
+  // sort passes came back to the sort column and flow mode to the flow
+  // column, so sort by is the one engine row left that a medium gates.)
+  const SORT = ['threshold', 'edgeGate', 'temperature', 'streak', 'passes', 'flowMode', 'angle', 'flowAmount', 'flowScale', 'flowSpeed'];
+  const SORT_ENGINE = ['sortKey'];
   const FEEDBACK = ['feedbackVideo', 'decay', 'driftX', 'driftY', 'feedbackBlend', 'feedbackMix'];
   // The clear-buffer button is a feedback key too (an engine row since
   // round 11), but a trigger has no input for gateSays to read, so it is
@@ -3486,29 +3528,39 @@ async function tier3() {
       );
     }
     {
-      // The sort column since round 11: the Video header, the sort caption
-      // and four rows — amount · jitter · edges · follow motion (sort by
-      // went to the engine) — six of the eight lane cells, top to bottom in
-      // one column.
-      const sortRows = ['threshold', 'temperature', 'edgeGate', 'motionGate'].map((k) => q(`.row[data-key="${k}"]`));
+      // The sort column since round 11 (later; John, 2026-12-07, after
+      // trying the panel): the Video header, the sort caption and six rows —
+      // amount · edges · follow motion · jitter · ribbons · sort passes (sort
+      // by went to the engine; ribbons and sort passes came back from it) —
+      // all eight of the lane's cells, top to bottom in one column, each row
+      // its own 28 px cell, the last inside the lane.
+      const sortRows = ['threshold', 'edgeGate', 'motionGate', 'temperature', 'streak', 'passes'].map((k) => q(`.row[data-key="${k}"]`));
       const cap = groupHead('video', 'sort');
       const vh = rect(q('#section-video'));
       const tops = sortRows.map((el) => rect(el).top);
       check(
-        `at ${width} px the sort column is the Video header, the caption and four rows (amount · jitter · edges · follow motion), in one column inside the lane`,
+        `at ${width} px the sort column is the Video header, the caption and six rows (amount · edges · follow motion · jitter · ribbons · sort passes), all eight cells, in one column inside the lane (last row ends ${Math.round(rect(sortRows[sortRows.length - 1]).bottom)} ≤ ${Math.round(cr.bottom)})`,
         cap.textContent === 'sort' && sortRows.every(vis) && !q('#controls .group[data-group="sort"] .row[data-key="sortKey"]') && sortRows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           Math.abs(vh.left - rect(cap).left + 8) <= 10 && vh.top < rect(cap).top &&
-          tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
-          rect(sortRows[sortRows.length - 1]).bottom <= cr.bottom + 1
+          tops.every((t, i) => i === 0 || t >= rect(sortRows[i - 1]).bottom - 1) && rect(cap).bottom <= tops[0] + 1 &&
+          sortRows.every((el) => Math.abs(rect(el).height - 28) < 1) &&
+          [...q('#controls .group[data-section="video"][data-group="sort"]').querySelectorAll('.row')].filter(vis).length === 6 &&
+          rect(sortRows[sortRows.length - 1]).bottom <= cr.bottom + 1 &&
+          sortRows.every((el) => {
+            const l = el.querySelector('label');
+            return l.scrollWidth <= l.clientWidth + 1 && [...el.querySelectorAll('*')].filter(vis).every((x) => rect(x).right <= rect(el).right + 0.5);
+          })
       );
     }
     {
-      // The flow column since round 11: its caption, then the aim pad —
-      // direction · curl, round, two lane rows with a 50 px circle, like
-      // the square pads — then flow scale and flow speed: four of the eight
-      // cells, top to bottom in one column.
+      // The flow column since round 11: its caption, then (later in round
+      // 11, out of the engine) flow mode, then the aim pad — direction ·
+      // curl, round, two lane rows with a 50 px circle, like the square
+      // pads — then flow scale and flow speed: six of the eight cells, top
+      // to bottom in one column.
       const ar = q('.row[data-key="angle"]');
-      const rows = [ar, q('.row[data-key="flowScale"]'), q('.row[data-key="flowSpeed"]')];
+      const mr = q('.row[data-key="flowMode"]');
+      const rows = [mr, ar, q('.row[data-key="flowScale"]'), q('.row[data-key="flowSpeed"]')];
       const cap = groupHead('video', 'flow');
       const tops = rows.map((el) => rect(el).top);
       const surface = ar.querySelector('.pad');
@@ -3521,10 +3573,11 @@ async function tier3() {
       const inRow = [...ar.querySelectorAll('*')].filter(vis).every((x) => rect(x).left >= rect(ar).left - 0.5 && rect(x).right <= rect(ar).right + 0.5);
       const al = ar.querySelector('label');
       check(
-        `at ${width} px the flow column is its caption, the aim pad (${Math.round(rect(ar).height)} px, a ${Math.round(sq.width)} px circle, the dot at ${dotX.toFixed(2)}, ${dotY.toFixed(2)} radii) and two rows (flow scale · flow speed), in one column; every part of the pad inside its row, the label uncut, and at rest the dot halfway up`,
+        `at ${width} px the flow column is its caption, flow mode, the aim pad (${Math.round(rect(ar).height)} px, a ${Math.round(sq.width)} px circle, the dot at ${dotX.toFixed(2)}, ${dotY.toFixed(2)} radii) and two rows (flow scale · flow speed), in one column; every part of the pad inside its row, the label uncut, and at rest the dot halfway up`,
         vis(cap) && cap.textContent === 'flow' && rows.every(vis) && ar.dataset.pad === 'aim' && ar === q('.row[data-keys~="flowAmount"]') &&
           !q('#controls .group[data-group="flow"] .dial') &&
-          [...q('#controls .group[data-section="video"][data-group="flow"]').querySelectorAll('.row')].filter(vis).length === 3 &&
+          [...q('#controls .group[data-section="video"][data-group="flow"]').querySelectorAll('.row')].filter(vis).length === 4 &&
+          mr.classList.contains('select-row') && Math.abs(rect(mr).height - 28) < 1 && rect(ar).top >= rect(mr).bottom - 1 &&
           rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
           rect(cap).bottom <= tops[0] + 1 && tops.every((t, i) => i === 0 || t >= rect(rows[i - 1]).bottom - 1) &&
           rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
@@ -3533,6 +3586,23 @@ async function tier3() {
           inRow && al.scrollWidth <= al.clientWidth + 1 && rect(al).top >= rect(ar).top - 0.5 && rect(al).bottom <= rect(ar).bottom + 0.5 &&
           Math.abs(dotX) <= 1.5 / R && Math.abs(dotY - 0.5) <= 1.5 / R
       );
+      {
+        // Flow mode's dropdown is the row's only word for its choice (the
+        // value cell stays blank): the longest option shows whole, inside
+        // the row, at every width.
+        const sel = mr.querySelector('select');
+        const probe = d.createElement('span');
+        probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${w.getComputedStyle(sel).font}`;
+        probe.textContent = [...sel.options].map((o) => o.textContent).sort((a, b) => b.length - a.length)[0];
+        d.body.appendChild(probe);
+        const need = probe.getBoundingClientRect().width;
+        probe.remove();
+        check(
+          `at ${width} px flow mode’s dropdown shows its longest word whole (${Math.round(rect(sel).width)} px for ${Math.round(need)}), inside its row, with nothing written beside it`,
+          vis(sel) && rect(sel).width >= need + 14 && rect(sel).right <= rect(mr).right + 0.5 && rect(sel).bottom <= rect(mr).bottom + 0.5 &&
+            mr.querySelector('.value').textContent === '' && mr.querySelector('label').scrollWidth <= mr.querySelector('label').clientWidth + 1
+        );
+      }
       if (first) {
         // The pad is played here, in the strip, at 50 px: a radius of 24 px,
         // where 4% is under a pixel. The dead centre is never less than a
@@ -3681,11 +3751,25 @@ async function tier3() {
       c.scrollHeight <= c.clientHeight + 1 &&
         d.documentElement.scrollHeight <= w.innerHeight &&
         vis(q('#controls .group.engine[data-section="video"] .group-cap')) &&
-        ['passes', 'maxVideos'].every((k) => {
+        ['maxRes', 'maxVideos'].every((k) => {
           const r = d.querySelector(`.row[data-key="${k}"]`).getBoundingClientRect();
           return r.height > 0 && r.bottom <= cr.bottom + 1;
         })
     );
+    {
+      // Round 11, later: with ribbons, sort passes and flow mode out of it,
+      // the Video engine is six rows under its caption — seven of eight
+      // cells, ONE column, every row in the caption's column and inside the
+      // lane (it took two columns while it held nine).
+      const ecap = q('#controls .group.engine[data-section="video"] .group-cap');
+      const erows = ['sortKey', 'maxRes', 'maxVideos', 'keyframe', 'resetMinS', 'resetMaxS'].map((k) => q(`.row[data-key="${k}"]`));
+      check(
+        `the open Video engine is one column: its caption and six rows, all in the caption’s column and inside the lane (${erows.map((el) => Math.round(rect(el).left - rect(ecap).left)).join(', ')} px from the caption)`,
+        erows.every(vis) && erows.every((el) => Math.abs(rect(el).left + 4 - rect(ecap).left) <= 6) &&
+          erows.every((el, i) => i === 0 || rect(el).top >= rect(erows[i - 1]).bottom - 1) &&
+          rect(ecap).bottom <= rect(erows[0]).top + 1 && rect(erows[erows.length - 1]).bottom <= cr.bottom + 1
+      );
+    }
     engineBtn('video').click();
     await sleep(60);
     // Gates hide rows in the strip too, and the column closes up.
