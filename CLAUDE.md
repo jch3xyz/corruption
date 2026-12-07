@@ -35,13 +35,16 @@ made knowing it — don't "fix" it. Dry is the knob that brings the source
 back, and he plays it. The audio harness still gates the process property
 where the dry path is up (dry 1 / body amount 1 / level 0.25, corr ≥ 0.7).
 **The grain layer** (round 10: `GrainLayer` in dsp.js, a 3 s memory of
-windowed grains BEFORE the body — John chose hold, cloud, stutter and
-pitch scatter) is the second audio effect: at `audioGrain` 0 it does not
-run and the sound is bit-identical. It sorts nothing and does not replace
-the body, which is what separates it from the two retired designs. Hold
-sustains through quiet while the media plays; pause, ended and mute
-release it. None of it had been heard when it landed — judge it by John's
-ears, not by its measurements.
+windowed grains — John chose hold, cloud, stutter and pitch scatter) is
+the second audio effect, and it is **the LAST stage, after the body and
+the smear** (stream → body → smear → grain → clip): the grains are made
+of the finished sound. It was built before the body first; John heard
+that and moved it (2026-12-07) — don't move it back. At `audioGrain` 0
+it does not run and the sound is bit-identical. It sorts nothing and
+replaces nothing, which is what separates it from the two retired
+designs. The body and smear keep running under the grains. Hold sustains
+through quiet while the media plays; pause, ended and mute release it.
+Judge it by John's ears, not by its measurements.
 Retired designs live in tags — `audio-v1` (spectral sorting, mirrored the
 pixel-sort grammar), `audio-bakeoff` (the timebase engine, lost on John's
 ears) and `pre-round-9` (the tree before round 9's cuts: comb, gated

@@ -1646,6 +1646,18 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
   metal rings the grains, the wash is never chopped, and dry passes them
   raw. Nothing is sorted and the body is not replaced: it is neither
   `audio-v1` nor the timebase engine.
+- `21c115b` **the grains go last** (John, 2026-12-07, after listening to
+  renders of the above: "Grains should go after the body after all";
+  asked between *after everything* and *between body and smear*, after
+  everything). The recommendation to put them before the body was wrong
+  for his settings: at dry 0 the modal bank and a wash sitting well over
+  the direct sound absorb the grains, which is the "more of the same
+  wash" risk the first entry named. The chain is now stream → body →
+  smear → grain → clip. The grains are made of the finished sound; the
+  body and smear run on beneath them; stutter and hold act on what is
+  heard; dry no longer has anything to do with the grains. What still
+  separates the layer from the retired designs: nothing is sorted, and it
+  replaces nothing — 0 at rest, a layer over the piece's own output.
 
 ## The panel as it stands
 
@@ -1712,6 +1724,13 @@ Stored params 42 → 54.
   *default* leave it alone, as they leave clear buffer alone. It is the
   performer's gesture; a stranger who leaves it on will hear every video
   stick.
+- **Grains last: audible, at the price of the tail and the lip-sync**
+  (his ear over the earlier reasoning). With the layer at the end a
+  stutter is a stutter and a hold freezes exactly what is heard. In
+  exchange the grains now cut into the wash he keeps above 0.95, and at
+  grain 1 the whole sound runs one grain late against the picture (120 ms
+  at rest, 500 ms at the top of size). A mute silences in 0.2 s at grain
+  1 but lets the tail ring at grain 0, an asymmetry left as it is.
 - **Hue is one knob, not a mixer** (minimalism over control). It reaches
   only the rotations of the colour wheel, not arbitrary channel mixes;
   the two exact swaps are the mixer's most legible states.
@@ -1748,7 +1767,8 @@ Stored params 42 → 54.
   measured (below). The scatter default (0.3), the size range, whether
   the shimmer's three intervals are the right ones over a fixed chord,
   and whether the cloud is a second effect or more of the same wash at
-  dry 0 are John's. WAV renders of a plucked phrase at his defaults and
+  dry 0 are John's. (He heard the before-the-body renders and moved the
+  layer to the end; the after-everything renders have not been judged.) WAV renders of a plucked phrase at his defaults and
   at dry 1 were made for a first listen. Lowering a video's volume
   without muting does not quiet a held texture (volume is applied before
   the tap); mute and pause release it. The audio column's captionless
@@ -1765,7 +1785,13 @@ Headless Chrome, `node test/headless.mjs index panel strip text audio`:
 visual **118/118** (91 after round 9: eight loop-transform checks, the
 drift pin, ten mirror checks, eight colour checks), panel **431/431**
 (387; 447 with the grain group), strip 75/75,
-text 35/35, audio **54/54** (26: the grain layer's checks). Grain as
+text 35/35, audio **60/60** (26: the grain layer's checks, and six for
+its move to the end of the chain). After the move: the output at scatter
+0 unheld is the grain-0 output exactly one grain late; 20 ms after grain
+goes 1 → 0 it equals a render that never had grains; level within 0.5 dB
+at scatter 0 and 0.5, −0.96 dB at scatter 1; a held texture sits at
++1.5 dB when the live sound beneath it has fallen 18.1 dB. Before the
+move, grain as
 measured: level within ±0.11 dB of the stream across scatter (worst
 −2.1 dB at pitch 1, scatter 0); the cloud takes envelope correlation from
 1.00 to 0.03; a 440 Hz sine at pitch 1 lands at 220 / 880 / 660 Hz; a

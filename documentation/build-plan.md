@@ -48,11 +48,14 @@ kaleidoscope at output** (`mirror`, `mirrorAngle`), in the transform
 group, for videos and images. **The colour column** (`hueShift`, a knob;
 `splitX`/`splitY`, a pad), also at output — no invert (John: "forget the
 invert"); six effect columns. **The grain layer** (`audioGrain` and its
-size, scatter, pitch and hold), before the body, 0 at rest — a second
-audio effect; seven effect columns, in view from 1852 px. Version 0.10.3.
-Suites at head (headless): visual 118/118, panel 447/447, strip 75/75,
-text 35/35, audio 54/54. **None of the grain layer has been heard**; the
-first listen is John's. Next: John's real-Chrome pass (the
+size, scatter, pitch and hold), 0 at rest — a second audio effect; seven
+effect columns, in view from 1852 px. It was built before the body; John
+listened to renders and **moved it to the end of the chain** (2026-12-07:
+stream → body → smear → grain → clip), so the grains are made of the
+finished sound. Version 0.10.4. Suites at head (headless): visual
+118/118, panel 447/447, strip 75/75, text 35/35, audio 60/60. He has
+heard the before-the-body renders only; the after-everything renders and
+the layer in real Chrome are still his to judge. Next: John's real-Chrome pass (the
 checklist's round-9 and round-10 items), then his pick from the
 additions queue in `design-review.md`.
 
@@ -568,7 +571,14 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   hash identically before and after. A captioned grain group in Audio —
   seven effect columns, in view from 1852 px. Version 0.10.3. Stored
   params 42 → 54. Suites (headless): visual 118/118, panel 447/447, strip
-  75/75, text 35/35, audio 54/54. Not heard by anyone yet. Not verified: real
+  75/75, text 35/35, audio 54/54. Not heard by anyone yet. (6) `21c115b`
+  **the grains go last** — John, on hearing (5)'s renders: "Grains should
+  go after the body after all", and of the two places, after everything.
+  The chain is stream → body → smear → grain → soft clip; the body and
+  smear always run on the stream beneath the grains; the amount is slewed
+  over 20 ms (a jump would click at the output); the silence gate waits
+  for both the output and the sound beneath the grains; at grain 0 all 56
+  hashes still match the pre-layer set. Version 0.10.4; audio 60/60. Not verified: real
   footage, the ranges by eye (at trail 0.999 the useful area of the zoom
   · twist pad is its inner fifth), the mirrors' ceiling of 8.
 
@@ -736,7 +746,7 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
 - **Totals at round 10 (2026-12-06, headless):** visual 118, panel 447,
-  strip 75, text 35, audio 54. `node test/headless.mjs lift` prints the
+  strip 75, text 35, audio 60. `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
   suite's MIDI checks are gone, and the audio suite gained resting-state
@@ -838,8 +848,10 @@ and comb items went with their features.
   the picture is exactly as before. Six columns: at your width all in
   view; on a laptop the lane scrolls to reach colour and audio.
 - **Round 10: grain** — by ear; nothing here has been heard. On a
-  talking head and on music, with dry at 0 and then with dry up (the
-  grains raw): raise **grain** — four more rows appear. **scatter** from
+  talking head and on music (the grains are made of the finished sound,
+  body and wash together, since 2026-12-07): raise **grain** — four more
+  rows appear. At grain 1 the whole sound runs one grain late against
+  the picture (120 ms at rest, up to 500 ms): noticeable? **scatter** from
   0 to 1: a short delay turning into a cloud; is it a second effect, or
   more of the same wash? **size** short and long. **pitch** up: octaves
   and a fifth — right intervals over the body's chord? **hold**: with
