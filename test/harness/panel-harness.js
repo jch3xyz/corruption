@@ -29,8 +29,8 @@
 //
 // Handles round (John, 2026-10-12): threshold shows as amount, drift is one
 // pad, and each effect column holds only its handles, named for the result
-// (ribbons, trail, follow motion, level); the flow shape, the clear rhythm
-// and the body type are filed in the engines. Gates are keyed, so a demoted
+// (ribbons, trail, follow motion, level); the flow shape and the clear
+// rhythm are filed in the engines. Gates are keyed, so a demoted
 // row is hidden twice — by the fold and by its gate — and the checks read
 // `hidden`/`data-gate` rather than visibility for those.
 //
@@ -86,12 +86,12 @@ const LAYOUT = {
   audio: {
     loose: [],
     groups: [
-      ['body', ['audioMix', 'audioBodyMix', 'audioFollow', 'audioSustain', 'audioDrive']],
+      ['body', ['audioMix', 'audioBodyMix', 'audioSustain', 'audioDrive']],
       ['smear', ['audioFeedback', 'audioFbDecay', 'audioFbReturn', 'audioFbWobble']],
       [
         'engine',
         [
-          'audioBody', 'audioDirect', 'audioMaxTaps', 'audioExciter', 'audioCombDamp',
+          'audioDirect', 'audioMaxTaps',
           'audioFbClear', 'audioFbClearS', 'audioFbClearMinS', 'audioFbClearMaxS',
         ],
       ],
@@ -106,10 +106,9 @@ const LABELS = {
   keyframe: 'clear buffer', passes: 'sort passes', maxRes: 'max res', maxVideos: 'max videos',
   flowMode: 'flow mode', flowScale: 'flow scale', flowSpeed: 'flow speed',
   resetMinS: 'clear min s', resetMaxS: 'clear max s',
-  audioMix: 'mix', audioBodyMix: 'body amount', audioFollow: 'follow', audioSustain: 'ring time', audioDrive: 'drive',
+  audioMix: 'mix', audioBodyMix: 'body amount', audioSustain: 'ring time', audioDrive: 'drive',
   audioFeedback: 'smear', audioFbDecay: 'tail', audioFbReturn: 'level', audioFbWobble: 'wobble',
-  audioBody: 'body type', audioDirect: 'dry', audioMaxTaps: 'max sources', audioExciter: 'exciter',
-  audioCombDamp: 'comb damp', audioFbClear: 'smear clear', audioFbClearS: 'clear fade s',
+  audioDirect: 'dry', audioMaxTaps: 'max sources', audioFbClear: 'smear clear', audioFbClearS: 'clear fade s',
   audioFbClearMinS: 'clear min s', audioFbClearMaxS: 'clear max s',
 };
 // Changelog has no place in hover copy (finding 6).
@@ -267,23 +266,14 @@ function tier1() {
         [d.min - 1, d.min, (d.min + d.max) / 3, d.max, d.max + 1].every((n) => settle(d, n) === quantize(d, n))
       )
   );
-  // The source-following body (design review M8): one 0–1 knob in the body
-  // column after body amount, resting at 0 so the fixed chord is unchanged.
-  check(
-    'the follow knob: 0–1 in steps of 0.01, 0 at rest, after body amount in the body group, tip leading with what you hear',
-    byKey.audioFollow?.min === 0 && byKey.audioFollow.max === 1 && byKey.audioFollow.step === 0.01 &&
-      DEFAULTS.audioFollow === 0 && byKey.audioFollow.group === 'body' &&
-      DEFS.indexOf(byKey.audioFollow) === DEFS.indexOf(byKey.audioBodyMix) + 1 &&
-      byKey.audioFollow.tip.startsWith('How much the body retunes toward the source’s own pitch. 0 = the fixed chord')
-  );
   // What left the effect columns for the engines, in order: the engines
   // hold setup plus everything demoted, and nothing else.
   check(
-    'the engines hold exactly their setup plus the demoted keys, in order (the clear button first; flow shape and clear rhythm; body type first)',
+    'the engines hold exactly their setup plus the demoted keys, in order (the clear button first; flow shape and clear rhythm; dry first)',
     DEFS.filter((d) => d.section === 'video' && d.group === 'engine').map((d) => d.key).join() ===
       'keyframe,passes,maxRes,maxVideos,flowMode,flowScale,flowSpeed,resetMinS,resetMaxS' &&
       DEFS.filter((d) => d.section === 'audio' && d.group === 'engine').map((d) => d.key).join() ===
-        'audioBody,audioDirect,audioMaxTaps,audioExciter,audioCombDamp,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
+        'audioDirect,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS'
   );
   // -- pads: two numeric keys played as one 2-D surface --
   {
@@ -790,7 +780,7 @@ async function tier2() {
       'the rendered engines hold exactly the setup and the demoted keys, in order, beneath their caption',
       engineRows('video').join() === 'keyframe,passes,maxRes,maxVideos,flowMode,flowScale,flowSpeed,resetMinS,resetMaxS' &&
         engineRows('audio').join() ===
-          'audioBody,audioDirect,audioMaxTaps,audioExciter,audioCombDamp,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
+          'audioDirect,audioMaxTaps,audioFbClear,audioFbClearS,audioFbClearMinS,audioFbClearMaxS' &&
         ['video', 'audio'].every(
           (sec) => doc.querySelector(`#controls .group.engine[data-section="${sec}"] .group-rows`).firstElementChild.classList.contains('group-cap')
         )
@@ -816,8 +806,8 @@ async function tier2() {
     audio: LAYOUT.audio.groups.find(([g]) => g === 'engine')[1],
   };
   const shown = (el) => !!el && el.getClientRects().length > 0;
-  // A gated engine row (comb damp under a modal body, the clear timings
-  // with clear off) stays hidden however the engine folds.
+  // A gated engine row (the clear timings with clear off) stays hidden
+  // however the engine folds.
   const live = (keys) => keys.filter((k) => !row(k).hidden);
   check(
     'both engine groups start folded, labelled "engine ▸"',
@@ -1944,9 +1934,9 @@ async function tier2() {
   await setChip('audioEnabled', false);
   check(
     'audio off: the section hides every group and row, disables the fields, and says which chip brings it back',
-    !shown(row('audioSustain')) && !shown(row('audioMix')) && !shown(row('audioDirect')) && !shown(row('audioFollow')) &&
+    !shown(row('audioSustain')) && !shown(row('audioMix')) && !shown(row('audioDirect')) && !shown(row('audioDrive')) &&
       slider('audioSustain').disabled && field('audioSustain').disabled &&
-      slider('audioFollow').disabled && field('audioFollow').disabled &&
+      slider('audioDrive').disabled && field('audioDrive').disabled &&
       ['body', 'smear', 'engine'].every((g) => !groupShown('audio', g)) &&
       shown(offNote('audio')) && text(offNote('audio')) === 'off — switch audio on above' &&
       shown($('#section-audio h2'))
@@ -1955,7 +1945,7 @@ async function tier2() {
   check(
     'audio on: the groups and rows return and the note goes',
     shown(row('audioSustain')) && !field('audioSustain').disabled &&
-      shown(row('audioFollow')) && !field('audioFollow').disabled &&
+      shown(row('audioDrive')) && !field('audioDrive').disabled &&
       ['body', 'smear'].every((g) => groupShown('audio', g)) && !shown(offNote('audio'))
   );
 
@@ -1968,15 +1958,9 @@ async function tier2() {
     el.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
   };
-  const setSelect = async (k, v) => {
-    const el = row(k).querySelector('select');
-    el.value = v;
-    el.dispatchEvent(new win.Event('input', { bubbles: true }));
-    await sleep(60);
-  };
   check(
-    'at rest, comb damp (modal body) and the clear timings (clear off) are out of sight, each recording its gate',
-    gateSays('audioCombDamp', 'comb') && gateSays('audioFbClearS', 'clear') && gateSays('audioFbClearMaxS', 'clear')
+    'at rest, the clear timings (clear off) are out of sight, each recording its gate',
+    gateSays('audioFbClearS', 'clear') && gateSays('audioFbClearMinS', 'clear') && gateSays('audioFbClearMaxS', 'clear')
   );
   check('a live row is shown, enabled and carries no gate', shown(row('decay')) && !row('decay').hidden && !('gate' in row('decay').dataset) && !slider('decay').disabled);
   await setToggle('feedbackVideo', false);
@@ -2013,14 +1997,12 @@ async function tier2() {
   await setToggle('audioFeedback', false);
   check('smear off: tail, return, wobble and smear clear hide; the smear switch stays', ['audioFbDecay', 'audioFbReturn', 'audioFbWobble', 'audioFbClear'].every((k) => gateSays(k, 'smear')) && shown(row('audioFeedback')));
   await setToggle('audioFeedback', true);
-  await setSelect('audioBody', 'comb');
   await setToggle('audioFbClear', true);
-  check('comb and smear clear on: those rows appear', shown(row('audioCombDamp')) && shown(row('audioFbClearS')) && shown(row('audioFbClearMaxS')));
+  check('smear clear on: the clear timings appear', shown(row('audioFbClearS')) && shown(row('audioFbClearMinS')) && shown(row('audioFbClearMaxS')));
   await setChip('audioEnabled', false);
-  check('audio off: the outermost switch is the one recorded ("audio")', gateSays('audioCombDamp', 'audio') && gateSays('audioFbClearS', 'audio') && gateSays('audioSustain', 'audio'));
+  check('audio off: the outermost switch is the one recorded ("audio")', gateSays('audioFbClearS', 'audio') && gateSays('audioFbClearMaxS', 'audio') && gateSays('audioSustain', 'audio'));
   await setChip('audioEnabled', true);
   await setToggle('audioFbClear', false);
-  await setSelect('audioBody', 'modal');
 
   // Round 3, item 7: the Video rows name the medium switch that would wake them.
   // The handles in their columns, and the keys of theirs filed in the engine.

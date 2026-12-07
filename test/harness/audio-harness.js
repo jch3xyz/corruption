@@ -15,17 +15,9 @@ import { createFFT } from '../../source/audio/fft.js';
 import {
   rms,
   modeTable,
-  OnsetDetector,
   BODY_FUNDAMENTALS,
   BODY_PARTIALS,
   BODY_STRETCH,
-  CombLine,
-  combDelaySamples,
-  combLoopGain,
-  PitchFollower,
-  foldToChord,
-  foldSticky,
-  followRatio,
 } from '../../source/audio/dsp.js';
 import { acquireAudio, tapSafety, workletParams } from '../../source/audio/graph.js';
 import { DEFAULTS } from '../../source/content/params.js';
@@ -95,35 +87,6 @@ function tier1() {
     check('mode damping is monotone (higher always dies faster)', dampOk);
   }
 
-  // Onset detector: catches a click train, ignores a steady sine.
-  {
-    const sr = 48000;
-    const clicks = new Float32Array(2 * sr);
-    let expected = 0;
-    for (let t = 0.05; t < 2; t += 0.25) {
-      clicks[Math.round(t * sr)] = 0.8;
-      expected++;
-    }
-    const od1 = new OnsetDetector(sr);
-    let found = 0;
-    for (let i = 0; i < clicks.length; i += 128) {
-      found += od1.process(clicks.subarray(i, i + 128));
-    }
-    check(
-      `onset detector catches the click train (${found}/${expected})`,
-      found >= expected - 2 && found <= expected + 1
-    );
-
-    const sine = new Float32Array(2 * sr);
-    for (let i = 0; i < sine.length; i++) sine[i] = 0.4 * Math.sin((2 * Math.PI * 440 * i) / sr);
-    const od2 = new OnsetDetector(sr);
-    let falsePos = 0;
-    for (let i = 0; i < sine.length; i += 128) {
-      falsePos += od2.process(sine.subarray(i, i + 128));
-    }
-    check(`steady sine fires ≤1 onset (its own attack; got ${falsePos})`, falsePos <= 1);
-  }
-
   // The detangle (2026-08-12): performing the video must never bend the
   // sound. The worklet's entire param surface is built from audio knobs;
   // the visual sliders that used to leak in (driftY → wobble depth,
@@ -147,9 +110,8 @@ function tier1() {
     );
   }
 
-  // The same rule, made exhaustive, with the follow knob in the surface:
-  // perturbing ANY non-audio stored key leaves the worklet's params exactly
-  // as they were, and the follow knob arrives as `follow`, 0 at rest.
+  // The same rule, made exhaustive: perturbing ANY non-audio stored key
+  // leaves the worklet's params exactly as they were.
   {
     const base = JSON.stringify(workletParams(DEFAULTS));
     const moved = Object.keys(DEFAULTS)
@@ -159,240 +121,22 @@ function tier1() {
         const nudged = typeof v === 'number' ? v + 0.37 : typeof v === 'boolean' ? !v : `${v}-x`;
         return JSON.stringify(workletParams({ ...DEFAULTS, [k]: nudged })) !== base;
       });
-    const wp = workletParams({ ...DEFAULTS, audioFollow: 0.6 });
     check(
-      `detangle, exhaustive: no visual key moves the worklet surface, follow included (${moved.join(', ') || 'none move'})`,
-      moved.length === 0 && wp.follow === 0.6 && workletParams(DEFAULTS).follow === 0 &&
-        DEFAULTS.audioFollow === 0 && workletParams({}).follow === 0
+      `detangle, exhaustive: no visual key moves the worklet surface (${moved.join(', ') || 'none move'})`,
+      moved.length === 0
     );
   }
 }
 
-// --- Tier 1c: the source-following body, as pure DSP (design review M8) ----
-
-// Feed a follower in 128-sample quanta, as the worklet does.
-function follow(gen, seconds, sr = 48000, pf = new PitchFollower(sr)) {
-  const n = Math.round(seconds * sr);
-  const block = new Float32Array(128);
-  for (let i0 = 0; i0 < n; i0 += 128) {
-    for (let j = 0; j < 128; j++) block[j] = gen((i0 + j) / sr);
-    pf.push(block);
-  }
-  return pf;
-}
-const sineAt = (f, a = 0.3) => (t) => a * Math.sin(2 * Math.PI * f * t);
-// Harmonic tone; `amps` are the partials' levels, fundamental first.
-const harmonicAt = (f, amps) => (t) =>
-  amps.reduce((v, a, h) => v + a * Math.sin(2 * Math.PI * f * (h + 1) * t), 0);
-
-function tier1Follow() {
-  const sr = 48000;
-  const near = (got, want, tol) => Math.abs(got - want) <= tol * want;
-
-  {
-    const pf = follow(sineAt(220), 1);
-    check(`follower: a 220 Hz sine reads ${pf.hz.toFixed(1)} Hz (± 2 %)`, near(pf.hz, 220, 0.02));
-  }
-  {
-    // The 2nd harmonic is the strongest partial, the 3rd next: a plain peak
-    // picker says 220. The subharmonic check finds 110 under it.
-    const pf = follow(harmonicAt(110, [0.1, 0.3, 0.2]), 1);
-    check(
-      `follower: 110 Hz under a stronger 2nd and 3rd harmonic reads the fundamental, ${pf.hz.toFixed(1)} Hz (not 220)`,
-      near(pf.hz, 110, 0.02)
-    );
-    const pf3 = follow(harmonicAt(110, [0.1, 0.15, 0.3]), 1);
-    check(
-      `follower: 110 Hz under a dominant 3rd harmonic reads ${pf3.hz.toFixed(1)} Hz (not 330 — that would be a fifth off after the fold)`,
-      near(pf3.hz, 110, 0.02)
-    );
-  }
-  {
-    const noise = follow(() => 0.3 * (rand() * 2 - 1), 2);
-    const silence = follow(() => 0, 1);
-    const faint = follow(sineAt(220, 1e-4), 1); // −83 dBFS: under the presence floor
-    check(
-      `follower: white noise, silence and a tone under −55 dBFS all read unsure (${noise.hz}, ${silence.hz}, ${faint.hz})`,
-      noise.hz === 0 && silence.hz === 0 && faint.hz === 0 && noise.confidence === 0
-    );
-  }
-  {
-    // Hold: a pause between words keeps the chord where it is; a real
-    // silence lets it go home.
-    const pf = follow(sineAt(330), 1);
-    follow(() => 0, 0.5, sr, pf);
-    const held = pf.hz;
-    follow(() => 0, 0.7, sr, pf);
-    check(
-      `follower: holds the last pitch through a 0.5 s pause (${held.toFixed(1)} Hz), lets go after ~1 s (${pf.hz})`,
-      near(held, 330, 0.02) && pf.hz === 0
-    );
-  }
-  {
-    let threw = false;
-    let finite = true;
-    try {
-      const pf = new PitchFollower(sr);
-      const odd = new Float32Array(77);
-      for (let i = 0; i < 400; i++) {
-        for (let j = 0; j < odd.length; j++) odd[j] = j % 13 === 0 ? NaN : j % 17 === 0 ? Infinity : 0.3 * Math.sin(j);
-        pf.push(odd);
-        if (!Number.isFinite(pf.hz) || !Number.isFinite(pf.confidence)) finite = false;
-      }
-      pf.push(null);
-      pf.push(new Float32Array(0));
-    } catch {
-      threw = true;
-    }
-    check('follower: NaN/Inf, odd block sizes and empty input never throw, never go non-finite', !threw && finite);
-  }
-
-  // The fold: the chord's lowest note lands on the source's pitch class.
-  {
-    const cases = [[220, 1], [330, 1.5], [55, 1], [110, 1], [54, 108 / 55], [82.5, 1.5], [0, 1], [NaN, 1], [-5, 1]];
-    const bad = cases.filter(([hz, r]) => Math.abs(foldToChord(hz) - r) > 1e-12).map(([hz]) => hz);
-    check(`fold: 220→1, 330→1.5, 55→1, 110→1, 54→${(108 / 55).toFixed(3)}, nonsense→1 (${bad.join(', ') || 'all right'})`, bad.length === 0);
-    const inRange = [41, 60, 97, 133, 250, 499, 777, 999].every((hz) => {
-      const r = foldToChord(hz);
-      return r >= 1 && r < 2;
-    });
-    check('fold: every pitch lands in [1, 2)', inRange);
-  }
-  {
-    // Sticky: a voice wandering 108 → 112 Hz straddles the 110 Hz fold edge.
-    // A plain fold would throw the chord most of an octave (1.96 → 1.02).
-    const a = foldSticky(108, null);
-    const b = foldSticky(112, a.octave);
-    const c = foldSticky(125, b.octave); // well past the edge: refolds
-    check(
-      `fold, sticky: 108 → 112 Hz stays in its octave (${a.ratio.toFixed(3)} → ${b.ratio.toFixed(3)}), 125 Hz refolds (${c.ratio.toFixed(3)})`,
-      Math.abs(b.ratio - 112 / 55) < 1e-12 && b.octave === a.octave && Math.abs(c.ratio - 125 / 110) < 1e-12
-    );
-  }
-  {
-    const anyPitch = [1, 1.2, 1.5, 1.99, 0.97, 2.1];
-    check(
-      'follow 0 is exactly the fixed chord for any pitch; follow 1 is the fold; ½ is the geometric mean',
-      anyPitch.every((r) => followRatio(r, 0) === 1) && followRatio(1.5, 1) === 1.5 &&
-        Math.abs(followRatio(1.5, 0.5) - Math.sqrt(1.5)) < 1e-12 && followRatio(NaN, 1) === 1 && followRatio(1.5, NaN) === 1
-    );
-  }
-
-  // The retuned tables: only the pitches move.
-  {
-    const a = modeTable(sr, 6);
-    const one = modeTable(sr, 6, 1);
-    const b = modeTable(sr, 6, 1.5);
-    const same = a.length === one.length && a.every((m, i) => m.f === one[i].f && m.t60 === one[i].t60 && m.amp === one[i].amp);
-    const moved = a.length === b.length && a.every((m, i) => Math.abs(b[i].f - 1.5 * m.f) < 1e-9 && b[i].t60 === m.t60 && b[i].amp === m.amp);
-    check('mode table: ratio 1 is the fixed table bit for bit; ratio 1.5 moves every pitch ×1.5 and keeps every ring', same && moved);
-  }
-  {
-    const f0 = BODY_FUNDAMENTALS[0];
-    const line = new CombLine(sr, f0, 8, 0.2, f0 / 2);
-    line.setFreq(f0 * 1.5);
-    const N = 1 << 14;
-    const ir = new Float32Array(N);
-    for (let i = 0; i < N; i++) ir[i] = line.step(i === 0 ? 1 : 0);
-    const want = combDelaySamples(sr, f0 * 1.5);
-    let bestLag = 0;
-    let best = -Infinity;
-    for (let lag = Math.round(want) - 60; lag <= Math.round(want) + 60; lag++) {
-      let v = 0;
-      for (let i = 0; i < N - lag; i++) v += ir[i] * ir[i + lag];
-      if (v > best) {
-        best = v;
-        bestLag = lag;
-      }
-    }
-    check(
-      `comb: a retuned line rings at its new period (${bestLag} ≈ ${want.toFixed(1)}), loop gain re-derived (${line.g.toFixed(4)} = ${combLoopGain(sr, f0 * 1.5, 8).toFixed(4)})`,
-      Math.abs(bestLag - want) <= 2 && line.g === combLoopGain(sr, f0 * 1.5, 8)
-    );
-  }
-}
-
-// --- Tier 1b: the comb peer, as pure DSP ------------------------------------
-
-function tier1Comb() {
-  const sr = 48000;
-
-  // Tuning: the impulse response must be periodic at sr/f0. Autocorrelation
-  // rather than FFT peak-picking — it asserts the period directly and cannot
-  // be fooled by window leakage.
-  {
-    const f0 = BODY_FUNDAMENTALS[0];
-    const period = combDelaySamples(sr, f0);
-    const line = new CombLine(sr, f0, 8, 0.2);
-    const N = 1 << 14;
-    const ir = new Float32Array(N);
-    for (let i = 0; i < N; i++) ir[i] = line.step(i === 0 ? 1 : 0);
-    const ac = (lag) => {
-      let s = 0;
-      for (let i = 0; i < N - lag; i++) s += ir[i] * ir[i + lag];
-      return s;
-    };
-    let bestLag = 0;
-    let best = -Infinity;
-    for (let lag = Math.round(period) - 100; lag <= Math.round(period) + 100; lag++) {
-      const v = ac(lag);
-      if (v > best) {
-        best = v;
-        bestLag = lag;
-      }
-    }
-    check(
-      `comb: impulse response period ${bestLag} ≈ sr/f0 ${period.toFixed(1)}`,
-      Math.abs(bestLag - period) <= 2
-    );
-  }
-
-  // Loop gain maps to T60 the same way the modal bank's damping does, so
-  // `audioSustain` means one thing across both engines.
-  {
-    const f0 = BODY_FUNDAMENTALS[1];
-    const t60 = 3;
-    const line = new CombLine(sr, f0, t60, 0); // damp 0 isolates the loop gain
-    const N = Math.round(t60 * sr * 1.2);
-    const ir = new Float32Array(N);
-    for (let i = 0; i < N; i++) ir[i] = line.step(i === 0 ? 1 : 0);
-    const early = rmsOf(ir, Math.round(0.05 * sr), Math.round(0.2 * sr));
-    const atT60 = rmsOf(ir, Math.round(t60 * sr) - Math.round(0.2 * sr), Math.round(0.2 * sr));
-    const dB = 20 * Math.log10(atT60 / (early || 1e-12));
-    check(`comb: decays ≈60 dB by T60 (measured ${dB.toFixed(1)} dB)`, dB < -50 && dB > -75);
-    check(`comb: loop gain < 1 (${combLoopGain(sr, f0, t60).toFixed(4)})`, combLoopGain(sr, f0, t60) < 1);
-  }
-
-  // Bounded under sustained full-scale drive, and reset() actually zeroes it —
-  // the silence gate depends on the second, since the lines hold seconds of ring.
-  {
-    const line = new CombLine(sr, BODY_FUNDAMENTALS[2], 12, 0.45);
-    let peak = 0;
-    let finite = true;
-    for (let i = 0; i < sr * 3; i++) {
-      const y = line.step(Math.sin((2 * Math.PI * 137.5 * i) / sr));
-      if (!Number.isFinite(y)) finite = false;
-      peak = Math.max(peak, Math.abs(y));
-    }
-    check(`comb: sustained resonant drive stays bounded (peak ${peak.toFixed(3)}, finite)`, finite && peak <= 2);
-    line.reset();
-    const after = line.step(0);
-    let bufZero = true;
-    for (const v of line.buf) if (v !== 0) bufZero = false;
-    check('comb: reset() zeroes the line (no stale ring can return)', after === 0 && bufZero);
-  }
-}
-
-// --- Tier 2: both engines through the real worklet --------------------------
+// --- Tier 2: the body through the real worklet ------------------------------
 
 const SR = 48000;
 
 const BODY = {
   sustain: 2,
   drive: 0.5,
-  exciter: 'continuous',
   fb: false, // engine tests isolate the engine; DEFAULT_PARAMS has fb on
-  direct: 0, // …and isolate the RESONATORS: since 2026-08-13 the engines sum
+  direct: 0, // …and isolate the RESONATORS: since 2026-08-13 the body sums
   bodyMix: 1, // the direct signal in, which these checks are not about
 };
 
@@ -479,30 +223,6 @@ async function tier2() {
     check(`body ring-down render (${e.message})`, false);
   }
 
-  // Body: the gated exciter strikes on an onset and the ring outlives it.
-  try {
-    const p = { ...BODY, exciter: 'gated', sustain: 4 };
-    const { out } = await renderThrough(
-      p,
-      (data) => {
-        const start = Math.round(0.5 * SR);
-        for (let i = 0; i < Math.round(0.1 * SR); i++) {
-          data[start + i] = 0.5 * (rand() * 2 - 1);
-        }
-      },
-      2.5
-    );
-    const during = rmsOf(out, 0.5 * SR, 0.1 * SR);
-    const after = rmsOf(out, 0.7 * SR, 0.4 * SR);
-    const before = rmsOf(out, 0.1 * SR, 0.3 * SR);
-    check(
-      `body gated: onset strikes, ring outlives the burst (before ${before.toFixed(4)}, after ${after.toFixed(4)})`,
-      before < 1e-6 && (during > 1e-4 || after > 1e-4) && after > 1e-4
-    );
-  } catch (e) {
-    check(`body gated render (${e.message})`, false);
-  }
-
   // Body: sustained near-resonant tone stays bounded (the near-singular case).
   try {
     const { out, input } = await renderThrough(
@@ -522,35 +242,6 @@ async function tier2() {
     );
   } catch (e) {
     check(`body tone render (${e.message})`, false);
-  }
-
-  // Body drone test, made structural: on crest-poor limited noise (the
-  // "loudness-war ad"), gated mode must show materially more dynamic shape
-  // than continuous mode (which is allowed to drone, boundedly).
-  try {
-    const ad = (data) => {
-      for (let i = 0; i < Math.round(2.4 * SR); i++) {
-        const v = (rand() * 2 - 1) * 3;
-        data[i] = Math.max(-0.3, Math.min(0.3, v));
-      }
-    };
-    const cv = (out) => {
-      const ws = [];
-      for (let t = 0.3; t < 2.2; t += 0.2) ws.push(rmsOf(out, t * SR, 0.2 * SR));
-      const mean = ws.reduce((a, b) => a + b, 0) / ws.length;
-      const varr = ws.reduce((a, b) => a + (b - mean) ** 2, 0) / ws.length;
-      return mean > 1e-6 ? Math.sqrt(varr) / mean : 0;
-    };
-    const { out: outC } = await renderThrough(BODY, ad, 2.6);
-    const { out: outG } = await renderThrough({ ...BODY, exciter: 'gated' }, ad, 2.6);
-    const cvC = cv(outC);
-    const cvG = cv(outG);
-    check(
-      `body drone test: gated CV ${cvG.toFixed(2)} > continuous CV ${cvC.toFixed(2)} × 1.5`,
-      cvG > cvC * 1.5
-    );
-  } catch (e) {
-    check(`body drone render (${e.message})`, false);
   }
 
   // Feedback/smear layer: silence stays exact zeros; echoes recirculate at
@@ -654,7 +345,6 @@ async function tier2() {
   }
 
   await tier2Specificity();
-  await tier2Follow();
 }
 
 // --- Tier 2b: does the source survive? --------------------------------------
@@ -762,54 +452,48 @@ const bright = (amp) => (data) => {
   }
 };
 
-const ENGINES = ['modal', 'comb'];
-
 async function tier2Specificity() {
   // 1. Conservation: with the resonators muted the apparatus must be a wire.
   // Small amplitude keeps the output soft-clip in its linear region.
-  for (const body of ENGINES) {
-    try {
-      const { out, input } = await renderThrough(
-        { ...BODY, body, direct: 1, bodyMix: 0, fb: false },
-        syllabic(0.05),
-        2
-      );
-      const a = out.subarray(Math.round(0.5 * SR));
-      const b = input.subarray(Math.round(0.5 * SR));
-      const c = correlation(a, b);
-      const ratio = rmsOf(out, 0.5 * SR, SR) / (rmsOf(input, 0.5 * SR, SR) || 1e-12);
-      check(
-        `${body}: direct path is a wire — bodyMix 0 → out ≈ in (corr ${c.toFixed(4)}, level ${ratio.toFixed(3)})`,
-        c > 0.999 && ratio > 0.9 && ratio < 1.1
-      );
-    } catch (e) {
-      check(`${body} conservation render (${e.message})`, false);
-    }
+  try {
+    const { out, input } = await renderThrough(
+      { ...BODY, direct: 1, bodyMix: 0, fb: false },
+      syllabic(0.05),
+      2
+    );
+    const a = out.subarray(Math.round(0.5 * SR));
+    const b = input.subarray(Math.round(0.5 * SR));
+    const c = correlation(a, b);
+    const ratio = rmsOf(out, 0.5 * SR, SR) / (rmsOf(input, 0.5 * SR, SR) || 1e-12);
+    check(
+      `body: direct path is a wire — bodyMix 0 → out ≈ in (corr ${c.toFixed(4)}, level ${ratio.toFixed(3)})`,
+      c > 0.999 && ratio > 0.9 && ratio < 1.1
+    );
+  } catch (e) {
+    check(`body conservation render (${e.message})`, false);
   }
 
   // 2. The gate: at the shipped defaults the output must follow the source.
   // This is the check whose absence let the piece drift into sounding the same
   // on every video.
-  for (const body of ENGINES) {
-    try {
-      const { out, input } = await renderThrough(
-        { body, direct: 1, bodyMix: 1, sustain: 12, drive: 1, exciter: 'continuous',
-          fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false },
-        syllabic(0.25),
-        6
-      );
-      const c = correlation(envelopeOf(input, 1), envelopeOf(out, 1));
-      check(`${body}: output follows the source at defaults (envelope corr ${c.toFixed(2)} ≥ 0.7)`, c >= 0.7);
-    } catch (e) {
-      check(`${body} envelope-tracking render (${e.message})`, false);
-    }
+  try {
+    const { out, input } = await renderThrough(
+      { direct: 1, bodyMix: 1, sustain: 12, drive: 1,
+        fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false },
+      syllabic(0.25),
+      6
+    );
+    const c = correlation(envelopeOf(input, 1), envelopeOf(out, 1));
+    check(`body: output follows the source at defaults (envelope corr ${c.toFixed(2)} ≥ 0.7)`, c >= 0.7);
+  } catch (e) {
+    check(`body envelope-tracking render (${e.message})`, false);
   }
 
   // 3. The return knob's direction, and that the old behaviour is still
   // reachable: fbReturn 1 with no direct path is what the piece used to be.
   try {
-    const base = { body: 'modal', direct: 1, bodyMix: 1, sustain: 12, drive: 1,
-      exciter: 'continuous', fb: true, fbDecay: 0.999, wobble: 0, fbClear: false };
+    const base = { direct: 1, bodyMix: 1, sustain: 12, drive: 1,
+      fb: true, fbDecay: 0.999, wobble: 0, fbClear: false };
     const quiet = await renderThrough({ ...base, fbReturn: 0.1 }, syllabic(0.25), 6);
     const loud = await renderThrough({ ...base, fbReturn: 1 }, syllabic(0.25), 6);
     const cq = correlation(envelopeOf(quiet.input, 1), envelopeOf(quiet.out, 1));
@@ -831,192 +515,17 @@ async function tier2Specificity() {
 
   // 4. Bandwidth: the modal bank stops at 2310 Hz, so bright material used to
   // vanish. The direct path is what gives consonants and cymbals somewhere to go.
-  for (const body of ENGINES) {
-    try {
-      const { out } = await renderThrough(
-        { body, direct: 1, bodyMix: 1, sustain: 12, drive: 1, exciter: 'continuous',
-          fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false },
-        bright(0.3),
-        4
-      );
-      const share = bandShare(out, 2300, 1);
-      check(`${body}: bright source survives above the bank (${(100 * share).toFixed(1)}% > 10% over 2.3 kHz)`, share > 0.1);
-    } catch (e) {
-      check(`${body} bandwidth render (${e.message})`, false);
-    }
-  }
-
-  // 5. The comb through the full chain: silence stays exactly silent, loud
-  // input stays bounded and finite, and two identical renders are identical.
   try {
-    const P = { ...BODY, body: 'comb', direct: 1, sustain: 12, combDamp: 0.45 };
-    const { out: z } = await renderThrough(P, () => {}, 1.5);
-    let maxAbs = 0;
-    for (let i = 0; i < z.length; i++) maxAbs = Math.max(maxAbs, Math.abs(z[i]));
-    check('comb: digital silence in → exact zeros out', maxAbs === 0);
-
-    const loud = (data) => {
-      for (let i = 0; i < data.length; i++) data[i] = Math.sin((2 * Math.PI * 55 * i) / SR);
-    };
-    const r1 = await renderThrough({ ...P, fb: true, fbDecay: 0.999, fbReturn: 0.25 }, loud, 4);
-    let peak = 0;
-    let finite = true;
-    for (let i = 0; i < r1.out.length; i++) {
-      const v = r1.out[i];
-      if (!Number.isFinite(v)) finite = false;
-      peak = Math.max(peak, Math.abs(v));
-    }
-    check(`comb: full-scale resonant drive bounded and finite (peak ${peak.toFixed(3)})`, finite && peak <= 1);
-
-    const r2 = await renderThrough({ ...P, fb: true, fbDecay: 0.999, fbReturn: 0.25 }, loud, 4);
-    let identical = r1.out.length === r2.out.length;
-    for (let i = 0; identical && i < r1.out.length; i++) if (r1.out[i] !== r2.out[i]) identical = false;
-    check('comb: two identical renders are bit-identical', identical);
+    const { out } = await renderThrough(
+      { direct: 1, bodyMix: 1, sustain: 12, drive: 1,
+        fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false },
+      bright(0.3),
+      4
+    );
+    const share = bandShare(out, 2300, 1);
+    check(`body: bright source survives above the bank (${(100 * share).toFixed(1)}% > 10% over 2.3 kHz)`, share > 0.1);
   } catch (e) {
-    check(`comb worklet render (${e.message})`, false);
-  }
-}
-
-// --- Tier 2c: the source-following body through the worklet (M8) -----------
-//
-// The finding: every source excites the same fixed chord, so the piece sounds
-// the same all night. These pin that follow 0 IS the fixed chord, that the
-// direct path is still a wire with the chord moving, and that at follow 1 two
-// sources a fifth apart come out more unlike each other than they do through
-// the fixed chord — while each still follows its own source.
-
-// Plucked harmonic notes, four a second: sharp onsets strike every mode, so
-// the body's own ring (not just the source's partials) is in the spectrum.
-const plucks = (f0, amp = 0.25) => (data) => {
-  for (let i = 0; i < data.length; i++) {
-    const t = i / SR;
-    const tn = t % 0.25;
-    const env = Math.min(1, tn / 0.002) * Math.exp(-tn / 0.08);
-    let v = 0;
-    for (const [h, a] of [[1, 1], [2, 0.5], [3, 0.33]]) v += a * Math.sin(2 * Math.PI * f0 * h * t);
-    data[i] = amp * env * v / 1.83;
-  }
-};
-
-// Averaged magnitude spectrum (8192-pt Hann frames, 50 % overlap).
-function spectrumOf(buf, skipS) {
-  const N = 8192;
-  const fft = createFFT(N);
-  const re = new Float32Array(N);
-  const im = new Float32Array(N);
-  const acc = new Float64Array(N / 2);
-  let frames = 0;
-  for (let off = Math.round(skipS * SR); off + N <= buf.length; off += N / 2) {
-    for (let i = 0; i < N; i++) {
-      re[i] = buf[off + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
-      im[i] = 0;
-    }
-    fft.forward(re, im);
-    for (let k = 0; k < N / 2; k++) acc[k] += Math.hypot(re[k], im[k]);
-    frames++;
-  }
-  for (let k = 0; k < N / 2; k++) acc[k] /= frames || 1;
-  return { mag: acc, binHz: SR / N };
-}
-
-const bandOf = (spec, lo, hi) =>
-  spec.mag.subarray(Math.round(lo / spec.binHz), Math.round(hi / spec.binHz));
-
-// Power within a bin of partials `hs` of f0 — stretched for the modal bank,
-// exact for the comb. The odd partials of 123.75 Hz (1 and 3) are the ones
-// the fixed chord has nothing near: its even ones coincide with the 82.5 Hz
-// string (247.5 = 3 × 82.5, 495 = 6 × 82.5), which the ×1.5 chord shares.
-function partialPower(spec, f0, hs, stretched) {
-  let p = 0;
-  for (const h of hs) {
-    const f = h * f0 * (stretched ? Math.sqrt(1 + BODY_STRETCH * h * h) : 1);
-    const b = Math.round(f / spec.binHz);
-    for (let x = b - 1; x <= b + 1; x++) p += spec.mag[x] ** 2;
-  }
-  return p;
-}
-
-async function tier2Follow() {
-  const DEF = { direct: 1, bodyMix: 1, sustain: 12, drive: 1, exciter: 'continuous',
-    fb: true, fbDecay: 0.999, fbReturn: 0.25, wobble: 0, fbClear: false };
-
-  // (a) Bit-identity at rest: follow 0 and follow absent are the same render,
-  // sample for sample, on a pitched source the follower would lock onto.
-  for (const body of ENGINES) {
-    try {
-      const absent = await renderThrough({ ...DEF, body }, plucks(220), 1.5);
-      const zero = await renderThrough({ ...DEF, body, follow: 0 }, plucks(220), 1.5);
-      let same = absent.out.length === zero.out.length;
-      for (let i = 0; same && i < zero.out.length; i++) if (absent.out[i] !== zero.out[i]) same = false;
-      check(`${body}: follow 0 is bit-identical to no follow at all`, same && rmsOf(zero.out, 0.5 * SR, SR) > 1e-3);
-    } catch (e) {
-      check(`${body} follow bit-identity render (${e.message})`, false);
-    }
-  }
-
-  // (b) Conservation with the chord moving: the direct path is still a wire.
-  for (const body of ENGINES) {
-    try {
-      const { out, input } = await renderThrough(
-        { ...BODY, body, direct: 1, bodyMix: 0, fb: false, follow: 1 },
-        plucks(330, 0.05),
-        2
-      );
-      const a = out.subarray(Math.round(0.5 * SR));
-      const b = input.subarray(Math.round(0.5 * SR));
-      const c = correlation(a, b);
-      const ratio = rmsOf(out, 0.5 * SR, SR) / (rmsOf(input, 0.5 * SR, SR) || 1e-12);
-      check(
-        `${body}: follow 1, bodyMix 0 → still a wire (corr ${c.toFixed(4)}, level ${ratio.toFixed(3)})`,
-        c > 0.999 && ratio > 0.9 && ratio < 1.1
-      );
-    } catch (e) {
-      check(`${body} follow conservation render (${e.message})`, false);
-    }
-  }
-
-  // (c) Specificity and (d) the chord moved. Measured two ways: in the mix at
-  // the shipped defaults, and on the body alone (direct 0), which is the part
-  // M8 is about — the identity the apparatus adds. 220 Hz folds to ratio 1
-  // (its chord does not move) and 330 Hz to 1.5, so the whole difference is
-  // the 330 Hz source's chord rising a fifth onto {82.5, 123.75, 206.25}.
-  // In the mix the comb's resonant part is too quiet for the spectral
-  // measure to resolve (measured 2026-10-12: 0.193 → 0.194), so the mix
-  // assertions are on the modal bank, the shipped engine; the comb is held
-  // to the body-alone measures, where the move is unmistakable.
-  for (const body of ENGINES) {
-    try {
-      const r = {};
-      for (const [mix, extra] of [['mix', {}], ['alone', { direct: 0 }]]) {
-        for (const fl of [0, 1]) {
-          for (const f0 of [220, 330]) {
-            r[`${mix}:${fl}:${f0}`] = await renderThrough({ ...DEF, ...extra, body, follow: fl }, plucks(f0), 2);
-          }
-        }
-      }
-      const SKIP = 1; // the follower locks and the glide lands inside the first second
-      const spec = (key) => spectrumOf(r[key].out, SKIP);
-      const sc = (mix, fl) =>
-        correlation(bandOf(spec(`${mix}:${fl}:220`), 40, 2500), bandOf(spec(`${mix}:${fl}:330`), 40, 2500));
-      const [m0, m1, b0, b1] = [sc('mix', 0), sc('mix', 1), sc('alone', 0), sc('alone', 1)];
-      const env = (key) => correlation(envelopeOf(r[key].input, SKIP), envelopeOf(r[key].out, SKIP));
-      const e220 = env('mix:1:220');
-      const e330 = env('mix:1:330');
-      const modal = body === 'modal';
-      check(
-        `${body}: follow 1 makes two sources a fifth apart less alike (spectral corr, body alone ${b0.toFixed(3)} → ${b1.toFixed(3)}, in the mix ${m0.toFixed(3)} → ${m1.toFixed(3)}); each still follows its own source at defaults (env corr ${e220.toFixed(2)}, ${e330.toFixed(2)} ≥ 0.7)`,
-        b1 < b0 && (!modal || m1 < m0) && e220 >= 0.7 && e330 >= 0.7
-      );
-      const pp = (key) => partialPower(spec(key), 82.5 * 1.5, [1, 3], modal);
-      const ga = pp('alone:1:330') / (pp('alone:0:330') || 1e-30);
-      const gm = pp('mix:1:330') / (pp('mix:0:330') || 1e-30);
-      check(
-        `${body}: the chord moved — on the 330 Hz source, energy at 123.75 Hz and its 3rd partial ×${ga.toFixed(1)} at follow 1 over follow 0 on the body alone, ×${gm.toFixed(2)} in the mix`,
-        ga > 3 && (!modal || gm > 1.2)
-      );
-    } catch (e) {
-      check(`${body} follow specificity render (${e.message})`, false);
-    }
+    check(`body bandwidth render (${e.message})`, false);
   }
 }
 
@@ -1077,7 +586,6 @@ async function tier3() {
     audioMaxTaps: 4,
     audioSustain: 4,
     audioDrive: 0.5,
-    audioExciter: 'continuous',
     audioFeedback: false,
   };
 
@@ -1148,8 +656,6 @@ async function tier3() {
   status.innerHTML = '';
   try {
     tier1();
-    tier1Comb();
-    tier1Follow();
   } catch (e) {
     check(`tier 1 crashed (${e.message})`, false);
   }

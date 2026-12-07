@@ -58,14 +58,10 @@ export function tapSafety(el) {
 // audioMix is deliberately absent: mix is the graph-side wet/dry, not DSP.
 export function workletParams(p) {
   return {
-    body: p.audioBody ?? 'modal',
     direct: p.audioDirect ?? 1,
     bodyMix: p.audioBodyMix ?? 1,
-    combDamp: p.audioCombDamp ?? 0.45,
     sustain: p.audioSustain ?? 12,
     drive: p.audioDrive ?? 1.0,
-    exciter: p.audioExciter ?? 'continuous',
-    follow: p.audioFollow ?? 0, // the source-following body; 0 = the fixed chord
     // Smear layer: fully self-contained since 2026-08-12. The wobble and the
     // clear rhythm used to ride the visual driftY/resetMin/MaxS sliders (an
     // inheritance from the first audio phase); John asked for the detangle —

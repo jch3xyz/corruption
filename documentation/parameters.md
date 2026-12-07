@@ -56,7 +56,6 @@ rather than steers.
 | **Audio · body** | | | | |
 | `audioMix` | mix | 1 | 0–1 | Wet/dry for the whole sound, in the tap graph after everything else (30 ms ramps). 0 = the internet as transmitted, 1 = all apparatus. Leads the body group since round 3: it is the first level a player reaches for. Distinct from `audioDirect`, which is inside the DSP. |
 | `audioBodyMix` | body amount | **1** | 0–2 | Resonant part against the direct path — the identity dial. Up for more fixed voice, down for more of the video. Making the bank a filter costs lattice salience (25 → ~7 measured, raw audio being 5.6); this is the knob that buys some back. |
-| `audioFollow` | follow | **0** | 0–1 | The source-following body (design review M8): how far the chord retunes toward the source's own pitch. **0 = the fixed chord**, bit for bit, and the pitch follower never runs. **1** = the chord's lowest note sits on the source's pitch, folded into 55–110 Hz, so a talking head and a music video ring different chords. Geometric in between (½ = halfway in pitch). Only the tuning moves — the stretch, each mode's ring and the levels stay — and it glides (~200 ms), home to the fixed chord whenever the follower is unsure (noise, silence, dense mixes). Both engines. |
 | `audioSustain` | ring time | **12** | 2–12 | T60 at the lowest string (55 Hz), seconds. Higher modes always die faster ((55/f)^0.7) — the ring-length knob. |
 | `audioDrive` | drive | **1.0** | 0–1 | Strike force into the resonators. Per-mode caps bound runaway, so drive shapes attack more than loudness. |
 | **Audio · smear** | | | | |
@@ -65,18 +64,15 @@ rather than steers.
 | `audioFbReturn` | level | **0.25** | 0–1 | *Audio fb only.* How loud the wash sits, as a **fraction of the loop gain**. Tail and level used to be one number, which is why nothing survived it: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20× above whatever just arrived and buries it. **1 = the old behaviour exactly.** Measured: dropping to 0.25 takes envelope correlation with the source from 0.22 to 0.89 with the 47 s tail untouched. |
 | `audioFbWobble` | wobble | **0** | 0–0.4 | *Audio fb only.* Delay wobble depth — the tape-warble on the echo stack. **0 = no wobble, a static echo stack** (the resting state). Until 2026-08-12 this rode the visual `driftY` slider; detangled so performing the video never bends the sound. |
 | **Audio · engine (folded)** | | | | |
-| `audioBody` | body type | **modal** | modal / comb | Which apparatus the signal passes through. **modal** = the 48 stretched partials, struck metal. **comb** = three recirculating lines on the same fundamentals, exactly harmonic — tube/pipe/spring, and about a tenth of the cost. The A/B John called for (2026-08-13); the character difference is inherent, not a defect (see below). |
-| `audioDirect` | dry | **1** | 0–1 | Direct signal level *inside* the DSP: both engines sum their resonant part with this, so the source passes through the apparatus instead of only driving it. **0 = the pre-2026-08-13 behaviour**, where the output never contained the input and every video sounded alike. |
+| `audioDirect` | dry | **1** | 0–1 | Direct signal level *inside* the DSP: the body sums its resonant part with this, so the source passes through the apparatus instead of only driving it. **0 = the pre-2026-08-13 behaviour**, where the output never contained the input and every video sounded alike. |
 | `audioMaxTaps` | max sources | **8** | 1–8 | Concurrent *engaged* taps, most recently playing first — the audio sibling of `maxVideos`. Everything safe gets tapped; beyond the cap, elements play dry (idle processors cost ~nothing). Matters on feed pages with several sounding videos; each engaged tap is its own worklet. |
-| `audioExciter` | exciter | **continuous** | gated / continuous | **Continuous is the piece**: the stream drives the body always, bounded by resonz normalization and per-mode caps. Gated = onsets open a 60 ms window and the body is *struck* instead. |
-| `audioCombDamp` | comb damp | **0.45** | 0–0.9 | *Comb only.* Loop lowpass: the comb's version of "higher partials die faster". Low = metallic and bright, high = woody and dark. |
 | `audioFbClear` | smear clear | **off** | on/off | *Audio fb only.* Whether the smear clears on its own `audioFbClearMinS`/`audioFbClearMaxS` rhythm at all (its own window since 2026-08-12 — the visual `resetMinS`/`resetMaxS` no longer reach the audio). **Off is the piece**: the loop gain (< 1) is already a natural decay, so unlike the video accumulator the smear needs no clearing — it stays continuous. |
 | `audioFbClearS` | clear fade s | 1 | 0–4 | *Audio fb clear only.* When clearing is on, the keyframe fades the wash out over ~this many seconds before the line wipes, instead of cutting in one sample. **0 = the original hard cut.** The video keyframe stays a hard cut by design — one frame hides in a glitching image; a vanished wash doesn't. |
 | `audioFbClearMinS` / `audioFbClearMaxS` | clear min s / clear max s | 1 / 60 | 1–30 / 2–60 | *Audio fb clear only.* The smear's own keyframe window: when clearing is on, the wash clears at a random interval in this range — the audio sibling of the visual `resetMinS`/`resetMaxS`, and no longer the same sliders. |
 
 ## The audio engine — a process done to the audio (reworked 2026-08-13)
 
-Both engines now output `direct·x + bodyMix·resonant`. **The source passes
+The engine now outputs `direct·x + bodyMix·resonant`. **The source passes
 through the apparatus rather than merely driving it**, which is the whole
 change: until 2026-08-13 the output was `resonant` alone, a resynthesis on a
 fixed 48-line basis that never contained the input. The video side is a
@@ -90,73 +86,20 @@ speech**, i.e. the output's loudness contour was statistically unrelated to
 the video's. Third-octave timbral contrast survived at 84%, so colour was
 never the problem; *time* was. Output energy above 2.3 kHz was 1.5%, because
 the bank tops out at 2310 Hz and its 48 modes accept 54.3 Hz of the 24 kHz
-band — 0.23%. After: envelope correlation 0.94 (harness-asserted, both
-engines), 91% of a bright source's energy above 2.3 kHz.
+band — 0.23%. After: envelope correlation 0.94 (harness-asserted),
+91% of a bright source's energy above 2.3 kHz.
 
-**modal** — 48 modal resonators, three just-intonation fundamentals
+**The body** — 48 modal resonators, three just-intonation fundamentals
 (55/82.5/137.5 Hz) × 16 stretched partials (`f_k = k·f₀·√(1+4e-4k²)`). The
-stretch is what makes it read as a struck object. Continuous excitation uses
-constant-peak-gain (resonz) normalization so the stream excites only its
-sympathetic partials; gated excitation is impulse-normalized so strikes ring.
+stretch is what makes it read as a struck object; a comb cannot carry it —
+allpass dispersion in a comb loop was measured at K = 0, 6 and 12 first-order
+sections and moved the partials identically (0.06–0.08% at partial 10, where
+the modal table gives 1.98%), because a first-order allpass only disperses
+near Nyquist. The stream drives the body continuously, under constant-peak-gain
+(resonz) normalization, so it excites only its sympathetic partials.
 
-**comb** — three recirculating lines on the same fundamentals, same `sustain`
-meaning (loop gain `g = 10^(−3·D/t60)`), one-pole damping in the loop, tanh on
-the write-back. Its partials are **exactly harmonic** and that cannot be fixed:
-allpass dispersion was measured at K = 0, 6 and 12 first-order sections and
-moved them identically (0.06–0.08% at partial 10, where the modal table gives
-1.98%), because a first-order allpass only disperses near Nyquist. So the comb
-is a peer with a different character — tube/pipe/spring — not a broken modal
-bank. It rings harder (lattice salience ~12 against the filtered modal bank's
-~6.6) and costs about a tenth as much per sample.
-
-Identity lives in the apparatus: the tuning is fixed in source, and the one
-knob that moves it (`audioFollow`, below) moves it only toward the source.
-Latency ≈ 0 — the sound coincides with the visual event.
-
-**Following the source (`audioFollow`, design review M8).** A fixed chord is
-why the piece could sound the same all night: every source excites the same
-48 modes, and the only way to make one video differ from another was to let
-the direct signal back in, which defeats the point once it is intelligible.
-With `audioFollow` up, the chord's tuning follows what is playing.
-
-- *What it measures.* `PitchFollower` (dsp.js, pure) listens to the shell's
-  mono feed: a 2048-point Hann FFT every 1024 samples, the strongest peak
-  between 55 and 1000 Hz, interpolated on the log magnitude. A peak counts
-  only if it stands 8× over the band's median magnitude (a tone, not noise)
-  and the window is above −55 dBFS (the presence floor); otherwise the
-  follower is *unsure*. When a 2nd or 3rd harmonic outweighs the
-  fundamental — voices, brass — a subharmonic check takes the lowest of
-  peak/3, peak/2 that also peaks (not a harmonic product spectrum, which
-  cannot tell a plain sine from the octave below it). The reading is
-  smoothed on log-frequency (~300 ms) and held through ~1 s of unsure blocks,
-  so a pause between words does not send the chord home.
-- *The octave fold.* The pitch is folded into the chord's lowest octave:
-  `r = hz / 55`, halved or doubled into [1, 2) — 220 Hz → 1, 330 Hz → 1.5,
-  54 Hz → 1.96. Octave errors therefore cost nothing. The fold is sticky by a
-  semitone: a voice wandering 108 → 112 Hz straddles the 110 Hz edge, and a
-  plain fold would throw the chord most of an octave (1.96 → 1.02) each time
-  it crossed, so the previous octave is kept until the pitch is clearly past
-  the edge. The lowest note moves within an octave plus that semitone.
-- *The geometric interpolation.* The applied ratio is `r^follow`: 0 is
-  exactly 1 for any pitch (the fixed chord, the follower idle — the resting
-  state costs nothing), 1 is the fold, ½ the geometric mean.
-- *The glide.* A one-pole on log(ratio), ~200 ms; unsure → glide home to 1.
-  Both engines retune per block, and only once the ratio has moved 0.2 %:
-  the modal bank moves only its pole angles (radii, gains and the ringing
-  state stay, so each mode keeps its T60 and a ringing partial glides
-  rather than clicks); the comb re-derives each line's delay and loop gain
-  (the delays are fractional already — no rounding).
-- *Why it is still a process, not a synth.* The source passes through
-  untouched — with follow 1 and `bodyMix` 0 the apparatus is still a wire
-  (harness-asserted) — and the follower decides only where the body rings,
-  never what is heard. Measured (plucked 220 and 330 Hz notes, the real
-  worklet offline): on the body alone the two outputs' spectral correlation
-  falls 0.029 → 0.017 (modal) and 0.178 → 0.151 (comb), and energy on the
-  moved chord's new 123.75 Hz string rises ×950 (modal); in the shipped mix
-  the body is quiet beside the direct path, so the difference there is
-  modest (0.171 → 0.159), and each output keeps envelope correlation 0.94
-  with its own source. The risk is the one the A/B names, coherence over a
-  long session; the fallback is still a fixed transmission colour.
+Identity lives in the apparatus: the tuning is fixed in source. Latency ≈ 0 —
+the sound coincides with the visual event.
 
 The losing **timebase** engine (a 45 s reservoir read by lag-controlled
 heads) is preserved at tag `audio-bakeoff` with its harness checks — judged
@@ -176,7 +119,7 @@ Rules the implementation lives by: safety is predicted before tapping
 (same-origin / blob / data / MediaStream / `crossorigin="anonymous"` only);
 taps are permanent, disable is a gain bypass; every input sample is
 finiteness-checked before recursive state; the output gate snaps to exact
-zeros once input is absent and the engines reach the floor; `process()`
+zeros once input is absent and the engine reaches the floor; `process()`
 never throws (a dead processor is permanently silent media).
 
 ## The text mode (`textScramble`, ON in the resting state)
@@ -345,20 +288,17 @@ shapes rather than steers is filed in the engine:
   now; sort passes, max res, max videos; the flow's shape: flow mode, flow scale, flow speed, shown while flow is
   above 0; the clear rhythm: clear min s, clear max s).
 - **Audio** — **body** (mix, the whole-sound wet/dry, then body amount,
-  the identity dial, follow, how far the chord retunes toward the source,
-  ring time, drive), **smear** (its own switch, tail,
-  level, wobble), **engine** (body type, dry, max sources, exciter, comb
-  damp, smear clear, clear fade s, clear min/max s). Mix leads body and dry
-  sits in the engine since round 3: mix is the level a player reaches for;
-  dry is setup. Body type (modal or comb, John's open A/B) is setup too:
-  chosen once, not played. The `audio` master is the chip above.
+  the identity dial, ring time, drive), **smear** (its own switch, tail,
+  level, wobble), **engine** (dry, max sources, smear clear, clear fade s,
+  clear min/max s). Mix leads body and dry sits in the engine since round
+  3: mix is the level a player reaches for; dry is setup. The `audio`
+  master is the chip above.
 - **Text** has no section: it is the chip and nothing else.
 
 In the mixer the effect columns fit their eight lane cells (sort 8 —
 exactly full since direction, feedback 7 since follow motion moved to
-where, where 3, body 8 — exactly full since follow, smear 5); the engines
-are 9 rows each (the Video engine since clear buffer), so an unfolded
-engine spills into a second column. Five effect columns are in view with
+where, where 3, body 7, smear 5); the Video engine is 9 rows (since clear
+buffer), so unfolded it spills into a second column; the Audio engine is 6. Five effect columns are in view with
 no sideways scroll from 1440 px up; at 1280 the lane scrolls sideways
 (below).
 
@@ -436,12 +376,12 @@ stays as the group's header, and the clear timings and clear buffer in
 the engine with them; flow at 0 hides the three flow-shape knobs in the engine (a
 demoted row can be hidden twice, by the fold and by its gate);
 smear off hides tail, level, wobble and smear clear under the *smear*
-switch; clear off hides the clear timings; a modal body hides comb damp.
+switch; clear off hides the clear timings.
 When a whole medium is off the section keeps its header and shows one
 italic line instead of its groups — *off — switch video or images on
 above*, *off — switch audio on above* — so the stranger is told where the
 knobs went. Each hidden row records its reason in `data-gate` (`feedback`,
-`flow`, `smear`, `clear`, `comb`, `video`, `video or images`, `audio`;
+`flow`, `smear`, `clear`, `video`, `video or images`, `audio`;
 the outermost switch wins) and is disabled, so neither mouse nor keyboard
 reaches it. Trade-off, made on purpose: recognition (you cannot see that
 feedback *has* knobs until it is on) for minimalism and a surface that

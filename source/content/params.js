@@ -66,24 +66,17 @@ export const DEFAULTS = {
                       // An on/off effect: the former textMin slider is gone
                       // (2026-10-11) and the reach is TEXT_MIN in the module.
 
-  // --- audio (a process done to the audio, since 2026-08-13: both engines
-  // sum their resonant part with the DIRECT signal, so the source passes
+  // --- audio (a process done to the audio, since 2026-08-13: the body
+  // sums its resonant part with the DIRECT signal, so the source passes
   // through the apparatus instead of merely driving it. Before that the
   // output never contained the input and every video sounded alike.) ---
   audioEnabled: true,
   audioMix: 1,       // wet/dry in the tap graph, not DSP
-  audioBody: 'modal', // which apparatus: 'modal' = 48 stretched partials,
-                      // struck metal · 'comb' = three recirculating lines,
-                      // tube/pipe/spring. The A/B John called for.
   audioDirect: 1,    // direct signal level inside the DSP; 0 = the old
                      // synth-like behaviour, kept reachable for comparison
   audioBodyMix: 1,   // resonant part against the direct path — the identity
                      // dial: up for more fixed voice, down for more video
-  audioFollow: 0,    // the source-following body (design review M8): how far
-                     // the chord retunes toward the source's own pitch, 0–1.
-                     // 0 = the fixed chord, bit-identical; the follower idles
-  audioCombDamp: 0.45, // comb only: loop lowpass, metallic ↔ woody
-  audioFeedback: true,  // echo/smear layer on the engine output (either mode)
+  audioFeedback: true,  // echo/smear layer on the engine output
   audioFbDecay: 0.999,  // smear TAIL only; maps to loop gain 0.5–0.95
   audioFbReturn: 0.25,  // how loud the wash sits, as a fraction of the loop
                         // gain. 1 = pre-2026-08-13, where the wash settled
@@ -98,7 +91,6 @@ export const DEFAULTS = {
   audioMaxTaps: 8,   // concurrent taps, most recently playing first
   audioSustain: 12,  // T60 at the lowest fundamental, seconds
   audioDrive: 1.0,   // drive into the resonators
-  audioExciter: 'continuous', // 'continuous' drives always · 'gated' strikes on onsets
 };
 
 // The feedback blends, in the order of the composite shader's uBlend int.

@@ -80,11 +80,8 @@ const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 
 // additionally require their own toggles.
 const AUDIO_ONLY = [
   'audioMix',
-  'audioBody',
   'audioDirect',
   'audioBodyMix',
-  'audioFollow',
-  'audioCombDamp',
   'audioFeedback',
   'audioFbDecay',
   'audioFbReturn',
@@ -96,7 +93,6 @@ const AUDIO_ONLY = [
   'audioMaxTaps',
   'audioSustain',
   'audioDrive',
-  'audioExciter',
 ];
 const AUDIO_FB_ONLY = [
   'audioFbDecay',
@@ -109,9 +105,7 @@ const AUDIO_FB_ONLY = [
 ];
 // These need fb clear on too.
 const AUDIO_FB_CLEAR_ONLY = ['audioFbClearS', 'audioFbClearMinS', 'audioFbClearMaxS'];
-// The comb's loop lowpass means nothing while the modal bank is selected.
-const AUDIO_COMB_ONLY = ['audioCombDamp'];
-const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear', 'audioBody'];
+const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 
 // The sort knobs shape video and images alike; with both mediums off they
 // have nothing to act on. The feedback group is video only (round 3, item 7).
@@ -152,7 +146,6 @@ const GATE = {
   audio: 'audio',
   smear: 'smear',
   clear: 'clear',
-  comb: 'comb',
 };
 const SECTION_OFF = {
   medium: 'off — switch video or images on above',
@@ -1276,7 +1269,6 @@ function syncAudioUI() {
   const on = inputs.audioEnabled.checked;
   const fbOn = inputs.audioFeedback.checked;
   const clearOn = inputs.audioFbClear.checked;
-  const comb = inputs.audioBody.value === 'comb';
   for (const key of AUDIO_ONLY) {
     // The outermost switch that is off is the one recorded.
     setGated(
@@ -1287,9 +1279,7 @@ function syncAudioUI() {
           ? GATE.smear
           : AUDIO_FB_CLEAR_ONLY.includes(key) && !clearOn
             ? GATE.clear
-            : AUDIO_COMB_ONLY.includes(key) && !comb
-              ? GATE.comb
-              : null,
+            : null,
     );
   }
   for (const id of ['body', 'smear', 'engine']) setGroupShown('audio', id, on);

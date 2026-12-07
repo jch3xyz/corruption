@@ -33,7 +33,7 @@ export const SECTIONS = [
 // engine. Since the handles round (John, 2026-10-12) an effect group holds
 // only its handles — three or four controls named for what they do to the
 // picture or the sound — and whatever shapes rather than steers (the flow's
-// shape, the clear rhythm, the body type) is filed in the engine. A row names its group with `group`; rows without one (the audio
+// shape, the clear rhythm) is filed in the engine. A row names its group with `group`; rows without one (the audio
 // master, the text rows) sit directly under the section header, above any
 // group. An `engine` group is folded away behind a disclosure; its open
 // state is panel furniture (storage key `engineOpen`), not a parameter.
@@ -80,7 +80,7 @@ export const GROUPS = [
     section: 'audio',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup rather than sound: what the body is made of, the dry source inside the process, how many sources, how the body is driven, and whether the smear ever wipes itself. Folded away until you open it.',
+    tip: 'Setup rather than sound: the dry source inside the process, how many sources, and whether the smear ever wipes itself. Folded away until you open it.',
   },
 ];
 
@@ -410,16 +410,6 @@ export const DEFS = [
     tip: 'How much of the resonant body you hear against the source. 0 = source only, 2 = all body. The identity dial: up for more of the fixed voice, down for more of the video.',
   },
   {
-    key: 'audioFollow',
-    label: 'follow',
-    min: 0,
-    max: 1,
-    step: 0.01,
-    section: 'audio',
-    group: 'body',
-    tip: 'How much the body retunes toward the source’s own pitch. 0 = the fixed chord, every source rings the same metal; 1 = the chord follows what plays, so each video rings its own. Only the pitch moves, within an octave.',
-  },
-  {
     key: 'audioSustain',
     label: 'ring time',
     min: 2,
@@ -480,16 +470,7 @@ export const DEFS = [
     tip: 'Tape warble on the echoes. 0 = a steady wash, the resting state. Depth of the delay-time wobble; no picture knob ever moves it.',
   },
 
-  // --- Audio · engine: what the body is, and setup ---
-  {
-    key: 'audioBody',
-    label: 'body type',
-    type: 'select',
-    options: ['modal', 'comb'],
-    section: 'audio',
-    group: 'engine',
-    tip: 'What the sound rings through. modal = struck metal; comb = tube, pipe or spring. modal is 48 slightly stretched partials; comb is three exactly harmonic delay loops at about a tenth of the cost.',
-  },
+  // --- Audio · engine: setup ---
   {
     key: 'audioDirect',
     label: 'dry',
@@ -509,25 +490,6 @@ export const DEFS = [
     section: 'audio',
     group: 'engine',
     tip: 'How many sources sound through the body at once, most recently started first; beyond that they play untouched. Each one is its own processor.',
-  },
-  {
-    key: 'audioExciter',
-    label: 'exciter',
-    type: 'select',
-    options: ['gated', 'continuous'],
-    section: 'audio',
-    group: 'engine',
-    tip: 'How the sound reaches the body. continuous = it drives the body all the time — the piece. gated = only onsets strike it, through a 60 ms window.',
-  },
-  {
-    key: 'audioCombDamp',
-    label: 'comb damp',
-    min: 0,
-    max: 0.9,
-    step: 0.01,
-    section: 'audio',
-    group: 'engine',
-    tip: 'Brightness of the comb body. Low = metallic and bright; high = woody and dark. A lowpass inside each loop, so higher partials die faster. Comb only.',
   },
   {
     key: 'audioFbClear',
