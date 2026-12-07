@@ -37,6 +37,18 @@ no build step — "Load unpacked" points at `source/`.
 
 ## Status — everything below is committed and harness-verified
 
+**Handoff, 2026-12-06, later the same day (round 10, the first
+addition).** Branch `round-10-additions`, cut from `round-9-cuts`; nothing
+pushed. **Zoom and twist in the feedback loop** (`feedbackZoom`,
+`feedbackTwist`, 0 at rest, bit-identical there), played on a second pad
+in a new Video group, **transform**, which also holds the drift pad; five
+effect columns again (in view from 1440). **The drift pad's left-right
+mirror is fixed** at the view (`driftX` is `invert: true`). Version
+0.10.0. Suites at head (headless): visual 100/100, panel 403/403, strip
+75/75, text 35/35, audio 26/26. Next: John's real-Chrome pass (the
+checklist's round-9 and round-10 items), then his pick from the
+additions queue in `design-review.md`.
+
 **Handoff, 2026-12-06 (round 9, the cuts).** Branch `round-9-cuts`, one
 commit per cut, nothing pushed; tag `pre-round-9` is the tree before it.
 From John's field data (performing and the gallery): span, the soft
@@ -509,6 +521,27 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   (headless): visual 91/91, panel 387/387, strip 75/75, text 35/35, audio
   26/26. Not verified: anything in real Chrome.
 
+  **Round 10 — additions: zoom and twist (John, 2026-12-06: "yes, zoom
+  and twist").** Logged in design-review.md (Round 10). (1) `27e2902`
+  **the loop transform** — the composite's history sample goes from
+  `vUV + uDrift` to a similarity transform about the frame's centre:
+  `feedbackZoom` (per-frame scale, ±0.05; up = the trail grows outward)
+  and `feedbackTwist` (degrees per frame, ±5; right = clockwise), the
+  2×2 matrix built on the CPU with the frame's aspect; at 0 / 0 a uniform
+  flag keeps the old expression (bit-identical); with the transform on, a
+  sample outside the frame has no history. Played on a second pad, **zoom
+  · twist** (`PADS.spin`, fields z and t), in a new Video group
+  **transform** with the drift pad (the feedback column was full); the
+  group hides whole with feedback off. Five effect columns: 204 px
+  minimum, in view from 1440, the lane scrolling at 1280. Version 0.10.0.
+  (2) `d1a8e47` **the drift pad's x was mirrored** — a positive stored
+  `driftX` carries the trail left; the pad now plays −driftX
+  (`invert: true`), storage and the resting look untouched; tier 0 pins
+  the drift's sense for the first time. Stored params 42 → 44. Suites
+  (headless): visual 100/100, panel 403/403, strip 75/75, text 35/35,
+  audio 26/26. Not verified: real footage, the ranges by eye (at trail
+  0.999 the useful area is the pad's inner fifth).
+
   **Open items John holds (revised 2026-12-06 after round 9):** (7) is
   closed (modal + continuous; follow deleted) and (2) is decided again
   (the strip). New from round 9: (10) by ear, in real Chrome — the new
@@ -672,7 +705,7 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   read as timeout since Phase 4), and the still-re-render check nudged
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
-- **Totals at round 9 (2026-12-06, headless):** visual 91, panel 387,
+- **Totals at round 10 (2026-12-06, headless):** visual 100, panel 403,
   strip 75, text 35, audio 26. `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
@@ -743,6 +776,18 @@ and comb items went with their features.
     window and reload: `<html>` should have no leftover style. On
     github.com with DevTools open: no CSP violation from the lift.
     Navigate YouTube home → Shorts → back: the lift comes and goes.
+- **Round 10: zoom and twist** on a playing video with feedback on. The
+  **zoom · twist** pad in the transform column: push up — the trail
+  should grow outward from the centre, the tunnel coming toward you;
+  down — it sinks to the centre; right — it turns clockwise; a diagonal
+  is the spiral. With drift too, the spiral's eye slides. Borders should
+  show the fresh frame, not streaks. Try it at trail 0.81 and near 0.999:
+  is the whole pad usable at the first, and is the inner fifth too
+  twitchy at the second? Does a long zoomed trail read as glow or as
+  mush? Double-click the pad: both back to 0, and the picture is exactly
+  the round-9 one. Switch feedback off: the transform column disappears.
+  **The drift pad:** push right — the trail should now go right (it was
+  mirrored); at rest the dot sits right of centre and x reads 0.0025.
 - **The strip on YouTube at your width.** **The rail:** 40 px along the
   bottom with the `CORRUPTION ▴` tab standing above its right end; a click
   on the title or a gap unfolds it, a click on a chip or a preset does
@@ -750,7 +795,8 @@ and comb items went with their features.
   player; the A/B latches on a click and compares while held past 600 ms;
   the four chips drop their medium; Ctrl+Shift+P folds and unfolds;
   fullscreen hides the strip and the tab. **The mixer:** sort · flow ·
-  feedback · audio across your width with no sideways scroll from 1280;
+  feedback · transform · audio across your width with no sideways scroll
+  from 1440 (it scrolls at 1280);
   the prefs line wraps inside the cluster; `engine ▸` on a title line
   unfolds a captioned column; hovering a row shows a bubble beside it
   (none on the rail); the audio status line under AUDIO names sources on

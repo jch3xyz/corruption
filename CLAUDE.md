@@ -80,19 +80,24 @@ Quick facts:
   around John's field data in round 9, 2026-12-06): two sections (Video,
   Audio) behind dividers, typed values that clamp and snap, double-click a
   row to restore one parameter, and a hover bubble on everything (nothing
-  at rest). **Video has three effect groups (sort · flow · feedback) and
-  an engine; Audio is one effect with no caption, and an engine.** sort =
+  at rest). **Video has four effect groups (sort · flow · feedback ·
+  transform) and an engine; Audio is one effect with no caption, and an
+  engine.** sort =
   amount · sort by (`sortKey`: the ordering key; the barrier stays on
   luma) · jitter · edges (`edgeGate`, from the CLEAN frame's edge map) ·
   follow motion (`motionGate`, gated by feedback — it reads the trail);
   flow = direction (`angle`, degrees clockwise from up, a **knob**) · flow
   · flow scale · flow speed (the last two hide at flow 0); feedback = the
-  switch · trail · drift pad · blend · blend amount
-  (`feedbackBlend`/`feedbackMix`) · clear buffer (`keyframe`, a
-  **trigger** row: a counter the button writes up by one, never in a
-  preset); audio = mix · dry (`audioDirect`) · tail · level · wobble,
-  directly under the Audio header. Four effect columns, in view from
-  1280 px. Everything that shapes rather than steers is in the
+  switch · trail · blend · blend amount (`feedbackBlend`/`feedbackMix`) ·
+  clear buffer (`keyframe`, a **trigger** row: a counter the button
+  writes up by one, never in a preset); transform (round 10) = how the
+  trail moves each frame, two pads: drift (`driftX`/`driftY`) and zoom ·
+  twist (`feedbackZoom`/`feedbackTwist`: a similarity transform about the
+  frame's centre in the composite, 0/0 bit-identical, no history outside
+  the frame) — the group hides whole with feedback off; audio = mix · dry
+  (`audioDirect`) · tail · level · wobble, directly under the Audio
+  header. Five effect columns, in view from 1440 px, the lane scrolling
+  sideways at 1280. Everything that shapes rather than steers is in the
   **engines**, folded by default (Video: ribbons, sort passes, max res,
   max videos, flow mode, the clear rhythm; Audio: the smear switch, body
   amount, ring time, drive, max sources, the smear clears — so the smear's
@@ -100,8 +105,11 @@ Quick facts:
   accepted trade-off). Gates are keyed, not grouped. **Three control
   forms the table drives:** **amount** is `threshold` shown inverted
   (`invert: true`, `toView`/`fromView`; the stored key and presets stay
-  `threshold`), **the drift pad** plays `driftX`/`driftY` as one 2-D
-  surface (`pad: 'drift'`, `PADS`), and **the knob** plays `angle` as a
+  `threshold`), **a pad** plays two keys as one 2-D surface (`pad:`,
+  `PADS`: drift and spin; **`driftX` is `invert: true` too** — a positive
+  stored driftX carries the trail LEFT, so the pad plays −driftX to keep
+  right on the pad right on the picture; tier 0 pins the sense), and
+  **the knob** plays `angle` as a
   rotary (`type: 'knob'`, `wrap: true`: 0–359, wrapping; `settle` in
   defs.js). **The four chips are the four masters** (video, images, text,
   audio — text has no knobs). **Gated rows hide**, they do not grey.
@@ -132,7 +140,7 @@ Quick facts:
   Per-knob documentation: [documentation/parameters.md](documentation/parameters.md).
   Site quirks: [documentation/site-notes.md](documentation/site-notes.md).
 - **Version.** `source/manifest.json`'s minor number is the design-review
-  round in progress (0.9.x during round 9), the patch number counts fixes
+  round in progress (0.10.x during round 10), the patch number counts fixes
   inside a round, 1.0.0 is the first release form put in front of
   strangers. Bump with a round's first commit.
 - **Release form is the browser extension** (John, 2026-10-12; options

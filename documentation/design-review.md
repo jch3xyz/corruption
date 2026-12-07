@@ -1578,3 +1578,101 @@ at 1280, 1440 and 1920 and the column at 400 × 720 read from screenshots.
 **Not verified:** anything in real Chrome — the strip as the default on
 real pages, the lift on any real site and in the extension's isolated
 world, the new defaults by ear, the regrouped panel under a hand.
+
+---
+
+# Round 10: additions — zoom and twist (2026-12-06)
+
+The first of the additions queue from round 9. John's list had
+*transform*; the recommendation was to put it **in the feedback loop**,
+where it compounds every frame as drift does, and he said yes to zoom and
+twist. (The pointer magnet, recommended first before the cuts, moved
+back: with no MIDI his mouse is on the panel, so it needs a latch.)
+
+## What landed
+
+- `27e2902` **zoom and twist.** The composite sampled history at
+  `vUV + uDrift`; it now takes a similarity transform about the frame's
+  centre. `feedbackZoom` (per-frame scale, ±0.05) and `feedbackTwist`
+  (degrees per frame, ±5), both 0 at rest, video feedback only. Zoom up:
+  the trail grows outward and the tunnel comes toward you; down: it sinks
+  to the centre. Twist right: clockwise. The matrix is built on the CPU
+  with the frame's aspect, so the turn is rigid on any video. At 0 / 0 a
+  uniform flag keeps the old expression (readbacks hash identically).
+  Outside the frame there is no history, so borders do not smear inward.
+- **A second pad, zoom · twist** (`PADS.spin`: x = twist, y = zoom,
+  fields captioned z and t). He performs by mouse; one drag plays both.
+- **A new Video group, transform**, holds both pads (drift moved out of
+  feedback, which was full). It hides whole with feedback off.
+- `d1a8e47` **the drift pad was mirrored left-right, and is fixed.** Pinning
+  the new senses showed that a positive stored `driftX` carries the trail
+  left, while the pad promised the trail follows the point. `driftX` is
+  now `invert: true`: the pad and its field play −driftX, storage and the
+  resting look are untouched. Tier 0 pins the drift's sense for the first
+  time.
+
+## The panel as it stands
+
+| Section | Group | Rows |
+|---|---|---|
+| Video | sort | amount · sort by · jitter · edges · follow motion |
+| | flow | direction · flow · flow scale · flow speed |
+| | feedback | feedback · trail · blend · blend amount · clear buffer |
+| | transform | drift (pad) · zoom · twist (pad) |
+| | engine (folded) | ribbons · sort passes · max res · max videos · flow mode · clear min s · clear max s |
+| Audio | (none) | mix · dry · tail · level · wobble |
+| | engine (folded) | smear · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
+
+Stored params 42 → 44.
+
+## Trade-offs, stated
+
+- **Five effect columns again** (recognition over the 1280 fit). The
+  feedback column was full at eight cells. Keeping four columns meant
+  demoting blend and blend amount to the engine, rows John has not spoken
+  to; a fifth column keeps every feedback handle in view and groups the
+  three ways the trail moves in one place. The price is the round-8
+  numbers: 204 px minimum, five in view from 1440, the lane scrolling
+  sideways at 1280 — the fit the cuts had just won back. His own screen
+  is about 2000 px. If blend turns out unused, demote it and the column
+  count drops again.
+- **A pad, not two sliders** (efficiency for the performer over
+  consistency for the stranger). Same two cells either way; the pad plays
+  both with one hand, and the stranger has already met the form in drift.
+  In the mixer the pad's label column is 66 px and "zoom · twist" may
+  wrap to two lines.
+- **The drift fix changes what a practised hand does** (match with the
+  real world over habit). The pad now does what its tip says. If John had
+  learned the mirror, it will feel reversed once; it is one flag.
+- **A group that vanishes** (minimalism over visibility of status). With
+  feedback off the transform column disappears; the feedback switch's tip
+  says it brings the pads back.
+
+## Open
+
+- **Ranges, by eye.** At trail 0.81 (a ~20-frame life) the whole pad is
+  usable: full zoom carries a mark to about 2.6× or 0.36× its radius,
+  full twist about a quarter turn. At trail 0.999 everything useful is in
+  the pad's inner fifth, where the 0.001 and 0.1° steps are coarse. A
+  response curve on the pad, or ranges that follow trail, would fix that;
+  neither is built.
+- The loop resamples bilinearly every frame, so long trails soften under
+  zoom and twist. Inherent to video feedback; whether it reads as bloom
+  or as mush on real footage is his to judge.
+- The centre is the frame's centre. The pointer magnet, if built, would
+  move it.
+- At 1920 the pad's typed fields sit far from its square (the column is
+  340 px wide).
+
+## Verification
+
+Headless Chrome, `node test/headless.mjs index panel strip text audio`:
+visual **100/100** (91 after round 9: eight loop-transform checks and
+the drift pin), panel **403/403** (387), strip 75/75, text 35/35, audio
+26/26. The loop-transform checks also passed in a visible tab on the
+real GPU. Senses as measured: zoom +0.05 × 5 frames takes radius 16 to
+20.3 px (20.4 wanted), −0.05 to 12.3 (12.4); twist +5° × 6 takes a mark
+right of centre down and one above it right; a quarter turn on 96 × 48
+keeps radius 16.0. **Not verified:** real footage, the extension in real
+Chrome, the ranges by eye.
+
