@@ -1,15 +1,21 @@
 // The DEFLECTION audio processor: a fixed resonant body struck by the
-// stream — or, since round 10, by grains of it — smeared by a recirculating
-// feedback layer. The bake-off verdict
+// stream, smeared by a recirculating feedback layer — and, since round 10,
+// the finished sound optionally broken into grains. The bake-off verdict
 // (John, 2026-08-11): body + continuous exciter won; the timebase engine is
 // preserved at tag `audio-bakeoff`, never resurrected by accident.
 //
 //   body — 48 modal resonators (stretched partials over three just
 //          fundamentals); the browsing only decides when and how hard the
 //          body is driven. Identity lives in the apparatus, not the source.
+//   smear — the body's output recirculating through a 0.35 s delay line.
 //   grain — optional, 0 at rest (dsp.js GrainLayer): a 3 s memory of the
-//          stream replayed as overlapping grains, mixed into the body's
-//          INPUT. It feeds the body; it never replaces it.
+//          FINISHED sound (body + smear, pre-clip) replayed as overlapping
+//          grains and mixed against it, last before the soft clip. It was
+//          built in front of the body; John heard it there and moved it
+//          (2026-12-07: "grains should go after the body after all" — after
+//          everything). The body and the smear run underneath it always.
+//
+//   stream → body → smear → [grain] → soft clip → silence gate
 //
 // Discipline (from the multiple-perspectives run):
 // - non-finite guards on everything entering recursive state;
@@ -52,7 +58,7 @@ const DEFAULT_PARAMS = {
   clearMaxS: 60, // decoupled from the visual reset rhythm (2026-08-12)
   // The grain layer (round 10). 0 = it does not run and nothing is
   // allocated: the processor is the one it was, sample for sample.
-  grain: 0, // how much of the body's input is grains (equal-power against the stream)
+  grain: 0, // how much of the finished sound is grains of itself (equal-power against it)
   grainSize: 120, // grain length, ms (10–500)
   grainScatter: 0.3, // 0 = every grain reads the latest slice · 1 = anywhere in the memory
   grainPitch: 0, // the share of grains played off-speed (−8ve, +8ve, +5th)
@@ -301,7 +307,7 @@ class DeflectionAudio extends AudioWorkletProcessor {
     this.statsAtFrame = 0;
     this.lastLoudFrame = 0;
     this.grain = null; // built the first time grain rises above 0
-    this.grainBufs = null; // the body's feed while the layer runs
+    this.grainBufs = null; // the layer's output (what goes to the clip) while it runs
     this.grainOpen = true; // the mute gate (audio-job.js: element muted / volume 0)
 
     this.port.onmessage = (e) => {
@@ -401,37 +407,54 @@ class DeflectionAudio extends AudioWorkletProcessor {
         return true;
       }
 
-      // The grain layer, when up: the body is fed cos·stream + sin·grains.
-      // At 0 this branch is never taken and the body reads the stream's own
-      // buffers, exactly as before the layer existed.
-      let feed = this.inBufs;
       const p = this.p;
+      this.body.process(this.inBufs, this.out, channels, n, p);
+
+      // The smear layer runs on the body's output, pre-clip.
+      if (p.fb) this.fbLayer.process(this.out, channels, n, p);
+
+      // The grain layer, when up, is LAST: what goes to the clip is
+      // cos·finished + sin·grains(finished). The body and the smear above
+      // have already run on the stream itself, as always — they never hear
+      // the grains — so their state is current whenever the knob comes down
+      // or a hold lets go. At 0 this branch is never taken and the clip
+      // reads the smear's own buffers, exactly as before the layer existed.
+      //
+      // A knob pulled to 0 does not cut: the layer slews its amount
+      // (GRAIN_SLEW_S), so it keeps running until the amount in force has
+      // reached 0 — by then its output IS its input, sample for sample — and
+      // only then is it reset, so nothing stale can return with the knob.
+      let fin = this.out;
+      let underPeak = 0; // the finished sound beneath the grains, for the gate
       const grainAmount = p.grain > 0 ? Math.min(1, p.grain) : 0; // NaN → 0
-      if (grainAmount > 0) {
+      if (grainAmount > 0 || (this.grain && this.grain.level > 0)) {
         if (!this.grain) {
           this.grain = new GrainLayer(sampleRate, channels);
           this.grainBufs = [];
           for (let c = 0; c < channels; c++) this.grainBufs.push(new Float32Array(this.inBufs[0].length));
         }
+        for (let c = 0; c < channels; c++) {
+          const a = this.out[c];
+          for (let s = 0; s < n; s++) {
+            const abs = Math.abs(a[s]);
+            if (abs > underPeak) underPeak = abs;
+          }
+        }
         this.grain.process(
-          this.inBufs, this.grainBufs, channels, n,
+          this.out, this.grainBufs, channels, n,
           grainAmount, p.grainSize, p.grainScatter, p.grainPitch, !!p.grainHold, this.grainOpen
         );
-        feed = this.grainBufs;
+        fin = this.grainBufs;
+        if (grainAmount === 0 && this.grain.level === 0) this.grain.reset();
       } else if (this.grain?.active) {
-        this.grain.reset(); // the knob came down: nothing stale may return with it
+        this.grain.reset(); // the knob is down: nothing stale may return with it
       }
-
-      this.body.process(feed, this.out, channels, n, this.p);
-
-      // The smear layer runs on the body's output, pre-clip.
-      if (this.p.fb) this.fbLayer.process(this.out, channels, n, this.p);
 
       // Soft clip at −6 dBFS and write out; the gate below may still zero it.
       let outPeak = 0;
       for (let c = 0; c < channels; c++) {
         const dst = output[c];
-        const a = this.out[c];
+        const a = fin[c];
         for (let s = 0; s < n; s++) {
           const clipped = 0.5 * Math.tanh(a[s] * 2);
           dst[s] = clipped;
@@ -444,8 +467,17 @@ class DeflectionAudio extends AudioWorkletProcessor {
       // Silence gate: with input absent and the engine at the floor, snap
       // to exact zeros and reset ring-down state (silence in, silence out —
       // enforced, not asymptotic).
+      //
+      // With the grain layer up there are two things to be at the floor: the
+      // OUTPUT (so the gate never closes on a held texture that can be
+      // heard — a hold sustains through silence, that is its point) and the
+      // finished sound BENEATH the grains (so the gate never resets a body
+      // and a smear that are still ringing unheard — under a closed mute
+      // gate at grain 1, say — and they are still there when the grains come
+      // off). With the layer down, beneath IS the output and this is the
+      // gate it always was.
       if (!this.present) {
-        if (outPeak < MUTE_FLOOR) this.quietBlocks++;
+        if (outPeak < MUTE_FLOOR && underPeak < MUTE_FLOOR) this.quietBlocks++;
         else this.quietBlocks = 0;
         if (this.quietBlocks > 5) {
           this.muted = true;
@@ -454,7 +486,10 @@ class DeflectionAudio extends AudioWorkletProcessor {
           // …nor stale grains — except a HOLD, which is the player's own
           // capture and must still be there when the source comes back.
           // (A held texture that can be heard never gets here: it keeps the
-          // output above the floor, so the gate does not close on it.)
+          // output above the floor. One that cannot — the mute gate is
+          // closed, or what was held is silence — gets here with its memory
+          // kept, and the layer is not run again until presence or the mute
+          // gate's reopening lifts this gate.)
           if (!this.p.grainHold) this.grain?.reset();
           for (let c = 0; c < output.length; c++) output[c].fill(0);
         }

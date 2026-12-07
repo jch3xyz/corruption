@@ -135,14 +135,19 @@ export const DEFAULTS = {
   audioDrive: 1.0,   // drive into the resonators
 
   // --- the grain layer (round 10; John, 2026-12-06: "granular audio" — all
-  // four of hold, cloud, stutter and pitch scatter, entering BEFORE the
-  // body). A 3 s memory of the stream replayed as overlapping grains, mixed
-  // into what feeds the body; made of nothing but the input. Audio knobs
-  // only: no picture knob reaches it. ---
-  audioGrain: 0,          // how much of the body's feed is grains, 0–1. 0 = the
+  // four of hold, cloud, stutter and pitch scatter). Built in front of the
+  // body; he heard it there and moved it (2026-12-07: "grains should go
+  // after the body after all" — after EVERYTHING). A 3 s memory of the
+  // FINISHED sound (body + smear, pre-clip) replayed as overlapping grains
+  // and mixed against it, last before the soft clip; made of nothing but
+  // what the piece itself just put out. Audio knobs only: no picture knob
+  // reaches it. ---
+  audioGrain: 0,          // how much of the finished sound is grains, 0–1. 0 = the
                           // layer does not run and allocates nothing: the
                           // sound is the round-9 sound, bit for bit
-  audioGrainSize: 120,    // grain length, ms (10–500)
+  audioGrainSize: 120,    // grain length, ms (10–500). At scatter 0, unheld,
+                          // the layer is a clean delay of one grain, so at
+                          // grain 1 the whole sound runs this late
   audioGrainScatter: 0.3, // where grains are drawn from: 0 = the latest slice
                           // (a short clean delay; held, the STUTTER) · 1 =
                           // anywhere in the last 3 s (the CLOUD)

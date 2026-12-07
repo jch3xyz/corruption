@@ -426,8 +426,12 @@ function tier1() {
         GROUPS.some((gr) => gr.id === 'grain' && gr.section === 'audio' && gr.title === 'grain' && !gr.collapsible)
     );
     check(
-      'the grain tips lead with what you hear: grain says 0 is off and that it comes before the body; scatter names the latest slice and the last three seconds; pitch names the octaves and the fifth; hold says it freezes, stutters, and that presets leave it alone',
-      /0 = off/.test(amt.tip) && /before it reaches the body/.test(amt.tip) && /milliseconds/.test(size.tip) &&
+      'the grain tips lead with what you hear: grain says 0 is off and that its grains are made of the finished sound, body and wash (it moved after everything on John’s hearing it, 2026-12-07 — no tip still says the grains reach, feed or strike the body, or that dry passes them raw); scatter names the latest slice and the last three seconds; pitch names the octaves and the fifth; hold says it freezes, stutters, and that presets leave it alone',
+      /0 = off/.test(amt.tip) && /finished sound, body and wash/.test(amt.tip) && /milliseconds/.test(size.tip) &&
+        /finished sound, body and wash/.test(GROUPS.find((gr) => gr.id === 'grain' && gr.section === 'audio').tip) &&
+        ![amt, size, sc, pt, hold, GROUPS.find((gr) => gr.id === 'grain'), SECTIONS.find((se) => se.id === 'audio')].some((d) =>
+          /before it reaches the body|feeds? the body|strikes? the body|grains raw|into grains first/i.test(d.tip)
+        ) &&
         /latest slice/.test(sc.tip) && /last three seconds/.test(sc.tip) &&
         /octave down/.test(pt.tip) && /octave up/.test(pt.tip) && /fifth/.test(pt.tip) &&
         /Freezes/.test(hold.tip) && /stutters/.test(hold.tip) && /presets leave it alone/.test(hold.tip)

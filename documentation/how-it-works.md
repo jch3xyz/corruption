@@ -731,9 +731,9 @@ input → finiteness sanitize (non-finite → 0)
       → DC block            y[n] = x[n] − x[n−1] + 0.9995·y[n−1]
       → mono sum (for the presence gate and the stats)
       → presence gate       open above −55 dBFS · close after 200 ms below −65 dBFS
-      → GrainLayer          only while audioGrain > 0: cos·stream + sin·grains (§3.2a)
       → BodyEngine
       → FeedbackLayer       (if enabled)
+      → GrainLayer          only while audioGrain > 0: cos·finished + sin·grains (§3.2a)
       → soft clip           0.5·tanh(2x)   ≈ −6 dBFS knee
       → silence gate        exact zeros once input is absent and the engine hits the floor
 ```
@@ -746,26 +746,55 @@ way that can't be undone.
 
 A 1 Hz stats message (input RMS, silence duration, and whether the grain
 layer's memory exists) goes back to the page, where it's used to detect
-unpredicted CORS silence. It reads the true input, before the grain layer.
+unpredicted CORS silence. It reads the true input, at the head of the chain.
 
 ### 3.2a The grain layer (round 10)
 
-John asked for granular audio — hold, cloud, stutter and pitch scatter —
-entering **before the body**. `GrainLayer` (in `dsp.js`, pure, so the
-harness drives it sample by sample) sits between the presence gate and the
-body: it keeps a 3 s circular memory of the sanitised stream and replays it
-as Hann-windowed grains, and the body is fed
+John asked for granular audio — hold, cloud, stutter and pitch scatter. He
+first had it enter **before the body**, and it was built there: the grains
+replaced the stream as what struck the metal. On hearing it he moved it —
+"grains should go after the body after all", and of the two places that
+could mean, **after everything** (2026-12-07). `GrainLayer` (in `dsp.js`,
+pure, so the harness drives it sample by sample) is now the last stage
+before the soft clip: it keeps a 3 s circular memory of the **finished
+sound** — the smear's output, the body's when the smear is off — and
+replays it as Hann-windowed grains, and what goes to the clip is
 
 ```
-feed = cos(g·π/2·warm)·stream + sin(g·π/2)·gain(scatter)·env·Σ grains
+out = cos(g·π/2·warm)·finished + sin(g·π/2)·gain(scatter)·env·Σ grains
 ```
 
-It feeds the body; it never replaces it, and it sorts nothing — which is
-what separates it from the two retired audio designs (`audio-v1` sorted
-spectral grains, mirroring the pixel sort; the timebase engine was a 45 s
-reservoir whose heads stood in for the body). At `audioGrain` 0 the branch
-is never taken, the body reads the stream's own buffers and the memory is
-never allocated: the processor is bit for bit the one it was.
+The module did not change for the move (it never knew what its input was);
+the worklet's wiring did, and so did what the layer means:
+
+- **The body and the smear always run on the stream itself**, above the
+  layer. They never hear the grains. At grain 1 their output is unheard
+  but computed, so it is current when the knob comes down or a hold lets
+  go.
+- **The grains are made of what is heard** — the wash included. In front of
+  the body, the long tail rang on over whatever the grains did; now a
+  stutter cuts the tail and a hold freezes a slice of it.
+- **Dry no longer decides anything about the grains.** They are always
+  grains of the output.
+- **At scatter 0, unheld, the layer is a clean delay of one grain**, so at
+  grain 1 the whole sound runs one grain length late (120 ms at rest).
+- **It stays before the clip**, so the clip still bounds whatever the grains
+  sum to.
+- **The amount is slewed** (`GRAIN_SLEW_S`, 20 ms for the whole range) — the
+  one change to the module. A jump in the amount used to land on the body's
+  input and be swallowed by its ring; at the output it would click. The
+  layer starts at its amount (no ramp), and a knob pulled to 0 keeps it
+  running until the amount in force is 0, when its output is its input
+  sample for sample; only then is it reset.
+
+It replaces nothing and it sorts nothing — which is what separates it from
+the two retired audio designs (`audio-v1` sorted spectral grains, mirroring
+the pixel sort; the timebase engine was a 45 s reservoir whose heads stood
+in for the body). It is a layer over the finished sound, its memory is
+three seconds of the piece's own output, and it is 0 at rest. At
+`audioGrain` 0 the branch is never taken, the clip reads the smear's own
+buffers and the memory is never allocated: the processor is bit for bit the
+one it was.
 
 - **The memory.** `Float32Array(3 s)` per channel (576 kB at 48 kHz),
   built in `process()` the first time grain is above 0 — the one allocation
@@ -788,28 +817,41 @@ never allocated: the processor is bit for bit the one it was.
 - **The level law.** Coherent grains (scatter 0) sum in amplitude to 1;
   grains from different moments sum in power, `overlap × mean(hann²) =
   0.375·overlap`, so above scatter 0 the gain is `1/√(0.375·overlap)`. The
-  mix with the stream is equal-power for the same reason: the grains are at
-  least a grain length away from it, so the two are incoherent.
+  mix with the live sound is equal-power for the same reason: the grains
+  are at least a grain length away from it, so the two are incoherent.
+  Re-measured through the whole chain in the new place, where the layer
+  sees pre-clip levels several times the stream's: grain 1 against grain 0
+  stays within 1 dB across the scatter range at John's defaults and at
+  dry 1.
 - **`warm`** slews 0 → 1 over one grain length once the memory holds a
-  grain's worth, and back down when it does not: the stream keeps the share
-  the grains have not yet taken up, so nothing dips when the layer starts
-  or a hold is let go, and the stream's gain never steps.
+  grain's worth, and back down when it does not: the live sound keeps the
+  share the grains have not yet taken up, so nothing dips when the layer
+  starts or a hold is let go, and the live sound's gain never steps.
 - **Hold** stops the recorder (once the memory has filled at least once).
   Letting go sets `filled` to 0 — the frozen material is not the recent
   past, and a grain reading across the seam where recording resumes would
   click — so the sounding grains finish on the old material while the
-  stream fades back in.
-- **Meeting the gates.** The silence gate (§3.5) closes on the *output*
-  floor with the input absent, so it never closes on a held texture that
-  can be heard; when it does close it resets the body and the smear and,
-  unless a hold is on, the grain memory too. Pause and ended are the
+  live sound fades back in.
+- **Meeting the gates.** With the layer up, the silence gate (§3.5) wants
+  two things at the floor with the input absent: the *output*, so it never
+  closes on a held texture that can be heard (a hold outlasts the wash
+  beneath it), and the finished sound *beneath* the grains, so it never
+  resets a body and a smear that are still ringing unheard (under a closed
+  mute gate at grain 1, the output is silent while the tail rings on
+  below; it is still there when the gate reopens). With the layer down,
+  beneath is the output and the gate is the one it always was. When it
+  does close it resets the body and the smear and, unless a hold is on,
+  the grain memory too. Pause and ended are the
   graph's bypass (the worklet idles). Mute is different: the element's
   `muted` and `volume` act upstream of the tap, so the stream goes silent
   but a held texture would not. `AudioJob` reports audibility on
   `volumechange`, `AudioGraph.setGrainGate` forwards a `grainGate` message
   when it changes, and the layer's `env` fades the grains to exact zeros
   in 200 ms and back; reopening also lifts the silence gate, so the texture
-  returns even over a still-quiet source. Lowering the volume without
+  returns even over a still-quiet source. Since the grains are last, at
+  grain 1 a closed gate is silence; the live share below grain 1, like the
+  sound at grain 0, rings on after a mute as it always has. Lowering the
+  volume without
   muting does not reach what is already held — a known limit.
 - **Determinism.** A `mulberry32` generator seeded from a constant per
   processor; the positions are computed per sample from the write head as
@@ -961,11 +1003,14 @@ five consecutive blocks, the processor snaps to **exact zeros** and resets both
 the resonator state and the delay lines — so stale echoes can never resurface
 with the next sound. The harness asserts bit-exact zeros on silent input.
 
-The grain layer (§3.2a) obeys it when it is not held: its memory drains in
-three seconds and the gate resets it with everything else. A **hold** is the
-one deliberate exception — the player has asked for a moment to outlast its
-source — and it is bounded on every other side: it is made only of what was
-played, pause cuts it, mute releases it, and it is 0 at rest.
+The grain layer (§3.2a), last in the chain, obeys it when it is not held:
+the body and the wash ring out, the grains read the last of them, and the
+gate — which, with the layer up, waits for both the output and the finished
+sound beneath the grains to reach the floor — resets all three together. A
+**hold** is the one deliberate exception — the player has asked for a moment
+to outlast its source, and now its wash too — and it is bounded on every
+other side: it is made only of what the piece itself put out, pause cuts
+it, mute releases it, and it is 0 at rest.
 
 ---
 

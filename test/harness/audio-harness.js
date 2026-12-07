@@ -1,6 +1,6 @@
 // Audio harness for the body engine + smear layer (the bake-off verdict;
 // the timebase engine's checks left with it — tag `audio-bakeoff`) and,
-// since round 10, the grain layer that feeds the body. Tier 1
+// since round 10, the grain layer over the finished sound. Tier 1
 // tests the pure DSP modules with no audio API at all; tier 2 renders the
 // real worklet deterministically through OfflineAudioContext (no gesture,
 // no rendering pipeline — immune to the hidden-pane flakiness that plagues
@@ -26,6 +26,7 @@ import {
   grainLength,
   GRAIN_BUFFER_S,
   GRAIN_RELEASE_S,
+  GRAIN_SLEW_S,
   GRAIN_RATES,
   GRAIN_VOICES,
 } from '../../source/audio/dsp.js';
@@ -641,11 +642,15 @@ async function tier2Resting() {
 // --- The grain layer (round 10) ---------------------------------------------
 //
 // John, 2026-12-06: "granular audio" — hold, cloud, stutter and pitch
-// scatter, entering BEFORE the body. dsp.js's GrainLayer is pure, so tier 1
-// drives it directly, sample-exact; tier 2 renders it through the real
-// worklet, where it meets the body, the smear, the clip and the silence
-// gate. Nothing here is judged by ear and nothing claims how it sounds:
-// these are the properties that can be measured.
+// scatter. It was built in front of the body; he heard that and moved it
+// (2026-12-07: "grains should go after the body after all" — after
+// everything): the layer is the last thing before the soft clip and its
+// input is the FINISHED sound, body and wash together. dsp.js's GrainLayer
+// is pure and did not care where it sat, so tier 1 drives it directly,
+// sample-exact, as before; tier 2 renders it through the real worklet,
+// where it now follows the body and the smear and meets the clip and the
+// silence gate. Nothing here is judged by ear and nothing claims how it
+// sounds: these are the properties that can be measured.
 
 // Drive a GrainLayer over `input` in blocks; `at(seconds)` returns the knob
 // positions for the block starting then (defaults: grain 1, size 120 ms,
@@ -792,7 +797,7 @@ function tier1Grain() {
       worst = Math.max(worst, Math.abs(half), Math.abs(shimmer));
       rows.push(`${name} — scatter ${row.join(', ')} dB; grain 0.5 ${half.toFixed(2)} dB; pitch 1 at scatter 0 ${shimmer.toFixed(2)} dB`);
     }
-    check(`grain: the level stays within ±3 dB of the stream (${rows.join(' · ')})`, worst <= 3);
+    check(`grain: the layer alone keeps its level within ±3 dB of its input (${rows.join(' · ')})`, worst <= 3);
   }
 
   // The cloud decorrelates time and keeps the spectrum.
@@ -884,6 +889,30 @@ function tier1Grain() {
     );
   }
 
+  // The amount is slewed: at the output a step in it would be a click.
+  {
+    seed = 42;
+    const inp = makeSignal(5, () => 0.25 * (rand() * 2 - 1));
+    const down = runGrain(inp, (t) => ({ g: t >= 3 ? 0 : 1, sc: 0.7 }));
+    let last = 3 * SR;
+    for (let i = 3 * SR; i < inp.length; i++) if (down.out[i] !== inp[i]) last = i;
+    const fade = (last - 3 * SR) / SR;
+    // Just before the knob moved the output is all grains; just after the
+    // fade it is the input, sample for sample; in between both are present.
+    const mid = rmsOf(down.out, 3 * SR + 400, 160);
+    const steady = runGrain(inp, () => ({ g: 0.5, sc: 0.7 }));
+    const stepped = runGrain(inp, (t) => ({ g: t >= 3 ? 0.5 : 1, sc: 0.7 }));
+    let settles = 0;
+    for (let i = 3 * SR; i < inp.length; i++) if (stepped.out[i] !== steady.out[i]) settles = i;
+    const rmsSteady = rmsOf(steady.out, 4 * SR, SR);
+    check(
+      `grain: the amount is slewed, ${GRAIN_SLEW_S * 1000} ms for the whole range — pulled from 1 to 0 the output is the input again, sample for sample, ${fade.toFixed(4)} s later (never a cut: ${mid.toFixed(3)} rms half-way), the amount in force is then 0, and a layer started AT its amount does not ramp (level ${runGrain(inp.subarray(0, 256), () => ({ g: 0.6 })).gl.level}); pulled to 0.5 it settles at the level a steady 0.5 has (${rmsOf(stepped.out, 4 * SR, SR).toFixed(4)} vs ${rmsSteady.toFixed(4)} rms)`,
+      fade > GRAIN_SLEW_S - 0.004 && fade <= GRAIN_SLEW_S + 0.003 && mid > 0.05 && down.gl.level === 0 &&
+        runGrain(inp.subarray(0, 256), () => ({ g: 0.6 })).gl.level === 0.6 && stepped.gl.level === 0.5 &&
+        Math.abs(dBof(rmsOf(stepped.out, 4 * SR, SR) / rmsSteady)) < 0.5 && settles > 3 * SR
+    );
+  }
+
   // Determinism, block sizes, bad knobs.
   {
     seed = 42;
@@ -927,7 +956,7 @@ function tier1Grain() {
     const nan = runGrain(inp, () => ({ g: NaN, size: NaN, sc: NaN, pt: NaN })).out;
     const wild = runGrain(inp, () => ({ g: 5, size: 1e9, sc: -3, pt: Infinity })).out;
     check(
-      `grain: knobs that are NaN or far out of range never throw and never go non-finite (NaN grain = the stream untouched; wild peak ${peakAbs(wild).toFixed(3)})`,
+      `grain: knobs that are NaN or far out of range never throw and never go non-finite (NaN grain = the input untouched; wild peak ${peakAbs(wild).toFixed(3)})`,
       nan.every(Number.isFinite) && wild.every(Number.isFinite) && sameSamples(nan, inp) && peakAbs(wild) < 1
     );
   }
@@ -979,7 +1008,7 @@ async function tier2Grain() {
     const dense = { ...RESTING, grain: 1, grainScatter: 0.7, grainPitch: 0.5 };
     const d1 = await renderThrough(dense, probe(), 5);
     const d2 = await renderThrough(dense, probe(), 5);
-    check('grain: a pitched cloud through the body and the smear renders bit-identically twice', sameSamples(d1.out, d2.out) && !sameSamples(d1.out, a.out));
+    check('grain: a pitched cloud of the finished sound (body, smear, then grains) renders bit-identically twice', sameSamples(d1.out, d2.out) && !sameSamples(d1.out, a.out));
   } catch (e) {
     check(`grain determinism render (${e.message})`, false);
   }
@@ -987,7 +1016,7 @@ async function tier2Grain() {
   // Silence in, silence out — through the whole chain.
   try {
     const { out } = await renderThrough({ ...RESTING, grain: 1, grainScatter: 1, grainPitch: 1 }, () => {}, 2);
-    check('grain: digital silence in → exact zeros out, through the body, the smear and the clip', peakAbs(out) === 0);
+    check('grain: digital silence in → exact zeros out, through the body, the smear, the grains and the clip', peakAbs(out) === 0);
   } catch (e) {
     check(`grain silence render (${e.message})`, false);
   }
@@ -1005,7 +1034,9 @@ async function tier2Grain() {
       ['size 10', { grainSize: 10, grainScatter: 1, grainPitch: 1 }],
       ['size 500', { grainSize: 500, grainScatter: 1, grainPitch: 1 }],
       ['scatter 0', { grainScatter: 0, grainPitch: 0 }],
+      ['scatter 0.05', { grainScatter: 0.05, grainPitch: 0 }], // nearly coherent grains under the cloud's gain
       ['held', { grainScatter: 1, grainPitch: 1, grainHold: true }],
+      ['held, scatter 0.05', { grainScatter: 0.05, grainHold: true }],
     ];
     const peaks = [];
     let ok = true;
@@ -1015,7 +1046,7 @@ async function tier2Grain() {
       peaks.push(`${name} ${pk.toFixed(3)}`);
       if (!out.every(Number.isFinite) || pk > 0.5) ok = false;
     }
-    check(`grain: full-scale resonant drive stays finite and under the soft clip at every extreme (peaks: ${peaks.join(', ')}; ≤ 0.5)`, ok);
+    check(`grain: full-scale resonant drive stays finite and under the soft clip at every extreme — the layer sits before the clip, so the clip bounds whatever the grains sum to (peaks: ${peaks.join(', ')}; ≤ 0.5)`, ok);
   } catch (e) {
     check(`grain loud render (${e.message})`, false);
   }
@@ -1074,6 +1105,104 @@ async function tier2Grain() {
     check(`grain mute-gate plumbing (${e.message})`, false);
   }
 
+  // The layer's input is the finished sound, and the body and the smear
+  // run on beneath it.
+  try {
+    const L = grainLength(120, SR);
+    const rows = [];
+    let worst = 0;
+    for (const [name, base] of [['John’s defaults', RESTING], ['dry 1', { ...RESTING, direct: 1 }]]) {
+      const live = await renderThrough(base, probe(), 6);
+      const late = await renderThrough({ ...base, grain: 1, grainScatter: 0 }, probe(), 6);
+      let err = 0;
+      for (let i = 2 * SR; i < live.out.length; i++) err = Math.max(err, Math.abs(late.out[i] - live.out[i - (L + 1)]));
+      worst = Math.max(worst, err);
+      rows.push(`${name}: max error ${err.toExponential(1)}`);
+    }
+    check(
+      `grain: the layer is last — at grain 1, scatter 0, not held, the output is the grain-0 output (body, wash and clip) ${L + 1} samples late, i.e. one 120 ms grain: the whole finished sound is delayed by the grain length (${rows.join('; ')})`,
+      worst < 1e-6
+    );
+
+    const ref = await renderThrough(RESTING, probe(), 6);
+    const down = await renderThrough({ ...RESTING, grain: 1, grainScatter: 0.7, grainPitch: 0.5 }, probe(), 6, {
+      events: [{ at: 3, msg: { type: 'params', params: { grain: 0 } } }],
+    });
+    let last = 3 * SR;
+    for (let i = 3 * SR; i < ref.out.length; i++) if (down.out[i] !== ref.out[i]) last = i;
+    const step = (buf) => {
+      let m = 0;
+      for (let i = 3 * SR - 4800; i < 3 * SR + 4800; i++) m = Math.max(m, Math.abs(buf[i] - buf[i - 1]));
+      return m;
+    };
+    let differed = false;
+    for (let i = 2 * SR; i < 3 * SR; i++) if (down.out[i] !== ref.out[i]) differed = true;
+    check(
+      `grain: the body and the smear stay live under the grains — a pitched cloud at grain 1, the knob pulled to 0 at 3 s: ${((last - 3 * SR) / SR * 1000).toFixed(1)} ms later (the amount’s slew) the output is, sample for sample, the render that never had grains; and it gets there without a click (largest sample-to-sample step in the 200 ms around it ${step(down.out).toFixed(4)}; the live sound’s own ${step(ref.out).toFixed(4)})`,
+      differed && last - 3 * SR <= (GRAIN_SLEW_S + 0.003) * SR + 128 && last > 3 * SR && step(down.out) < 3 * step(ref.out)
+    );
+  } catch (e) {
+    check(`grain placement render (${e.message})`, false);
+  }
+
+  // The level through the whole chain. The layer now sees pre-clip levels
+  // several times the stream's (the wash at level 0.75) and is followed by
+  // the clip, so the law tier 1 pins on the layer alone is re-measured here
+  // against the finished sound, at John's defaults and with dry up.
+  try {
+    const rows = [];
+    let worst = 0;
+    for (const [name, base] of [['defaults', RESTING], ['dry 1', { ...RESTING, direct: 1 }]]) {
+      for (const [inName, build] of [['noise', () => { seed = 42; return fillNoise(0.25); }], ['probe', probe]]) {
+        const lvl = async (extra) => rmsOf((await renderThrough({ ...base, ...extra }, build(), 9)).out, 5 * SR, 4 * SR);
+        const ref = await lvl({});
+        const row = [];
+        for (const sc of [0, 0.5, 1]) {
+          const d = dBof((await lvl({ grain: 1, grainScatter: sc })) / ref);
+          worst = Math.max(worst, Math.abs(d));
+          row.push(d.toFixed(2));
+        }
+        const shimmer = dBof((await lvl({ grain: 1, grainScatter: 0, grainPitch: 1 })) / ref);
+        worst = Math.max(worst, Math.abs(shimmer));
+        rows.push(`${name}, ${inName}: ${row.join(' / ')} dB; pitch 1 at scatter 0 ${shimmer.toFixed(2)} dB`);
+      }
+    }
+    check(`grain: through the whole chain the level at grain 1 stays within ±3 dB of the finished sound at grain 0, at scatter 0 / 0.5 / 1 (${rows.join(' · ')})`, worst <= 3);
+  } catch (e) {
+    check(`grain level render (${e.message})`, false);
+  }
+
+  // A hold outlasts the wash beneath it; a closed mute gate does not reset
+  // what is still ringing beneath. (John's defaults: the 47 s tail.)
+  try {
+    const stops = (data) => {
+      seed = 4242;
+      for (let i = 0; i < Math.min(data.length, 4 * SR); i++) data[i] = syllabicAt(i / SR);
+    };
+    const G = { ...RESTING, grain: 1, grainScatter: 0.5 };
+    const live = await renderThrough(RESTING, stops, 20);
+    const held = await renderThrough(G, stops, 20, { events: [{ at: 3.5, msg: { type: 'params', params: { grainHold: true } } }] });
+    const liveDb = dBof(rmsOf(live.out, 18 * SR, 2 * SR) / rmsOf(live.out, 1 * SR, 2 * SR));
+    const heldDb = dBof(rmsOf(held.out, 18 * SR, 2 * SR) / rmsOf(held.out, 1 * SR, 2 * SR));
+    check(
+      `grain: a hold freezes the finished sound and outlasts the wash beneath it — at John’s defaults, fourteen seconds after the source stops the live sound has fallen ${(-liveDb).toFixed(1)} dB while the held texture stands at ${heldDb >= 0 ? '+' : ''}${heldDb.toFixed(1)} dB re what it was while the source played`,
+      heldDb > -3 && liveDb < -12
+    );
+
+    const gate = (open, at) => ({ at, msg: { type: 'grainGate', open } });
+    const open = await renderThrough(G, stops, 12);
+    const shut = await renderThrough(G, stops, 12, { events: [gate(false, 4), gate(true, 8)] });
+    const half = await renderThrough({ ...G, grain: 0.5 }, stops, 12, { events: [gate(false, 4), gate(true, 8)] });
+    const after = dBof(rmsOf(shut.out, 9 * SR, 2 * SR) / rmsOf(open.out, 9 * SR, 2 * SR));
+    check(
+      `grain: the mute gate over a ringing wash, not held — closed at grain 1 the output is exact zeros (from ${GRAIN_RELEASE_S} s after it closes: at 1 the grains are all there is), but the body and the smear ring on beneath and are NOT reset, so reopened the grains of the tail are back at the level they would have had (${after.toFixed(2)} dB re a gate that never closed); at grain 0.5 the live share keeps sounding through the closed gate (${rmsOf(half.out, 5 * SR, 2 * SR).toFixed(4)} rms)`,
+      peakAbs(shut.out, (4 + GRAIN_RELEASE_S + 0.01) * SR, 8 * SR) === 0 && Math.abs(after) < 1 && rmsOf(shut.out, 9 * SR, 2 * SR) > 0.002 &&
+        rmsOf(half.out, 5 * SR, 2 * SR) > 0.002
+    );
+  } catch (e) {
+    check(`grain long-tail render (${e.message})`, false);
+  }
+
   // Hold meets the silence gate, and the mute gate. (A short body with no
   // smear, so the body's own ring is over in seconds and what is left is
   // the hold.)
@@ -1088,8 +1217,8 @@ async function tier2Grain() {
     const held = await renderThrough(P, source, 14, { events: [hold(true, 3.5)] });
     const heldRms = rmsOf(held.out, 12 * SR, 2 * SR);
     check(
-      `grain: through the worklet a hold sustains through silence — eight seconds after the source stops the output is still at ${heldRms.toFixed(4)} rms (the silence gate does not close on a held texture), while unheld the same source has fallen to exact zeros`,
-      heldRms > 0.01 && peakAbs(unheld.out, 12 * SR) === 0 && peakAbs(unheld.out, 0, 4 * SR) > 0.01
+      `grain: through the worklet a hold sustains through silence — eight seconds after the source stops, with the body beneath it long rung out, the output is still at ${heldRms.toFixed(4)} rms (the silence gate does not close on a held texture, and does not reset its memory), while unheld the same source has fallen to exact zeros (from 6 s: the body’s ring, then the grains still reading it)`,
+      heldRms > 0.01 && peakAbs(unheld.out, 6 * SR) === 0 && peakAbs(unheld.out, 0, 4 * SR) > 0.01
     );
 
     const muted = await renderThrough(P, source, 14, {
@@ -1097,14 +1226,14 @@ async function tier2Grain() {
     });
     const back = rmsOf(muted.out, 12 * SR, 2 * SR);
     check(
-      `grain: the mute gate — closed, a held texture is gone (exact zeros from 9 s, once the short body has rung out); reopened with the source still silent, it comes back (${back.toFixed(4)} rms) because reopening lifts the silence gate`,
-      peakAbs(muted.out, 9 * SR, 11 * SR) === 0 && rmsOf(muted.out, 4.5 * SR, 1.4 * SR) > 0.01 && back > 0.01
+      `grain: the mute gate — closed at 6 s, a held texture is gone (exact zeros from ${GRAIN_RELEASE_S} s later: the grains are the last thing in the chain, and at grain 1 all of it); reopened with the source still silent, it comes back (${back.toFixed(4)} rms) because reopening lifts the silence gate`,
+      peakAbs(muted.out, (6 + GRAIN_RELEASE_S + 0.01) * SR, 11 * SR) === 0 && rmsOf(muted.out, 4.5 * SR, 1.4 * SR) > 0.01 && back > 0.01
     );
 
     const released = await renderThrough(P, source, 14, { events: [hold(true, 3.5), hold(false, 8)] });
     check(
-      'grain: letting go of a hold over a silent source returns to silence in, silence out (exact zeros within the memory’s three seconds and the body’s ring)',
-      rmsOf(released.out, 6 * SR, 1.5 * SR) > 0.01 && peakAbs(released.out, 12.5 * SR) === 0
+      'grain: letting go of a hold over a silent source returns to silence in, silence out — the grains still sounding finish their windows, the chain beneath is already silent, and the output is exact zeros within a second of the release (at 8 s)',
+      rmsOf(released.out, 6 * SR, 1.5 * SR) > 0.01 && peakAbs(released.out, 9 * SR) === 0
     );
   } catch (e) {
     check(`grain hold render (${e.message})`, false);

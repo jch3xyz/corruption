@@ -25,7 +25,7 @@ export const SECTIONS = [
   {
     id: 'audio',
     title: 'Audio',
-    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix and dry set how much of the source comes through; tail, level and wobble shape the smear; Grain breaks the source into grains first. The line beneath says what is passing through right now.',
+    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix and dry set how much of the source comes through; tail, level and wobble shape the smear; Grain then breaks it all into grains. The line beneath says what is passing through right now.',
   },
 ];
 
@@ -39,7 +39,7 @@ export const SECTIONS = [
 // engine: the two pads that move the trail, and the mirrors; then colour,
 // the hue and the channel split — and Audio is its five handles, which carry no `group`
 // and sit directly under the section header, then (round 10) grain, the
-// layer that feeds the body, then the engine. A row names its group with `group`; rows without one render above
+// layer over the finished sound, then the engine. A row names its group with `group`; rows without one render above
 // any group. An `engine` group is folded away behind a disclosure; its open
 // state is panel furniture (storage key `engineOpen`), not a parameter.
 export const GROUPS = [
@@ -85,14 +85,15 @@ export const GROUPS = [
     tip: 'Setup and fine shape rather than look: how far a ribbon runs; how hard the sort works, at what detail, on how many videos; the shape of the current (while flow is up); how often the trail wipes clean. Folded away until you open it.',
   },
   // grain (round 10; John: "granular audio" — hold, cloud, stutter and pitch
-  // scatter, before the body): Audio's second effect, so it carries a
+  // scatter; built before the body, moved AFTER everything on his hearing
+  // it, 2026-12-07): Audio's second effect, so it carries a
   // caption where the five handles above it need none. At rest it is its
   // caption and one row; the other four unfold when grain comes up.
   {
     id: 'grain',
     section: 'audio',
     title: 'grain',
-    tip: 'The sound broken into short overlapping grains before it reaches the body. Grain brings them in; then how long each is, how far back they reach, how many are pitched, and a hold that freezes what they are made of.',
+    tip: 'The finished sound, body and wash, broken into short overlapping grains. Grain brings them in; then how long each is, how far back they reach, how many are pitched, and a hold that freezes what they are made of.',
   },
   {
     id: 'engine',
@@ -583,7 +584,9 @@ export const DEFS = [
     tip: 'Tape warble on the echoes. 0 = a steady wash; the resting state carries a trace; up = seasick, a knob to ride rather than leave. Depth of the delay-time wobble; no picture knob ever moves it.',
   },
 
-  // --- Audio · grain: the layer that feeds the body (round 10) ---
+  // --- Audio · grain: the layer over the finished sound (round 10) ---
+  // Last in the chain (stream → body → smear → grain → clip): the grains
+  // are made of what is heard, wash and all, whatever dry is set to.
   // One mechanism, four sounds: scatter runs from the latest slice to the
   // whole memory (the cloud), hold stops the memory (the freeze; with
   // scatter low and size short, the stutter), pitch plays a share of the
@@ -597,7 +600,7 @@ export const DEFS = [
     step: 0.01,
     section: 'audio',
     group: 'grain',
-    tip: 'Breaks the sound into overlapping grains before it reaches the body. 0 = off; up = more grains, less of the straight source. Made only of what just played.',
+    tip: 'Breaks the finished sound, body and wash, into overlapping grains. 0 = off; up = more grains, less of the straight sound. Made only of what just played.',
   },
   {
     key: 'audioGrainSize',
@@ -617,7 +620,7 @@ export const DEFS = [
     step: 0.01,
     section: 'audio',
     group: 'grain',
-    tip: 'How far back the grains reach. 0 = only the latest slice, a short echo of the source; up = anywhere in the last three seconds, so time blurs into a cloud.',
+    tip: 'How far back the grains reach. 0 = only the latest slice, a short echo of the sound; up = anywhere in the last three seconds, so time blurs into a cloud.',
   },
   {
     key: 'audioGrainPitch',

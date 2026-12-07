@@ -46,22 +46,33 @@ export function modeTable(sampleRate, t60Base) {
 // verdict — body won. See tag `audio-bakeoff` for lagField/slewLag/heads.)
 
 // --- The grain layer (round 10; John, 2026-12-06: "granular audio" — hold,
-// cloud, stutter and pitch scatter, entering BEFORE the body) ---------------
+// cloud, stutter and pitch scatter) -----------------------------------------
 //
-// A short memory of the stream, replayed as overlapping windowed grains that
-// FEED the modal body: the body's input becomes cos·live + sin·grains. The
-// grains are made of nothing but the input, so this is still a process done
-// to the audio; the body, the smear and the clip after it are untouched.
+// A short memory of whatever it is given, replayed as overlapping windowed
+// grains: out = cos·in + sin·grains(in). The grains are made of nothing but
+// the input, so this is still a process done to the audio.
+//
+// WHERE it sits is the worklet's business, and it moved. It was built in
+// front of the body (the grains fed the metal); John heard that and said
+// "grains should go after the body after all" — after EVERYTHING, he chose
+// (2026-12-07): the layer is now the last thing before the soft clip, and
+// its input is the FINISHED sound, body and wash together. So a stutter
+// stutters what is heard, a hold freezes what is heard, and the body and
+// the smear keep running underneath, unheard at grain 1 and current when
+// the knob comes back down. This module did not change for the move, except
+// for the slew on the amount (below): a jump in it used to be swallowed by
+// the body's ring; at the output it would be a click.
 //
 // It is neither of the two retired audio designs, on purpose. `audio-v1`
 // SORTED spectral grains (the pixel sort's grammar, mirrored): nothing here
 // is ordered or compared — grains are drawn by position, at random. The
 // timebase engine (tag `audio-bakeoff`) was a 45 s reservoir whose
-// lag-controlled heads REPLACED the body: this is a 3 s buffer in front of
-// the body, 0 at rest, and at 0 it does not exist.
+// lag-controlled heads REPLACED the body: this replaces nothing — a layer
+// over the finished sound, a 3 s memory of the piece's own output, 0 at
+// rest, and at 0 it does not exist.
 //
 // One mechanism, four sounds:
-//   scatter 0, not held  every grain reads the latest slice: the stream,
+//   scatter 0, not held  every grain reads the latest slice: the input,
 //                        one grain-length late (Hann at overlap 2 sums to 1)
 //   scatter up           grains start anywhere in the last seconds: the CLOUD
 //   hold                 the buffer stops recording: the FREEZE; with scatter
@@ -76,6 +87,7 @@ export const GRAIN_SIZE_MIN_MS = 10;
 export const GRAIN_SIZE_MAX_MS = 500;
 export const GRAIN_RATES = [0.5, 2, 1.5]; // octave down, octave up, a fifth up
 export const GRAIN_RELEASE_S = 0.2; // the mute gate's fade, each way
+export const GRAIN_SLEW_S = 0.02; // the amount moves this fast at most: 0 ↔ 1 in 20 ms
 export const GRAIN_SEED = 0x9e3779b9;
 
 const clamp01 = (v) => (v > 0 ? (v < 1 ? v : 1) : 0); // NaN → 0
@@ -101,7 +113,7 @@ export const grainOverlap = (scatter) => 2 + 6 * clamp01(scatter);
 // overlap 2 sums to exactly 1. Anywhere above it they are drawn from
 // different moments, so their POWERS add: N overlapping Hann grains carry
 // N · mean(hann²) = 0.375·N of the source's power. Measured, not assumed —
-// the harness holds the layer within ±3 dB of the stream across the range.
+// the harness holds the layer within ±3 dB of its input across the range.
 export const grainGain = (scatter) =>
   clamp01(scatter) > 0 ? 1 / Math.sqrt(0.375 * grainOverlap(scatter)) : 1;
 
@@ -130,8 +142,10 @@ export class GrainLayer {
     this.vAge = new Int32Array(V); // samples played
     this.vLen = new Int32Array(V); // samples to play
     this.next = 0; // samples until the next grain
-    this.warm = 0; // 0 → 1 as the first grains establish: the stream covers the gap
+    this.warm = 0; // 0 → 1 as the first grains establish: the input covers the gap
     this.env = 1; // the mute gate: 1 open, 0 released
+    this.g = 0; // the amount in force, slewed toward the knob (GRAIN_SLEW_S)
+    this.gSet = false; // false until the first block: it starts AT the knob
     this.acc = new Float64Array(channels);
   }
 
@@ -144,10 +158,18 @@ export class GrainLayer {
     this.vOn.fill(0);
     this.next = 0;
     this.warm = 0;
+    this.g = 0;
+    this.gSet = false;
   }
 
   get active() {
     return this.filled > 0 || this.warm > 0;
+  }
+
+  // The amount actually in force. The worklet keeps the layer running while
+  // this is above 0, so a knob pulled to 0 fades out instead of cutting.
+  get level() {
+    return this.gSet ? this.g : 0;
   }
 
   // One grain, if the memory holds enough for it. `now` is the write head as
@@ -181,18 +203,33 @@ export class GrainLayer {
     return true; // every voice busy: this grain is skipped, the schedule holds
   }
 
-  // inBufs → outBufs (which may not alias): cos·live + sin·grains.
+  // inBufs → outBufs (which may not alias): cos·in + sin·grains.
   // `open` is the mute gate (false: the grains fade out over GRAIN_RELEASE_S
   // and stay out — a held texture must not outlive the user's mute).
+  //
+  // The amount is slewed, GRAIN_SLEW_S for the whole range: the layer's
+  // output is what is heard, so a knob typed, restored or loaded from a
+  // preset must not step it. It STARTS at the knob (the first block after
+  // construction or reset does not ramp: `warm` already covers the grains
+  // establishing), and while the knob is still it is the knob exactly — the
+  // block's own constants below, untouched.
   process(inBufs, outBufs, channels, n, amount, sizeMs, scatter, pitch, hold, open) {
-    const g = clamp01(amount);
+    const target = clamp01(amount);
+    if (!this.gSet) {
+      this.g = target;
+      this.gSet = true;
+    }
+    const slewing = this.g !== target;
+    const gStep = 1 / (GRAIN_SLEW_S * this.sr);
     const sc = clamp01(scatter);
     const pt = clamp01(pitch);
     const L = grainLength(sizeMs, this.sr);
     const len = this.len;
     const interval = Math.max(1, L / grainOverlap(sc));
-    const wet = Math.sin(g * Math.PI * 0.5) * grainGain(sc);
-    const half = g * Math.PI * 0.5;
+    const gain = grainGain(sc);
+    let g = this.g;
+    let wet = Math.sin(g * Math.PI * 0.5) * gain;
+    let half = g * Math.PI * 0.5;
 
     // Record, unless a hold has all it needs. A hold that has captured less
     // than the whole memory keeps listening until it has, so it is never
@@ -201,7 +238,7 @@ export class GrainLayer {
     // Letting go of a hold: what was frozen is not the recent past, and the
     // seam where recording resumes would click inside any grain that read
     // across it. So the memory starts over — the grains already sounding
-    // finish their windows on the old material while the stream fades back
+    // finish their windows on the old material while the input fades back
     // in under them (warm, below), and new grains come from new sound.
     const filled0 = recording && this.frozen ? 0 : this.filled;
     this.frozen = !recording;
@@ -237,7 +274,7 @@ export class GrainLayer {
         }
       }
       // warm slews both ways over one grain length, never steps: a step in
-      // the stream's gain is a click.
+      // the input's gain is a click.
       if (filled >= L + 4) {
         if (this.warm < 1) this.warm = Math.min(1, this.warm + warmStep);
       } else if (this.warm > 0) {
@@ -270,7 +307,13 @@ export class GrainLayer {
         this.env = Math.max(0, this.env - envStep);
       }
 
-      // The stream keeps the share the grains have not yet taken up, so
+      if (slewing && g !== target) {
+        g = g < target ? Math.min(target, g + gStep) : Math.max(target, g - gStep);
+        half = g * Math.PI * 0.5;
+        wet = Math.sin(half) * gain;
+      }
+
+      // The input keeps the share the grains have not yet taken up, so
       // nothing dips while the first grains establish.
       const dry = g >= 1 && this.warm >= 1 ? 0 : Math.cos(half * this.warm);
       const wg = wet * this.env;
@@ -281,8 +324,11 @@ export class GrainLayer {
       }
     }
 
-    // Belt and braces: the memory only ever holds sanitised input, so this
-    // cannot fire — but a non-finite sample must never reach the body.
+    this.g = g;
+
+    // Belt and braces: the memory only ever holds what the guarded chain
+    // before it produced, so this cannot fire — but a non-finite sample must
+    // never reach the output.
     if (bad) {
       for (let c = 0; c < channels; c++) outBufs[c].set(inBufs[c].subarray(0, n));
       this.reset();

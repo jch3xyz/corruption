@@ -20,7 +20,7 @@ group holds only its handles, and the engines hold setup plus what shapes
 rather than steers. **Round 9 (John's field data, 2026-12-06)** redrew the
 groups: Video is sort · flow · feedback · engine, and Audio is one effect —
 five handles with no group, then its engine (and since round 10 a second
-effect between them, **grain**: the layer that feeds the body). **Round 10** added
+effect between them, **grain**: the layer over the finished sound). **Round 10** added
 **transform** between feedback and the engine: the drift pad, the
 zoom · twist pad, and beneath them the mirrors; and then **colour**: the
 hue and the channel split.
@@ -75,9 +75,9 @@ hue and the channel split.
 | `audioFbReturn` | level | **0.75** | 0–1 | *Audio fb only.* How loud the wash sits, as a **fraction of the loop gain**. Tail and level used to be one number: at loop gain 0.95 the wash settles ~1/(1−g) ≈ 20× above whatever just arrived and buries it; **1 = that old behaviour exactly.** **0.75 since 2026-12-06**: John rides it between 0.5 and 0.99, and the default is the middle of that. It was 0.25 from the 2026-08-13 rework, the measured setting at which the output follows the source (with dry 1 — envelope correlation 0.94; see the resting-state note below). |
 | `audioFbWobble` | wobble | **0.01** | 0–0.4 | *Audio fb only.* Delay wobble depth — the tape-warble on the echo stack. 0 = no wobble, a static echo stack. **0.01 since 2026-12-06**, John's gallery setting: a trace that keeps the wash alive, and "any higher becomes harder to listen to continuously" — though in performance he rides it for an audible change. Until 2026-08-12 this rode the visual `driftY` slider; detangled so performing the video never bends the sound. |
 | **Audio · grain** (round 10: a captioned group after the five handles; the four below `audioGrain` are hidden while it is 0) | | | | |
-| `audioGrain` | grain | **0** | 0–1 | The grain layer: how much of what feeds the body is grains of the stream rather than the stream itself (equal-power). **0 = the layer does not run and allocates nothing** — the sound is the round-9 sound bit for bit. See *The grain layer*, below. |
-| `audioGrainSize` | size | **120** | 10–500 ms | Grain length. Short = fragments, long = whole syllables. Also the delay at scatter 0 and, held at scatter 0, twice the stutter's period. |
-| `audioGrainScatter` | scatter | **0.3** | 0–1 | Where grains are drawn from: 0 = the latest slice (the stream, one grain late; held, the stutter), 1 = anywhere in the 3 s memory (the cloud). Also sets the overlap, 2 → 8. |
+| `audioGrain` | grain | **0** | 0–1 | The grain layer: how much of the **finished sound** (body + smear, just before the soft clip) is grains of itself rather than the sound straight (equal-power). Slewed, 20 ms for the whole range, so a typed or restored value never clicks. **0 = the layer does not run and allocates nothing** — the sound is the round-9 sound bit for bit. See *The grain layer*, below. |
+| `audioGrainSize` | size | **120** | 10–500 ms | Grain length. Short = fragments, long = whole syllables. Also the layer's delay at scatter 0 — at grain 1 the whole sound then runs one grain late — and, held at scatter 0, twice the stutter's period. |
+| `audioGrainScatter` | scatter | **0.3** | 0–1 | Where grains are drawn from: 0 = the latest slice (the finished sound, one grain late; held, the stutter), 1 = anywhere in the 3 s memory (the cloud). Also sets the overlap, 2 → 8. |
 | `audioGrainPitch` | pitch | **0** | 0–1 | The share of grains played off-speed, drawn evenly from an octave down (0.5×), an octave up (2×) and a fifth up (1.5×). |
 | `audioGrainHold` | hold | **off** | on/off | Stops the memory recording: the grains keep playing what is held. A hold with an unfilled memory keeps listening until it fills. **Never in a preset** (a gesture, like `keyframe`). Released by the element's mute; cut by pause. |
 | **Audio · engine (folded)** | | | | |
@@ -160,28 +160,60 @@ never throws (a dead processor is permanently silent media).
 ## The grain layer (round 10; John, 2026-12-06: "granular audio")
 
 John asked for it and chose its shape: **all four of hold/freeze, cloud,
-stutter and pitch scatter, entering before the body.** `GrainLayer`
-(`audio/dsp.js`, pure) keeps a 3 s memory of the stream and replays it as
-overlapping Hann-windowed grains; the body's input becomes
-`cos(g·π/2)·stream + sin(g·π/2)·grains`. The grains are made of nothing but
-the input, so it is still a process done to the audio, and everything after
-it — the body, the smear, the clip — is untouched. With dry up the grains
-are heard raw; with dry at 0 (the resting state) they change what the body
-is rung by.
+stutter and pitch scatter.** He first chose to have the grains enter before
+the body, and it was built there; on hearing it he said "grains should go
+after the body after all" and, asked which of two places, chose **after
+everything** (2026-12-07). So the layer is the last thing before the soft
+clip:
+
+```
+stream → body → smear → GRAIN → soft clip → silence gate
+```
+
+`GrainLayer` (`audio/dsp.js`, pure) keeps a 3 s memory of the **finished
+sound** — the smear's output, or the body's when the smear is off — and
+replays it as overlapping Hann-windowed grains; what goes to the clip is
+`cos(g·π/2)·finished + sin(g·π/2)·grains`. What that means:
+
+- **The grains are made of what is heard**, wash and all. A stutter
+  stutters the finished sound; a hold freezes it; pitch scatter transposes
+  it, body chord included.
+- **The body and the smear run underneath, always, on the stream itself.**
+  They never hear the grains. At grain 1 the live finished sound is unheard
+  but still computed, so it is current the moment the knob comes down or a
+  hold lets go (measured: 20 ms after the knob reaches 0 the output is,
+  sample for sample, a render that never had grains).
+- **The tail is the grains' material, not their neighbour.** Before the
+  body, the 47 s wash rang on over whatever the grains did. Now a stutter
+  or a cloud cuts into the wash itself, and a held texture holds a slice of
+  it while the live wash decays beneath (at John's defaults, fourteen
+  seconds after the source stops the live sound has fallen 18 dB and a held
+  texture has not fallen at all).
+- **Dry has nothing to do with it.** Before the body, dry decided whether
+  the grains were heard raw. Now they are always grains of the output; dry
+  only sets how much of the source is in that output, as it does at grain 0.
+- **At scatter 0, not held, the layer is a clean delay of one grain** (bit
+  exact), so at grain 1 the whole finished sound runs one grain length late:
+  120 ms at rest, 10–500 ms across the size knob. Sound against picture
+  moves by that much.
+- The layer sits **before** the soft clip, so the clip still bounds whatever
+  the grains sum to (full-scale resonant drive at every extreme: peak ≤
+  0.498).
 
 It is neither retired audio design. `audio-v1` **sorted** spectral grains
 (the pixel sort's grammar, mirrored): nothing here is ordered or compared.
 The timebase engine was a 45 s reservoir whose heads **replaced** the body:
-this is a short memory in front of the body, 0 at rest, and at 0 it does not
-exist.
+this replaces nothing — a layer over the finished sound, its memory 3 s of
+the piece's own output, 0 at rest, and at 0 it does not exist.
 
-**One mechanism, four sounds.**
+**One mechanism, four sounds.** (The layer alone, in the pure tier: these
+are properties of the module, wherever it sits.)
 
 | | how it is played | what the layer does |
 |---|---|---|
 | (scatter 0, not held) | — | every grain reads the latest slice; Hann at overlap 2 tiles, so the output **is** the input, one grain length late (measured: bit-exact, 5761 samples at 120 ms) |
-| **cloud** | scatter up | grains start anywhere in the last 3 s; the envelope correlation with the source falls from 1.00 to 0.03 on the syllabic probe while its spectrum keeps its shape |
-| **freeze** | hold | the memory stops recording; six seconds after the source stops a held texture is still at −0.6 dB re the source |
+| **cloud** | scatter up | grains start anywhere in the last 3 s; the envelope correlation with the layer's input falls from 1.00 to 0.03 on the syllabic probe while its spectrum keeps its shape |
+| **freeze** | hold | the memory stops recording; six seconds after its input stops a held texture is still at −0.6 dB re that input |
 | **stutter** | hold, scatter 0, a short size | the one held slice repeats at **half the grain length** (40 ms grains: periodic at 960 samples, autocorrelation 1.0000) |
 | **shimmer** | pitch up | that share of the grains plays at 0.5×, 2× or 1.5×; a 440 Hz sine at pitch 1 comes out at 220, 880 and 660 Hz (28 / 35 / 37 %) and not at 440 |
 
@@ -190,19 +222,30 @@ exist.
 - **Memory:** 3 s per channel, 576 kB at 48 kHz (1.15 MB for a stereo tap),
   allocated the first time grain rises above 0 and never before. At grain 0
   the layer does not run: 56 renders through the real `process()` hash
-  identically before and after it was written.
+  identically to the worklet before the layer existed, in its first place
+  and again in this one.
 - **Voices:** 16, allocated once. Overlap is `2 + 6·scatter`: 2 where the
   grains all read the same slice (the least that tiles a Hann window), 8 for
   a dense cloud; spawn times jitter by ± scatter/2 of the interval.
 - **Level law:** `1` at scatter 0 (coherent copies summing to exactly 1),
   `1/√(0.375·overlap)` above it (grains from different moments add in
-  power; 0.375 is the mean of Hann²). Measured within ±0.11 dB of the
-  stream across scatter 0 / 0.5 / 1 on noise and on the syllabic probe; the
-  worst case is pitch 1 at scatter 0, −2.1 dB (off-speed grains are not
-  coherent there). The mix against the stream is **equal-power**: grains are
-  at least one grain length away from the stream, so the two are incoherent
-  and a linear crossfade would dip 3 dB at the middle (measured at grain
-  0.5: 0.01 dB on noise, −0.35 dB on the probe).
+  power; 0.375 is the mean of Hann²). On the layer alone: within ±0.11 dB
+  of its input across scatter 0 / 0.5 / 1 on noise and on the syllabic
+  probe; worst case pitch 1 at scatter 0, −2.1 dB (off-speed grains are not
+  coherent there). **Through the whole chain in its new place** — where the
+  layer sees pre-clip levels several times the stream's and is followed by
+  the clip — grain 1 against grain 0, at John's defaults and at dry 1, on
+  noise and the probe: within 0.5 dB at scatter 0 and 0.5, −0.96 dB at worst
+  at scatter 1 (the probe at the defaults), −1.4 to −1.6 dB at pitch 1 /
+  scatter 0. The mix is **equal-power**: grains are at least one grain
+  length away from what they are mixed with, so the two are incoherent and a
+  linear crossfade would dip 3 dB at the middle.
+- **The amount is slewed**, 20 ms for the whole range (`GRAIN_SLEW_S`). In
+  front of the body a jump in it was swallowed by the body's ring; at the
+  output it would be a click. A layer starts *at* its amount (no ramp: the
+  grains establishing is already covered), and a knob pulled to 0 keeps the
+  layer running for those 20 ms, by which time its output is its input, and
+  only then is it reset.
 - **Whole-sample starts.** A grain begins a whole number of samples back, so
   at speed 1 it reads the memory's own samples with no interpolation.
   (Starting at a random fraction cost white noise a third of its power to
@@ -218,20 +261,27 @@ exist.
 
 **Hold, silence, pause, mute.**
 
-- *Not held*, "silence in, silence out" holds as before: the memory drains
-  within its three seconds and the output falls to exact zeros.
-- *Held*, the texture sustains through quiet passages — that is its point.
-  The silence gate cannot close on it, because the gate closes on the
-  **output** floor and a held texture keeps the output above it. If the gate
-  does close (a held texture too quiet to hear), the body and smear reset as
-  always but the held memory is kept.
+- *Not held*, "silence in, silence out" holds as before: the body and the
+  wash ring out, the grains read the last of it, and the output falls to
+  exact zeros; the gate then resets the body, the smear and the grain
+  memory together.
+- *Held*, the texture sustains through quiet passages — that is its point —
+  and now outlasts the wash beneath it too. **The silence gate looks at two
+  things once the layer is up: the output and the finished sound beneath
+  the grains.** It closes only when both are at the floor. So it never
+  closes on a held texture that can be heard, and it never resets a body and
+  a smear that are still ringing unheard (below).
+- If the gate does close under a hold (the mute gate is shut, or what was
+  held is silence), the body and smear reset as always but the held memory
+  is kept, and the layer is not run again until the source returns or the
+  mute gate reopens.
 - **A hold with nothing captured is never silent:** while the memory has not
   filled once, a hold keeps recording, then freezes.
 - **Letting go starts the memory over.** The frozen material is not the
   recent past, and the seam where recording resumes would click inside any
   grain that read across it; so the grains already sounding finish their
-  windows while the stream fades back in under them, and new grains come
-  from new sound.
+  windows while the live sound fades back in under them, and new grains
+  come from new sound.
 - **Pause and ended** go through the existing bypass: the wet gain ramps to
   0 (30 ms time constant) and the worklet's input is disconnected 150 ms
   later, so it idles. A held texture is cut with everything else and is
@@ -242,8 +292,13 @@ exist.
   message on a change; the worklet fades the grains to exact zeros in
   200 ms and holds them there, and fades them back when it reopens
   (reopening also lifts the silence gate, so the texture returns even if the
-  source is still quiet). The tap, the body and the smear are left as they
-  were — this is not a bypass.
+  source is still quiet). With the layer last, **at grain 1 a closed gate is
+  silence 200 ms later** — the grains are all there is — where at grain 0,
+  and for the live share at any grain below 1, the body and the wash ring on
+  after a mute as they always have. Beneath a closed gate they are not
+  reset while they ring (measured: reopened four seconds later, the grains
+  of the tail are back at exactly the level they would have had). The tap,
+  the body and the smear are left as they were — this is not a bypass.
 - **Known limit:** lowering the element's volume *without* muting quiets
   the stream but not what is already held; the held texture keeps the level
   it was captured at until the hold is released.
@@ -257,8 +312,9 @@ real tap, the memory is allocated only once grain is up, and muting the
 element closes the gate. That mute and volume act upstream of the tap was
 measured in the app's Chromium pane on a `MediaElementAudioSourceNode`:
 muted reads exactly 0, volume 0.3 reads 0.30 of full, volume 0 reads 0.
-**Not verified:** how any of it sounds — nothing here was judged by ear —
-and the layer on a real page in John's own Chrome.
+**Not verified:** how any of it sounds — nothing here was judged by ear, in
+either place; the move itself is the one judgment by ear there has been,
+and it is John's — and the layer on a real page in his own Chrome.
 
 ## The text mode (`textScramble`, ON in the resting state)
 
