@@ -1355,3 +1355,226 @@ five columns in view without sideways scroll at 1440/1512/1728/1920, all
 five laid out at 1280 with the lane allowed to scroll; the where column
 its caption and four rows. Strip 52/52, text 35/35. Not verified without
 real Chrome and real footage: everything under *What to look for*.
+
+---
+
+# Round 9: the cuts (2026-12-06)
+
+The scope moved. The piece is still the installation, but it has become
+the instrument John performs with: live sets in the browser, screen-shared.
+He came back with field data from those sets and from the gallery, asked
+for more things to play (queued below) and for the unfinished work of
+removing knobs. He chose to **start with the cuts**. Evidence from use
+outranks the heuristics (the reference's fourth rule), so this round is
+his data applied, not a heuristic pass.
+
+## The field data
+
+John, in substance:
+
+- The bottom strip is the best placement overall; it would be better if
+  it lifted the page instead of covering it.
+- He will probably never attach a MIDI controller. In performance it is
+  more compelling to see him move the knobs on screen, because the screen
+  share captures it.
+- Engines behind a fold are right: reachable, hidden otherwise. But flow
+  scale and flow speed are impactful enough to be main controls.
+- He never really used span, soft barrier or ribbons. Edges, follow motion
+  and jitter are impactful.
+- Audio: body amount, ring time and drive always all the way up; smear on,
+  tail above 0.95, level 0.5–0.99. "It basically feels like there's only
+  one audio effect", and mix was the only knob he could really play. In
+  the gallery he sets wobble to 0.01 (more is hard to listen to for long);
+  in performance he rode wobble to have a noticeable change.
+- Follow he barely uses: because it moves toward the source, "it
+  borderline sounds like it's reducing the actual effect".
+- Body type always modal, exciter always continuous. Dry he played in
+  performance, so some of the original stays intelligible; in the gallery
+  it usually sits at 0. It may belong with the main controls.
+
+## What landed
+
+One commit per cut on `round-9-cuts`; tag `pre-round-9` is the tree before them,
+so everything deleted is one checkout away.
+
+| Cut | Evidence | What happened |
+|---|---|---|
+| span, soft barrier | never used | **Deleted** whole (params, shader, rows, tier-0 checks). The sort shader is byte-identical to the edges commit. |
+| MIDI | never a controller; the on-screen gesture is the show | **Deleted** whole (asked, confirmed): midi.js, learn, every ⊙, the device block, the strip's MIDI… button. Rows are label · control · value. |
+| comb body, comb damp, gated exciter | always modal + continuous | **Deleted** (asked, confirmed). The A/B open since 2026-08-13 is closed. |
+| follow | "reducing the actual effect" | **Deleted** (asked, confirmed), round 7's layer with its pitch follower. |
+| ribbons | never used | **Demoted** to the Video engine. It is the stride ladder's ceiling, not an extra; it stays as setup. |
+| flow scale, flow speed | impactful | **Promoted** into a new flow group. |
+| dry | played in performance | **Promoted** to the Audio handles; its tip no longer calls it a comparison aid. |
+| body amount, ring time, drive, the smear switch | always max / always on | **Demoted** to the Audio engine. |
+| the where group | two gates left | **Dissolved** into sort. |
+| clear buffer | a cell came free in feedback | **Moved** from the engine to the end of the feedback column, where John first asked for it. |
+| defaults | his settings | body amount 2, level 0.75 (the middle of his range), wobble 0.01, dry 0 (asked, confirmed "all four, dry at 0"). |
+| home | "overall best placement" | **The strip is the default again** (asked, confirmed). |
+| the strip covers the page | "would be nice if the entire page was lifted" | **A partial lift** (asked, confirmed "try"): the end of a scrolling document clears the strip. See *The lift*. |
+
+The resting sound did not move through the deletions: 56 renders through
+the real worklet hash identically before and after. It moved, on purpose,
+with the defaults.
+
+## The panel as it stands
+
+| Section | Group | Rows |
+|---|---|---|
+| Video | sort | amount · sort by · jitter · edges · follow motion |
+| | flow | direction · flow · flow scale · flow speed |
+| | feedback | feedback · trail · drift · blend · blend amount · clear buffer |
+| | engine (folded) | ribbons · sort passes · max res · max videos · flow mode · clear min s · clear max s |
+| Audio | (none) | mix · dry · tail · level · wobble |
+| | engine (folded) | smear · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
+
+Stored params: 48 before the round, 42 after. Rows in view at rest in the
+mixer: 20, in four columns, all in view from 1280 px (five columns from
+1440 before).
+
+## Trade-offs, stated
+
+- **Deleted rather than folded** (minimalism over flexibility). The
+  alternatives were weeks of work, and a fold would have kept them
+  reachable. But a control nobody reaches for still has to be read past,
+  tested and documented, and John's data on each was unambiguous. The tag
+  is the undo.
+- **No accelerators** (flexibility lost on purpose). MIDI was the expert's
+  fast path. The performer's hand is the mouse and the audience watches
+  it; a second, invisible route to the same knobs would work against the
+  performance.
+- **The smear's gate is in the fold; the rows it hides are not**
+  (minimalism over recognition). Switch smear off inside the engine and
+  tail, level and wobble vanish from the main column with nothing nearby
+  to say why. Accepted because he never switches it off and because a
+  switch in the middle of the column re-reads audio as two effects. Open:
+  the switch may be redundant altogether — level 0 silences the wash.
+- **Audio has no caption while Video has three** (minimalism over internal
+  consistency). A caption over a single group is noise; the Audio header
+  is the caption. It comes back when a second audio effect exists.
+- **Edges and follow motion read as sort modifiers, not as "where"**
+  (match with the real world, at the cost of one named concept). The gates
+  still stack and are still keyed.
+- **The defaults are the gallery's, and they measure like the sound the
+  August rework was built to escape.** At dry 0 / body amount 2 / level
+  0.75 the envelope correlation with the source is −0.01 on the syllabic
+  probe (0.94 at the rework's settings; −0.03 at the suite's "pre-August
+  sound" example). Asked directly, John chose it: the resting state is
+  what he leaves running, and dry is now a handle that brings the source
+  back. The harness keeps gating the process property where the dry path
+  is up, so the engine still *can* follow the source; the resting state
+  chooses not to. For the stranger this means the first sound is the wash
+  with no intelligible source (error prevention's "good defaults" is
+  judged here by the installation, not by the first-time player).
+- **The strip as default puts a 40 px rail on every page** (visibility of
+  status over minimalism) and still covers what is under it wherever the
+  lift does not reach.
+- **The lift is uneven across sites** (user control over consistency). A
+  page's end is never trapped under the panel where the document scrolls,
+  and nothing changes on app shells; a stranger cannot predict which kind
+  of page they are on. The alternative was no lift at all.
+
+## The lift
+
+John asked for the page to be lifted rather than covered. October's
+answer was a reasoned no (root padding fails on apps with their own
+scroll container). This round measured it: `test/harness/lift.html` runs
+twelve in-page techniques against nine synthetic layouts at both strip
+heights.
+
+| Technique | Lifts | Breaks |
+|---|---|---|
+| Cover (before) | nothing | nothing |
+| Pad the root, unguarded | the end of flow pages | app shells become scrollable; a naive restore clobbers the page's later writes to its root |
+| `scroll-padding-bottom` alone | scroll-into-view | nothing, but the page's end stays covered |
+| Shrink `<html>` | shells on the `height: 100%` chain only | cannot be shown harmless for apps that also size from the viewport |
+| `<html>` fixed with a bottom inset | nothing | the page stops scrolling |
+| Move the scroll into `<body>` | flow end, shells | `window.scrollY` stays 0: scroll listeners and infinite scroll go dead |
+| Transform or containment on `<html>` | fixed footers too | fixed headers scroll away, or the page stops scrolling |
+| **Guarded root padding + scroll padding (shipped)** | flow end and scroll-into-view | nothing |
+
+The cause is one fact: where `position: fixed` hangs, what `100vh`
+measures and where the scrollport ends all come from the viewport, and a
+content script cannot resize it. So what shipped (`createLift`, always on,
+no setting) lifts only documents whose root scrolls, checks that the
+document grew by exactly the strip's height and withdraws if not, and
+restores the root's `style` attribute byte for byte. **Still covered:**
+app shells that fill the viewport (Shorts, TikTok, Twitch-style players),
+fixed footers, bottom-sticky bars. That is less than what he asked for,
+and it is the most an in-page strip can do without breaking pages.
+
+**The one thing that lifts every layout is a real viewport change: a
+docked window.** Shrink the page's window and place the panel as a popup
+flush beneath it. Assessed on paper against the Chrome docs, not built:
+
+- It would be a fourth home and 150–250 lines in the service worker,
+  testable only in real Chrome.
+- `chrome.windows.onBoundsChanged` fires when bounds are committed, so the
+  panel would trail a drag rather than move with it; the docs do not say
+  whether a pure move fires it.
+- A maximized or fullscreen window must drop to `normal` first.
+- A popup always has a title bar (the page gives up the panel's height
+  plus about 28 px) and cannot be set always-on-top.
+- Probably no rail at rest: Chrome's minimum popup height is undocumented
+  and the worker's own bounds check refuses under 200 px.
+- Focus leaves the page whenever a knob is clicked.
+- **A tab or window share would not capture the panel**; only a
+  whole-screen share would. The in-page strip is the only home every kind
+  of share captures, and the knobs on screen are the point.
+
+Recommendation: do not build it now. Revisit only if the covered cases
+matter in his sets and he shares the whole screen.
+
+## What the data said that this round did not answer
+
+- **"There's only one audio effect."** Regrouping makes the panel honest
+  about that; it does not add a second thing to play. That is the
+  additions queue (granular is John's own idea; it sits next to both
+  retired audio designs, so it needs his steer on what he hears).
+- **Not asked about, left alone:** the four smear-clear rows (off at rest
+  since August); flow mode; whether body amount, ring time and drive
+  should be constants rather than engine rows.
+- **Small leftovers:** the images chip still jumps to SORT ("images are
+  shaped by SORT") though flow shapes images too; at 1920 the four columns
+  stop at their 340 px cap and leave ~180 px empty; with smear clear on
+  the Audio engine spills into a second column.
+- **Stale stored keys** (`midiMap`, `audioBody`, `audioExciter`,
+  `audioFollow`, `audioCombDamp`, `span`, `barrierSoft`) are read by
+  nothing and are not migrated away. A preset saved before the round
+  loads fine; its dead keys are ignored.
+
+## The additions queue (proposed in the same conversation, not decided)
+
+John's list: invert, a colour channel mixer, transform, mirror →
+kaleidoscope, bloom, blur, mouse-tracking displacement; granular audio.
+Sorted by where each would sit in the pipeline:
+
+- **In the feedback loop** (compounds every frame, as drift does): zoom
+  and twist on the history sample (the video-feedback tunnel); a pointer
+  "magnet" that warps the sample around the cursor, plus a pointer gate;
+  blur as diffusion on the trail.
+- **At output** (`present` is a plain passthrough today; nothing there can
+  disturb the sort): mirror/kaleidoscope, invert (output only — in the
+  loop it strobes at frame rate), hue rotate and channel split in place of
+  a nine-knob mixer. Bloom last, if at all: the least specific to this
+  piece, and the blend's screen/add already glow.
+- **Gestures and scenes**: a hold (freeze the upload; freeze a grain
+  buffer), more preset slots with a morph time (the performance ramp from
+  round 2's queue).
+- **One caution from this round's data:** with no MIDI the mouse is on the
+  panel, so a pointer magnet cannot be played while a knob is being
+  ridden. It needs a latch, or it is the thing he plays *instead* of a
+  knob.
+
+## Verification
+
+Headless Chrome, `node test/headless.mjs index panel strip text audio`,
+re-run by the main session before each commit: visual **91/91** (99
+before the round: the span and soft-barrier checks), panel **387/387**
+(399: MIDI checks out, row-shape, regroup and default checks in), strip
+**75/75** (52: the lift's checks), text **35/35**, audio **26/26** (55: the comb, follower and
+gated-exciter tiers out; resting-state and determinism checks in). Mixer
+at 1280, 1440 and 1920 and the column at 400 × 720 read from screenshots.
+**Not verified:** anything in real Chrome — the strip as the default on
+real pages, the lift on any real site and in the extension's isolated
+world, the new defaults by ear, the regrouped panel under a hand.

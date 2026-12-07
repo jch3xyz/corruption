@@ -19,21 +19,35 @@ harness-verified), architecture map, the list of hard-won corrections (do not
 relearn those), dev workflow, and what remains.
 
 **The audio is a process done to the audio, not a synth it drives**
-(reworked 2026-08-13 on John's report that two videos sounded alike). Both
-engines output `direct·x + bodyMix·resonant`, so the source passes *through*
-the apparatus — before this the output was `sum(modes)` alone and never
-contained the input, which measured as −0.01 envelope correlation on speech.
-The smear's tail (`audioFbDecay`) and level (`audioFbReturn`) are now separate
-knobs; merged, the wash sat ~20× over the direct sound. `audioFollow`
-(design review M8; 0 at rest = the fixed chord, bit-identical, follower
-idle) retunes the chord toward the source's own pitch — only where the
-body rings moves, the source still passes through. `audioBody` selects
-**modal** (48 stretched partials, struck metal) or **comb** (three
-recirculating lines, exactly harmonic, tube/spring) — **the A/B is open and is
-John's call**; don't argue it in code. Two rejected designs live in tags —
-`audio-v1` (spectral sorting, mirrored the pixel-sort grammar) and
-`audio-bakeoff` (the timebase engine, lost on John's ears). Do not resurrect
-either.
+(reworked 2026-08-13 on John's report that two videos sounded alike). The
+body outputs `direct·x + bodyMix·resonant`, so the source can pass
+*through* the apparatus — before this the output was `sum(modes)` alone and
+never contained the input, which measured as −0.01 envelope correlation on
+speech. The smear's tail (`audioFbDecay`) and level (`audioFbReturn`) are
+separate knobs; merged, the wash sat ~20× over the direct sound. **The body
+is modal only, continuously driven** (round 9, 2026-12-06): the comb body,
+the gated exciter and follow (`audioFollow`, round 7) were deleted on
+John's field data, which closes the A/B as modal + continuous — don't
+reopen it. **The resting DEFAULTS are John's gallery settings** (dry 0,
+body amount 2, level 0.75, wobble 0.01). They measure like the pre-rework
+sound (envelope correlation −0.01 on the syllabic probe); that is his call,
+made knowing it — don't "fix" it. Dry is the knob that brings the source
+back, and he plays it. The audio harness still gates the process property
+where the dry path is up (dry 1 / body amount 1 / level 0.25, corr ≥ 0.7).
+Retired designs live in tags — `audio-v1` (spectral sorting, mirrored the
+pixel-sort grammar), `audio-bakeoff` (the timebase engine, lost on John's
+ears) and `pre-round-9` (the tree before round 9's cuts: comb, gated
+exciter, follow, MIDI, span, soft barrier). Do not resurrect any of them
+unprompted.
+
+**It is also John's live-performance instrument** (2026-12-06): he plays
+it by mouse on a shared screen, and the knobs moving on screen are part of
+what the audience sees — which is why there is no MIDI (removed in round
+9). What he rides in a set (mix, dry, wobble; amount, flow and its scale
+and speed, jitter, edges, follow motion) outranks setup. The stranger in
+the gallery or from the store is still the other player. **The balance to
+hold is usability against bloat: cut before adding, and decide cuts from
+what he actually uses.**
 
 **The text mode is built and defaults ON** (`textScramble`, John's call
 2026-08-12 — the decision the proposal deferred to the room): page-wide
@@ -62,62 +76,63 @@ Quick facts:
 - Params live in chrome.storage.local; stored values beat code defaults —
   press the panel's **default** preset after changing DEFAULTS (it is never stored).
   Presets A/B/C (`presets`) are snapshots; a row double-click returns to the last-loaded one (`presetBase`).
-- The panel is an instrument, not a form (rebuilt 2026-08-20): two sections
-  (Video, Audio) behind dividers, sort and feedback knobs filed under
-  **Video** (John's call), typed values that clamp and snap, double-click a
+- The panel is an instrument, not a form (rebuilt 2026-08-20; regrouped
+  around John's field data in round 9, 2026-12-06): two sections (Video,
+  Audio) behind dividers, typed values that clamp and snap, double-click a
   row to restore one parameter, and a hover bubble on everything (nothing
-  at rest). **Video has four groups (sort · feedback · where · engine),
-  Audio three (body · smear · engine), and each effect group holds only
-  its handles** (John's handles round, 2026-10-12): sort
-  = amount · sort by (`sortKey`, round 8: the ordering key; the barrier
-  stays on luma) · direction (`angle`, degrees clockwise from up, a
-  **knob**) · flow · jitter · ribbons — exactly the mixer's eight cells; feedback = the switch · trail · drift
-  pad · blend · blend amount (`feedbackBlend`/`feedbackMix`); where (round
-  8 part 3, group id `gate`) = the gates, each a condition both pixels must
-  meet, stacking, all inert at 0: follow motion (`motionGate`, still gated
-  by feedback — it reads the trail) · edges (`edgeGate`, from the CLEAN
-  frame's edge map) · span (walls along the sort direction) · soft barrier
-  (`barrierSoft`); five effect columns, in view from 1440 px, the lane
-  scrolling sideways at 1280;
-  body = mix · body amount · follow · ring time · drive; smear = the switch · tail ·
-  level · wobble. Everything that shapes rather than
-  steers is in the **engines**, folded by default (Video: clear buffer —
-  `keyframe`, a **trigger** row, a counter the button writes up by one,
-  never in a preset — then sort passes, max res, max videos, the flow's
-  shape, the clear rhythm; Audio: body type,
-  dry, max sources, exciter, comb damp, the smear clears). Gates are keyed,
-  not grouped. **Three control forms the table drives:** **amount** is
-  `threshold` shown inverted (`invert: true`, `toView`/`fromView`; the
-  stored key, presets and MIDI maps stay `threshold`), and **the drift
-  pad** plays `driftX`/`driftY` as one 2-D surface (`pad: 'drift'`,
-  `PADS`), and **the knob** plays `angle` as a rotary (`type: 'knob'`,
-  `wrap: true`: 0–359, wrapping; `settle` in defs.js). **The four chips are the four masters** (video, images, text,
+  at rest). **Video has three effect groups (sort · flow · feedback) and
+  an engine; Audio is one effect with no caption, and an engine.** sort =
+  amount · sort by (`sortKey`: the ordering key; the barrier stays on
+  luma) · jitter · edges (`edgeGate`, from the CLEAN frame's edge map) ·
+  follow motion (`motionGate`, gated by feedback — it reads the trail);
+  flow = direction (`angle`, degrees clockwise from up, a **knob**) · flow
+  · flow scale · flow speed (the last two hide at flow 0); feedback = the
+  switch · trail · drift pad · blend · blend amount
+  (`feedbackBlend`/`feedbackMix`) · clear buffer (`keyframe`, a
+  **trigger** row: a counter the button writes up by one, never in a
+  preset); audio = mix · dry (`audioDirect`) · tail · level · wobble,
+  directly under the Audio header. Four effect columns, in view from
+  1280 px. Everything that shapes rather than steers is in the
+  **engines**, folded by default (Video: ribbons, sort passes, max res,
+  max videos, flow mode, the clear rhythm; Audio: the smear switch, body
+  amount, ring time, drive, max sources, the smear clears — so the smear's
+  gate sits in the fold while tail · level · wobble sit outside it, an
+  accepted trade-off). Gates are keyed, not grouped. **Three control
+  forms the table drives:** **amount** is `threshold` shown inverted
+  (`invert: true`, `toView`/`fromView`; the stored key and presets stay
+  `threshold`), **the drift pad** plays `driftX`/`driftY` as one 2-D
+  surface (`pad: 'drift'`, `PADS`), and **the knob** plays `angle` as a
+  rotary (`type: 'knob'`, `wrap: true`: 0–359, wrapping; `settle` in
+  defs.js). **The four chips are the four masters** (video, images, text,
   audio — text has no knobs). **Gated rows hide**, they do not grey.
   **Labels are the stranger's words, named for the result; keys never
-  change** (storage, MIDI maps, docs), and every tip ends with its key.
-  Rows, groups and hover copy live in `source/panel/defs.js`; **add a row
-  there when you add a param, with its `group`** — the panel harness
-  fails if a stored param has no row, a row has no tip, or a row leaves
-  its group.
+  change** (storage, docs), and every tip ends with its key. Rows, groups
+  and hover copy live in `source/panel/defs.js`; **add a row there when
+  you add a param, with its `group`** — the panel harness fails if a
+  stored param has no row, a row has no tip, or a row leaves its group.
 - **The panel's layout follows its shape, in every home** (2026-10-12):
   the **rail** (one transport line), the **mixer** (a cluster plus the
   effect columns) or the **column**. The strip's frame is always the mixer,
   or the rail when 40 px tall; the window and side panel are the mixer at
   ≥ 900 px wide and 2:1, else the column (the layout value is `mixer`; the
-  strip is a home). The **window** — responsive by shape, remembering its
-  bounds (`panelBounds`) — **is the default home** (John, 2026-10-12, after
-  both were built); the **strip** — a 40 px rail with the CORRUPTION tab, a
-  240 px mixer — is opt-in under *panel lives in*. The default lives in
-  `defs.js`, the service worker and `initStrip`; the harness checks they
-  agree. MIDI is a feature, not the primary mode: its block hides until a
-  device; the window and side panel ask at boot, **the strip only when
-  its MIDI… button is clicked** (the host page's permissions policy
-  answers a frame's request).
+  strip is a home). The **strip** — a 40 px rail with the CORRUPTION tab,
+  a 240 px mixer — **is the default home** (John, 2026-12-06, from
+  performing and the gallery; it was the default first on 2026-10-11 and
+  the window held it in between); the **window** — responsive by shape,
+  remembering its bounds (`panelBounds`) — and the side panel are one
+  choice away under *panel lives in*. The default lives in `defs.js`, the
+  service worker and `initStrip`; the harness checks they agree. **The
+  strip lifts only the END of a document that scrolls** (`createLift` in
+  `strip.js`: guarded root padding + scroll padding, self-checked, restored
+  byte for byte); app shells, fixed footers and sticky bars stay covered.
+  That was measured (`node test/headless.mjs lift`, alone, ~1 min) — no
+  in-page technique moves them without breaking pages, so don't retry
+  transforms, containment or moving the scroll into `<body>`.
 - How both pipelines actually work: [documentation/how-it-works.md](documentation/how-it-works.md).
   Per-knob documentation: [documentation/parameters.md](documentation/parameters.md).
   Site quirks: [documentation/site-notes.md](documentation/site-notes.md).
 - **Version.** `source/manifest.json`'s minor number is the design-review
-  round in progress (0.8.x during round 8), the patch number counts fixes
+  round in progress (0.9.x during round 9), the patch number counts fixes
   inside a round, 1.0.0 is the first release form put in front of
   strangers. Bump with a round's first commit.
 - **Release form is the browser extension** (John, 2026-10-12; options
