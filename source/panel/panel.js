@@ -262,6 +262,7 @@ function buildRow(def) {
     input = document.createElement('input');
     input.type = 'checkbox';
   } else if (def.type === 'select') {
+    row.classList.add('select-row');
     input = document.createElement('select');
     for (const opt of def.options) {
       const o = document.createElement('option');
@@ -1277,7 +1278,11 @@ function writeValueCell(def, v) {
   const el = valueEls[def.key];
   if (!el) return; // a global toggle with no value cell — its renderer draws it
   if (!isNumeric(def)) {
-    el.textContent = fmtValue(def, v);
+    // A select names its own choice: its value cell stays empty, as blank
+    // space beside it (John, 2026-12-07: "the label for the selected item
+    // in the dropdown does not need to stand next to the dropdown since it
+    // already is its own label").
+    el.textContent = def.type === 'select' ? '' : fmtValue(def, v);
     return;
   }
   // Don't reformat a half-typed number under the caret — but a value that

@@ -1943,22 +1943,45 @@ async function tier2() {
     const r = row('sortKey');
     const sel = r.querySelector('select');
     check(
-      'the sort by row is a select heading the Video engine (right under its caption), showing luma at rest',
+      'the sort by row is a select heading the Video engine (right under its caption), showing luma at rest — in the dropdown alone: the value cell beside it is blank',
       !!sel && r.previousElementSibling?.classList.contains('group-cap') && r.closest('.group')?.dataset.group === 'engine' &&
         r.closest('.group')?.dataset.section === 'video' && row('threshold').nextElementSibling === row('temperature') &&
         [...sel.options].map((o) => o.value).join() === 'luma,hue,saturation,red,green,blue' &&
-        sel.value === 'luma' && text(r.querySelector('.value')) === 'luma' && !('sortKey' in store)
+        sel.value === 'luma' && text(r.querySelector('.value')) === '' && r.classList.contains('select-row') && !('sortKey' in store)
     );
     sel.value = 'hue';
     sel.dispatchEvent(new win.Event('input', { bubbles: true }));
     await sleep(60);
-    check('choosing hue stores sortKey "hue" and the value cell follows', store.sortKey === 'hue' && text(r.querySelector('.value')) === 'hue');
+    check('choosing hue stores sortKey "hue"; the dropdown says so and the value cell stays blank', store.sortKey === 'hue' && sel.value === 'hue' && text(r.querySelector('.value')) === '');
     fire(r.querySelector('label'), 'dblclick');
     await sleep(60);
     check('double-clicking sort by puts luma back', store.sortKey === 'luma' && sel.value === 'luma');
     win.chrome.storage.local.set({ sortKey: 'saturation' });
     await sleep(60);
-    check('a sortKey written elsewhere is followed', sel.value === 'saturation' && text(r.querySelector('.value')) === 'saturation');
+    check('a sortKey written elsewhere is followed (by the dropdown; the value cell stays blank)', sel.value === 'saturation' && text(r.querySelector('.value')) === '');
+    // The dropdown is the row's only label for its choice (John, 2026-12-07),
+    // so its longest word must show whole, here and on the blend.
+    {
+      const whole = (k) => {
+        const s = row(k).querySelector('select');
+        const probe = win.document.createElement('span');
+        const cs = win.getComputedStyle(s);
+        probe.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font:${cs.font}`;
+        probe.textContent = [...s.options].map((o) => o.textContent).sort((a, b) => b.length - a.length)[0];
+        win.document.body.appendChild(probe);
+        const need = probe.getBoundingClientRect().width;
+        probe.remove();
+        const r0 = row(k).getBoundingClientRect();
+        const rs = s.getBoundingClientRect();
+        return { ok: rs.width >= need + 14 && rs.right <= r0.right + 0.5, need: Math.round(need), got: Math.round(rs.width) };
+      };
+      const a = whole('sortKey');
+      const b = whole('feedbackBlend');
+      check(
+        `a select is wide enough for its longest word and stays inside its row (sort by ${a.got} px for ${a.need}; blend ${b.got} px for ${b.need}), with nothing written beside it`,
+        a.ok && b.ok && text(row('feedbackBlend').querySelector('.value')) === '' && text(row('flowMode').querySelector('.value')) === ''
+      );
+    }
     // Leave hue for the presets below to capture.
     sel.value = 'hue';
     sel.dispatchEvent(new win.Event('input', { bubbles: true }));

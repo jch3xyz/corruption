@@ -524,6 +524,20 @@ select {
   padding: 3px 4px;
 }
 
+/* A select row's dropdown is its own label (John, 2026-12-07): the value
+   cell beside it is empty, so the dropdown may take the width its longest
+   word needs — "brighter" and "saturation" were cut short in a narrow
+   mixer column — reaching into that blank space and no further than the
+   row. Whatever it does not need stays blank. */
+.row.select-row > select.knob {
+  justify-self: start;
+  width: max-content;
+  min-width: 100%;
+  max-width: calc(100% + 64px);
+  position: relative;
+  z-index: 1;
+}
+
 .btn {
   background: #1e1e24;
   color: #b8b8c0;

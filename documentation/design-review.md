@@ -2215,6 +2215,17 @@ rows wrap into the next column whenever it is unfolded.
   travel (shift 10%) and falls back to one grid step where that would
   snap to the same value, so a press always moves. Every unflagged axis
   is unchanged. Panel suite 469 → 472.
+- **A select row no longer repeats its choice** — landed after the sweep
+  (John, from his phone, on the blend row: "the label for the selected
+  item in the dropdown does not need to stand next to the dropdown since
+  it already is its own label. This space to the right of the dropdown can
+  be left as a blank space"). The value cell of blend, sort by and flow
+  mode stays empty. Because the dropdown is now the only place the choice
+  is written, it takes the width its longest word needs ("brighter" and
+  "saturation" were cut to "brigh…" in a narrow mixer column), reaching
+  into the blank cell and no further than the row. Minimalism bought at
+  no cost to status: the same word was on screen twice. Panel suite
+  472 → 473.
 - **A visual-hierarchy pass for the fresh user** — one headline per
   column, the rest quieter — is being drawn and will be shown to John
   before it is committed.
