@@ -143,9 +143,9 @@ runFieldPass(bundle, …)                only while flowAmount > 0: the flow fie
 runSortPasses(bundle, passes, threshold, streak, opts)    K compare-exchange passes, ping-ponging
    │
 present(bundle, mirrors, angle,        → default framebuffer, bottom-left region, flipped;
-        hue, splitX, splitY,             with mirrors, a split, a hue or a level off 1,
+        splitX, splitY,                  with mirrors, a split or a level off 1,
         gainR, gainG, gainB)             through the output program (2.5a):
-   │                                     fold, then split, then hue, then levels
+   │                                     fold, then split, then levels
 ctx.drawImage(glc.canvas, …fitRect)    same-task copy into the overlay 2D canvas
 ```
 
@@ -157,10 +157,10 @@ accumulator, then sort *on* the accumulator, so sort progress genuinely
 accumulates across frames rather than restarting each frame.
 
 `present` is the only place the **output program** (2.5a: the mirrors'
-fold, the channel split, the hue, the levels) acts: it reads the accumulator and writes
+fold, the channel split, the levels) acts: it reads the accumulator and writes
 the canvas, so nothing above it in the sequence — the composite, the edge
-map, the flow field, the sort — ever sees a folded, split, hue-turned or
-levelled picture, and the next frame starts from the plain one.
+map, the flow field, the sort — ever sees a folded, split or levelled
+picture, and the next frame starts from the plain one.
 
 The edge pass reads `frameTex` — the raw upload, which both paths leave
 untouched (`runReset` copies it, `runComposite` reads it) — never the
@@ -386,9 +386,10 @@ material pools there; with the boundary wandering, a cell near an edge
 trades along one neighbor direction on some passes and the other on the
 rest, so the average motion follows the true angle and ribbons genuinely
 round their curves. Both grammars survive as **`flowMode`** — **paths**
-(16 dithered sectors, the default) and **facets** (8 fixed sectors, no
-dither: the first cut's look, straight faceted runs pooling at anchored
-seams) — kept as peers because John liked both once he saw them. One
+(16 dithered sectors) and **facets** (8 fixed sectors, no dither: the
+first cut's look, straight faceted runs pooling at anchored seams, and
+the resting default since John's sweet spot of 2026-08-12) — kept as
+peers because John liked both once he saw them. One
 field texture, two quantizers in the sort pass.
 Pairs are blocked by the projection `floor(dot(p,v) / (s·|v|²))` — for
 v=(0,1) exactly the old y/s brick — and a pair only trades when both
@@ -495,13 +496,16 @@ the default 64 passes runs about 3.5 complete cycles per frame. Long strides
 move pixels far, fast; the stride-1 passes settle local order. This is the
 "partial bitonic" shape: locally sorted, globally streaky.
 
-### 2.5a The output program: the fold, the split, the hue, the levels
+### 2.5a The output program: the fold, the split, the levels
 
-`gl/shaders/output.js`, round 10 (the levels, round 11). Four things are
+`gl/shaders/output.js`, round 10 (the levels, round 11). Three things are
 done to the finished picture on the way to the canvas, in this order: the
-**fold** (mirrors → kaleidoscope), the **channel split**, the **hue**, the
-**levels**. Each is its own uniform-flagged branch; with all four at rest
-the program is not used.
+**fold** (mirrors → kaleidoscope), the **channel split**, the **levels**.
+Each is its own uniform-flagged branch; with all three at rest the
+program is not used. (Round 10 also put a **hue** here, a rotation about
+the grey axis between the split and the levels; it was removed in round
+11 — John, 2026-12-07: "I don't like the hue knob after all, we can get
+rid of it. I like the RGB sliders.")
 
 **The fold.** A mirror and a kaleidoscope are one
 mechanism — **N mirror lines through the frame's centre** — so one
@@ -572,39 +576,21 @@ mark (unlike `driftX`, nothing has to be played mirrored). Two decisions:
 - **Past the edge it bounces back**, with the same mirrored repeat as the
   fold: never black, never the clamped edge texel.
 
-**The hue** (`hueShift`). Every colour turned about the grey axis
-(1, 1, 1) of RGB, by a `mat3` built on the CPU (`hueMatrix` in
-pipeline.js — no trig in the shader):
-
-```
-M = cos·I + (1 − cos)/3·J + sin/√3·K        J all ones, K = [0 −1 1; 1 0 −1; −1 1 0]
-```
-
-Rows and columns each sum to 1, so grey stays grey and R+G+B is kept. At
-120° and 240° M is a pure channel permutation — at 120 red → green → blue →
-red — and the CPU writes it as exact 0s and 1s, so those two are channel
-swaps to the bit (tier 0: 0/255). In round 10 this one knob stood in for
-a colour channel mixer, which would be nine; round 11 put the levels
-beside it. Between the swaps a saturated colour can leave the cube and
-clamps. It is applied to the assembled colour, so the split's fringes turn
-with everything else (only the levels come after); and with no mirrors and
-no split it reads the pixel's own uv, so the hue alone resamples nothing.
-
 **The levels** (`gainR`, `gainG`, `gainB`; round 11, John: "I'd rather
-have access to the RGB in some way", then "Beside hue"). How much red,
-green and blue reaches the screen, each 0–2, 1 = as it is: a per-channel
-multiply by `uGain`, then the clamp. **Last**, after the hue, so each
-fader is the channel you see: with the hue at 120, red at 0 takes away
-what is red on screen (the source's blue), not what was red in the
-source. A channel at 1 is multiplied by exactly 1.0 and comes through bit
+have access to the RGB in some way", then "Beside hue", and then, the
+hue gone, "I like the RGB sliders"). How much red, green and blue reaches
+the screen, each 0–2, 1 = as it is: a per-channel multiply by `uGain`,
+then the clamp. **Last**, after the split, so each fader is the channel
+you see: with the channels split, red at 0 takes away the displaced red
+image too. A channel at 1 is multiplied by exactly 1.0 and comes through bit
 for bit; at 0 it is exactly 0.
 
-With no mirrors, no split, hue 0 and the levels at 1/1/1 the output
-program is not used at all: `present` draws with the passthrough program,
-same uniforms as ever, so the resting picture is bit-identical. With the
-hue on, the fold's kept wedge is still the pixel's own uv (tier 0: the
-hue-turned plain picture, bit for bit). Stills take all four through the
-same `present`, and a change to any of the eight keys re-renders them
+With no mirrors, no split and the levels at 1/1/1 the output program is
+not used at all: `present` draws with the passthrough program, same
+uniforms as ever, so the resting picture is bit-identical. With the
+levels on, the fold's kept wedge is still the pixel's own uv (tier 0: the
+levelled plain picture, bit for bit). Stills take all three through the
+same `present`, and a change to any of the seven keys re-renders them
 (`effectKeys` in the registry).
 
 ### 2.6 The overlay
