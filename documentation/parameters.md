@@ -34,7 +34,9 @@ the panel, **the hue was removed** ("I don't like the hue knob after all…
 I like the RGB sliders"), and sort and flow were regrouped on his word:
 jitter below follow motion, **ribbons and sort passes back in sort**
 under it, and **flow mode at the top of flow** — the Video engine is
-setup alone again.
+setup alone again. Then, playing that build, two more pads: **ribbons ·
+passes** under jitter and **scale · speed** under direction · curl (each
+with a log axis across), and **flow mode moved to the foot of flow**.
 
 | Param | Panel label | Default | Range | What it does |
 |---|---|---|---|---|
@@ -47,14 +49,14 @@ setup alone again.
 | `edgeGate` | edges | **0** | −1…1 | Where the sort may happen, by the picture's own edges (John: an automatic mask from the video that stacks with follow motion — "sounds fun"). An **edge map** is rendered each frame from the **clean** frame, never the sorted buffer (Sobel on luma, ÷ 8 × 4, clamped: a hard black/white edge reads 1, a 1/32-per-pixel gradient ~0.12, flat colour 0). Real footage almost all reads 0–0.25 on that map, so **since round 11 the stored value is rescaled onto that band** (`edgeGateUniform` in `pipeline.js`; John, 2026-12-07: the range was "too large" — past ~0.1 "almost as if the entire glitch effect has turned off", and the left half indistinguishable from 0). **Right of centre (s = the stored value)**: a pair trades only where both members — and the span midpoint — read at least 0.25·s²: fills drop out first, until at full right only outlines over 0.25 shred. **Left of centre (s = its size)**: only where they read at most 0.25·(1 − s)²: just left of 0 only edges over ~0.25 hold, and at full left only perfectly flat texels trade. `EDGE_GATE_SPAN` 0.25 and `EDGE_GATE_CURVE` 2 are a by-eye calibration for John; the shader is unchanged. Before round 11 the stored value went straight to the shader (right: at least g; left: at most 1 + g), which put all the right half's action in 0…~0.1 and none of the left's before ~−0.75 — **a value stored before round 11 means something stronger now.** **0 = everywhere**, bit-identical, and no edge pass runs. Stacks with follow motion and the barrier. A permutation at every value (harness-pinned). Shapes images too. |
 | `motionGate` | follow motion | **0** | 0–0.5 (step 0.005) | *Video only, feedback on or off* (since round 11; John, 2026-12-07: "Yes, decouple it."). Its row sits in **sort** beside edges since round 9 — in feedback until round 8 part 3, then in the *where* group until that dissolved; until round 11 it hid with feedback off, because the motion reading it needs was only computed inside the feedback composite. A pair may only trade when BOTH members' motion trail clears this, so damage stays strictly inside what the transmission itself is changing: action smears, stillness holds and heals. The trail decays ~1 s; each keyframe floods it hot, so a reset briefly sorts everywhere before confinement returns. 0 = sort regardless of motion. **With feedback off** and the gate above 0, each frame is a clean copy that also carries the motion trail (`runMotionCopy`: the composite run as a wire, RGB bit for bit a reset); a fresh bundle resets first, so frame one never reads an empty previous frame as motion; at 0 the job resets as it always did. Raising it from 0 there starts with the whole picture sorting, then contracts onto what moves in under a second (a reset writes alpha 1, as the feedback keyframe does). Hides only with the video chip off; stills have no motion to follow. **0–0.5 since round 11** (John, 2026-12-07: "pretty much never useful to raise it above ~.5, most of the time it's operating ~0-0.25"): half the old travel at twice the resolution. |
 | `temperature` | jitter | **0** | 0–0.5 | Fraction of pair-verdicts inverted per pass. The sort simmers at its equilibrium instead of settling into it: ribbons boil at their edges and the picture never comes to rest. Applies in straight sort and feedback alike; barriers still hold (the boil stays inside bright spans). 0.5 = a pure random walk, no net sorting. Right under amount from the handles round; **since round 11 below the two gates** (John, 2026-12-07, after trying the panel: "Jitter can move below 'follow motion'"), heading what the sort does to its ribbons — how much they boil, how far they run, how settled they get. |
-| `streak` | ribbons | **256** | 1–256 | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob. A sort handle from the handles round (2026-10-12) until round 9, when John's field data (2026-12-06: he never plays it) filed it in the engine; **back in sort since round 11, under jitter** (John, 2026-12-07, after trying the panel: "Take 'Ribbons' and 'Sort Passes' out of the engine and put them back in the sort column underneath Jitter"). Answers to the mediums. 1 = classic single-step odd-even. Shapes images too. |
-| `passes` | sort passes | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles. In the engine until round 11; **since then the sort column's last row**, under ribbons (the same word of John's), and like its neighbours it hides with both mediums off. Shapes images too. |
+| `streak` | ribbons · passes (pad), x — *ribbons* | **256** | 1–256 (a log axis on the pad) | Longest compare-exchange stride (rounded down to a power of two). Directly sets how far pixels can travel per frame — the ribbon-length knob. A sort handle from the handles round (2026-10-12) until round 9, when John's field data (2026-12-06: he never plays it) filed it in the engine; **back in sort since round 11, under jitter** (John, 2026-12-07, after trying the panel: "Take 'Ribbons' and 'Sort Passes' out of the engine and put them back in the sort column underneath Jitter"). Answers to the mediums. **The x of the ribbons · passes pad since later in round 11** (`PADS.weave`; John, the same day: "Can you put ribbons and sort passes together on an XY pad?"), field `r`: right = longer ribbons. The axis is logarithmic (`curve: 'log'`): the engine rounds to a power of two anyway, so each doubling gets the same travel (an eighth of the pad) and the middle is 16, not 128; storage, presets and the typed field stay plain integers. At the rest (256, 64) the dot is in the pad's top-right corner. 1 = classic single-step odd-even. Shapes images too. |
+| `passes` | ribbons · passes (pad), y — *sort passes* | **64** | 0–64 | Sort passes per frame. A full 256→1 stride ladder is 18 passes, so 64 runs ~3.5 settling cycles; **0 = no sort** (the pad's bottom edge). In the engine until round 11; then back in sort under ribbons (the same word of John's), and **since later in round 11 the y of the ribbons · passes pad** (`PADS.weave`, field `p`, linear): up = more fully sorted, at more cost to the graphics card. The pad is the sort column's last row and, like its neighbours, hides with both mediums off. Shapes images too. |
 | **Video · flow** (round 9) | | | | |
-| `flowMode` | flow mode | **facets** | paths / facets | Two quantizers, both kept (John liked both; facets is his resting pick). **facets**: 8 fixed sectors, no dither — straight runs inside each patch, pooling at anchored seams where the field bends. **paths**: 16 sectors, boundary dithered per pass — seams wander, material rounds curves, ribbons meander. Also the direction's quantizer with curl at 0 (facets turns the sort in 45° steps, paths glides; see `angle`). **The flow column's first row since round 11** (John, 2026-12-07, after trying the panel: "Bring 'flow mode' out of the engine back to the flow column at the top of it"); it was in the engine from the handles round. **No gate of its own any more**: in the engine it hid at curl 0 unless the direction was off 0; above the pad, a row that came and went would move the pad under the hand, so it stays whenever video or images are on and its tip says when it changes nothing (curl 0 with the direction on a multiple of 45°). A select: nothing is written beside the dropdown. |
-| `angle` | direction · curl (polar pad), bearing — *direction* | **0** | 0–359°, wraps | Which way the sort climbs, in degrees **clockwise on screen from up**: **0 = up** (the classic: the higher key climbs to the top, bit for bit), **90 = right**, **180 = down**, **270 = left** (round 8 part 2). Applied *after* the flow field: added to the field's own angle before it is quantized, so with flow on the whole streamline pattern turns, at any flow amount. With flow off every pixel shares one direction through the same quantizer the flow mode uses — **facets** turns the sort in 45° steps (30 and 44 are the same picture), **paths** glides (16 sectors under the per-pass jitter, so the one direction dithers between neighbours and the average climb follows the true angle — measured 29° and 58° for 30 and 60). So `flowMode` matters with flow at 0 once the direction is off 0 (its row, at the top of the flow column since round 11, is always in reach). **Since round 11 the bearing of the direction · curl pad** (`PADS.aim`, the first polar pad, below; John, 2026-12-07: "Flow direction is nice, it would be better as an XY pad"): the dot's bearing from the centre is the direction. It was the panel's first **knob**, round 8 part 2 to round 10. A typed value (the `°` field) wraps rather than clamps (450 → 90, −30 → 330). Every angle is a permutation (harness-pinned). Shapes images too. |
+| `flowMode` | flow mode | **facets** | paths / facets | Two quantizers, both kept (John liked both; facets is his resting pick). **facets**: 8 fixed sectors, no dither — straight runs inside each patch, pooling at anchored seams where the field bends. **paths**: 16 sectors, boundary dithered per pass — seams wander, material rounds curves, ribbons meander. Also the direction's quantizer with curl at 0 (facets turns the sort in 45° steps, paths glides; see `angle`). In the engine from the handles round; in round 11 (John, 2026-12-07, after trying the panel: "Bring 'flow mode' out of the engine back to the flow column at the top of it") it headed the flow column, and later the same day (John, playing that build: "And move 'flow mode' below 'flow speed'") **it is the flow column's last row**, under the scale · speed pad. **No gate of its own any more**: in the engine it hid at curl 0 unless the direction was off 0; at the top, a row that came and went would have moved the pad under the hand, so it was ungated, and at the foot it stays ungated because it still does something at curl 0 off the 45° multiples. It is shown whenever video or images are on, and its tip says when it changes nothing (curl 0 with the direction on a multiple of 45°). At curl 0 the scale · speed pad above it hides, so it sits right under the direction · curl pad. A select: nothing is written beside the dropdown. |
+| `angle` | direction · curl (polar pad), bearing — *direction* | **0** | 0–359°, wraps | Which way the sort climbs, in degrees **clockwise on screen from up**: **0 = up** (the classic: the higher key climbs to the top, bit for bit), **90 = right**, **180 = down**, **270 = left** (round 8 part 2). Applied *after* the flow field: added to the field's own angle before it is quantized, so with flow on the whole streamline pattern turns, at any flow amount. With flow off every pixel shares one direction through the same quantizer the flow mode uses — **facets** turns the sort in 45° steps (30 and 44 are the same picture), **paths** glides (16 sectors under the per-pass jitter, so the one direction dithers between neighbours and the average climb follows the true angle — measured 29° and 58° for 30 and 60). So `flowMode` matters with flow at 0 once the direction is off 0 (its row, in the flow column since round 11 and at its foot since later that day, is always in reach). **Since round 11 the bearing of the direction · curl pad** (`PADS.aim`, the first polar pad, below; John, 2026-12-07: "Flow direction is nice, it would be better as an XY pad"): the dot's bearing from the centre is the direction. It was the panel's first **knob**, round 8 part 2 to round 10. A typed value (the `°` field) wraps rather than clamps (450 → 90, −30 → 330). Every angle is a permutation (harness-pinned). Shapes images too. |
 | `flowAmount` | direction · curl (polar pad), radius — *curl* | **0.5** | 0–1 | **The resting state flows** (John's sweet spot, 2026-08-12). 0 = the classic vertical grammar, bit-identical. Up = sorting follows a slowly morphing **curl-noise flow field**: ribbons meander and curl along streamlines instead of climbing columns. Directions quantize to 16 sectors with a per-pass dithered boundary, so material rounds curves instead of pooling at fixed seams. Still a permutation — nothing added, nothing lost, harness-pinned. **Every element draws its own seed, rerolled when its content changes** (a new video in YouTube's reused player is new content): pattern, phase, morph rate, swirl size, and handedness all differ per medium — no two screens show the same corruption, and no knob controls this (it is identity, not a parameter). **Labelled curl since round 11** (John, 2026-12-07: "I always get confused on what it actually does… call it 'Curl'"); it was *flow*. Only this row: the group, flow scale, flow speed and flow mode keep their names (John: "Flow scale and Flow speed still make sense to me"), and the key is unchanged. **The radius of the direction · curl pad since round 11, read inward**: the dot's distance from the centre is 1 − curl, so the rim is curl 0 (the sort runs straight the way the bearing points) and the centre is curl 1 (all current); at rest (0.5) the dot sits halfway up. Within a small dead centre the bearing is held and curl snaps to 1. **The field** (round 11, `73e97de`; John on flow scale: "a uniform almost tiled flow field"): two octaves of value noise, each now sampled in its own rotated frame (31° and −22°) through a slow domain warp (about ±0.9 cell, 0.22 waves per cell), so at a high flow scale the swirls no longer stand in rows and columns; before it both octaves sat on lattices square to the frame. Seeds, the curl step, the encoding and amount 0 = exact vertical are unchanged. |
-| `flowScale` | flow scale | **2.5** | 1–12 | *Flow only.* **A handle in the flow group since round 9** (John, 2026-12-06: flow scale and speed are "impactful enough to be in the main controls"), right under the curl it answers to (the direction · curl pad since round 11: it hides with the point at the rim). Noise cells across the frame: higher = tighter, busier swirls; lower = broad sweeping currents. Since round 11 the cells no longer line up into a grid at high values (see `flowAmount`); a few stretched channels where the warp squeezes cells are John's to judge on footage. |
-| `flowSpeed` | flow speed | **0.045** | 0–0.2 | *Flow only.* A handle in the flow group since round 9, with flow scale. How fast the field morphs (streamlines re-carve in place rather than marching). 0 = frozen geometry — flow without evolution. |
+| `flowScale` | scale · speed (pad), x — *flow scale* | **2.5** | 1–12 (a log axis on the pad) | *Flow only.* **A handle in the flow group since round 9** (John, 2026-12-06: flow scale and speed are "impactful enough to be in the main controls"), right under the curl it answers to (the direction · curl pad since round 11: it hides with the point at the rim). Noise cells across the frame: higher = tighter, busier swirls; lower = broad sweeping currents. **The x of the scale · speed pad since later in round 11** (`PADS.swirl`; John: "Might as well continue the theme and combine flow scale and flow speed into an XY pad"), field `sc`, the def's label kept ("Flow scale and Flow speed still make sense to me"). The axis is logarithmic (`curve: 'log'`): he plays it low, and by ratio 1–4 is about half the pad instead of a quarter; the middle is √12 ≈ 3.5 on the 0.5 grid. Storage, presets and the typed field stay plain numbers. Both its keys answer to curl, so the pad hides whole at curl 0. Since round 11 the cells no longer line up into a grid at high values (see `flowAmount`); a few stretched channels where the warp squeezes cells are John's to judge on footage. |
+| `flowSpeed` | scale · speed (pad), y — *flow speed* | **0.045** | 0–0.2 | *Flow only.* A handle in the flow group since round 9, with flow scale; **the y of the scale · speed pad since later in round 11** (`PADS.swirl`, field `sp`, linear). How fast the field morphs (streamlines re-carve in place rather than marching). 0 = frozen geometry — flow without evolution (the pad's bottom edge). At the rest (2.5, 0.045) the dot sits in the pad's lower left. |
 | **Video · feedback** | | | | |
 | `feedbackVideo` | feedback | **on** | on/off | Temporal feedback on videos — **the resting state** (John, 2026-08-12; previously off): smear accumulates, drifts, decays, clears at slow 30–60 s keyframes. Off = straight per-frame pixel sorting. |
 | `decay` | trail | **0.81** | 0.8–0.999 | *Video feedback only.* Accumulator retention per frame. Higher = smear lingers longer. |
@@ -375,7 +377,8 @@ is a jump target (`#section-video`, `#section-audio`).
 
 **Groups: the handles, then the engine** (2026-10-12, design review M4/M8;
 redrawn in round 9; in round 11 three rows filed in the engines, three
-pads made, and then three rows brought back out). The effect you can see or hear comes first and the
+pads made, then three rows brought back out and two of them, with two
+more, made into two more pads). The effect you can see or hear comes first and the
 setup folds away. Since the **handles round** (John, 2026-10-12) an effect
 group holds only its handles — controls named for what they do — and
 whatever shapes rather than steers is filed in the engine. **Round 9 (John's
@@ -385,13 +388,15 @@ the groups around what he actually plays:
 - **Video** — **sort** (amount, then the two gates: edges, which shapes
   images too, and follow motion, video only — feedback on or off since
   round 11, hidden only with the video chip off; each gate a condition
-  both pixels must meet, and they stack; then jitter, ribbons and sort
-  passes, how the ribbons boil, run and settle), **flow** (**flow mode**,
-  facets or paths, always in view while a medium is on; then the
-  **direction · curl** polar pad — since round 11; direction was a knob
-  and curl a slider — then flow scale and flow speed; scale and speed hide
-  at curl 0, the point at the rim, directly under the pad that brings them
-  back), **feedback** (its own switch, then trail,
+  both pixels must meet, and they stack; then jitter, how the ribbons
+  boil; last the **ribbons · passes** pad, how far they run (across, a
+  log axis) and how settled they get (up; the bottom edge is no sort)),
+  **flow** (the **direction · curl** polar pad — since round 11;
+  direction was a knob and curl a slider — then the **scale · speed**
+  pad, flow scale across on a log axis and flow speed up, which hides
+  whole at curl 0, the point at the rim, directly under the pad that
+  brings it back; last **flow mode**, facets or paths, always in view
+  while a medium is on), **feedback** (its own switch, then trail,
   blend and blend amount), **transform** (round 10: the picture's geometry — the
   **drift** pad, moved here from feedback, and the **zoom · twist** pad,
   which move the trail each frame and are feedback keys, so they hide with
@@ -424,7 +429,13 @@ the groups around what he actually plays:
   passes came back to sort ("put them back in the sort column underneath
   Jitter") — so round 9's "he never plays it" no longer holds for
   ribbons; he asked for it — and flow mode came out of the engine to head
-  flow ("at the top of it").
+  flow ("at the top of it"). Then, playing that build: ribbons and sort
+  passes became one pad ("Can you put ribbons and sort passes together on
+  an XY pad?"), flow mode went to the foot of flow ("And move 'flow mode'
+  below 'flow speed'"), and flow scale and flow speed became one pad
+  ("Might as well continue the theme and combine flow scale and flow
+  speed into an XY pad"). He also asked to split dry · wash back into two
+  sliders and cancelled it before it merged: "I like the pad".
 - **Audio** — **one effect, no group caption, three rows since round
   11**: mix (the whole-sound wet/dry, a slider, the master), the **dry ·
   wash** pad (x = **dry**, the source let through the process — up from
@@ -451,8 +462,9 @@ engine is one click away, and the row count in view is what the round was
 for.
 
 In the mixer the effect columns fit their eight lane cells: sort 8 (the
-Video header, the caption, six rows — all eight), flow 6 (caption, flow
-mode, the direction · curl pad's two cells, flow scale, flow speed),
+Video header, the caption, four rows and the ribbons · passes pad's two
+cells — all eight), flow 6 (caption, the direction · curl pad's two
+cells, the scale · speed pad's two cells, flow mode; at curl 0, 4),
 feedback 5 (caption, switch, trail, blend, blend amount), transform 6
 (caption, two pads of two cells each, mirrors — 7 with mirror angle,
 while there are mirrors), colour 6 (caption, the split pad's two cells,
@@ -476,9 +488,12 @@ panel furniture outside `DEFAULTS` like `tooltips`.
 
 **Four control forms beyond the slider, all driven by the control table**
 (the handles round, 2026-10-12; the knob, round 8 part 2; the polar pad,
-round 11). Six pads in all (`PADS`): drift, spin (zoom · twist) and split
+round 11). Eight pads in all (`PADS`, in its order: weave, aim, swirl,
+drift, spin, split, voice, warble): drift, spin (zoom · twist) and split
 from rounds 8–10, and round 11's aim (direction · curl, polar), voice
-(dry · wash) and warble (wobble):
+(dry · wash), warble (wobble), weave (ribbons · passes) and swirl
+(scale · speed). Three axes are logarithmic (`curve: 'log'`): `streak`,
+`flowScale`, `audioFbWobbleRate`:
 
 - **amount** — an inverted view. `threshold` ran against "more" (lower
   sorted more), so its def carries `invert: true` and the row is played
@@ -543,6 +558,20 @@ from rounds 8–10, and round 11's aim (direction · curl, polar), voice
   is logarithmic — a def flag, `curve: 'log'`, read by the pad through
   `logValue`/`logFrac` in defs.js; storage and the typed field stay in Hz,
   and an arrow moves 1% of the travel or one grid step, whichever moves.
+- **the ribbons · passes and scale · speed pads** (later in round 11) —
+  `PADS.weave` (x = `streak`, y = `passes`, fields `r` and `p`), the sort
+  column's last row, and `PADS.swirl` (x = `flowScale`, y = `flowSpeed`,
+  fields `sc` and `sp`), between the direction · curl pad and flow mode.
+  No new pad code: an entry in `PADS` and each x axis flagged `curve:
+  'log'`. Ribbons by ratio because the engine rounds it to a power of
+  two (each doubling an eighth of the travel, the middle 16); flow scale
+  because John plays it low (1–4 about half the pad, the middle 3.5).
+  The cross is the bottom-left corner on both; the bottom edge is no sort
+  on the one and frozen shapes on the other. On ribbons' integer grid an
+  arrow is one step near the bottom and 1% of the travel near the top
+  (256 ← lands on 242); on flow scale's 0.5 grid 1% is always under a
+  step, so every press is a half. The weave answers to the mediums; both
+  swirl keys answer to curl, so it hides whole at curl 0.
 - **the polar pad** (round 11) — `polar: true` in `PADS`, so far one:
   **direction · curl** (`PADS.aim`, fields `°` and `c`). The same footprint,
   round, read by bearing and distance rather than across and up: **x is
@@ -605,10 +634,10 @@ Feedback off hides every feedback knob beneath the *feedback* switch, which
 stays as the group's header — and clear buffer and the clear timings in
 the engine with them (follow motion no longer, since round 11: it answers
 to the video chip); curl at 0 (the polar pad's rim)
-hides flow scale and flow speed directly under the pad (flow mode, above
-the pad since round 11, does not hide: a row that came and went there
-would move the pad under the hand, so its tip says when it changes
-nothing instead; a demoted row can still be hidden twice, by the fold
+hides the scale · speed pad whole, directly under it, and flow mode — the
+column's last row, ungated since round 11 — rises to sit right under the
+polar pad (it does not hide: it still steps or glides the direction at
+curl 0, so its tip says when it changes nothing instead; a demoted row can still be hidden twice, by the fold
 and by its gate, as clear buffer is); smear off hides the wobble pad and locks the dry · wash pad's wash
 axis (the pad stays for dry; a pad hides only when both its keys are
 gated, round 11), and hides tail and smear clear in the engine, though

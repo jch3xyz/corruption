@@ -83,8 +83,8 @@ Quick facts:
   Presets A/B/C (`presets`) are snapshots; a row double-click returns to the last-loaded one (`presetBase`).
 - The panel is an instrument, not a form (rebuilt 2026-08-20; regrouped
   around John's field data in round 9, 2026-12-06; pruned and padded on
-  his notes as a fresh user in round 11, 2026-12-07, then regrouped on
-  his word after he tried it): two sections (Video,
+  his notes as a fresh user in round 11, 2026-12-07, then regrouped and
+  padded further on his word as he played it): two sections (Video,
   Audio) behind dividers, typed values that clamp and snap, double-click a
   row to restore one parameter, and a hover bubble on everything (nothing
   at rest). **Video has five effect groups (sort · flow · feedback ·
@@ -95,14 +95,18 @@ Quick facts:
   `edgeGateUniform` in `pipeline.js`, round 11) · follow motion
   (`motionGate`, 0–0.5, video only — feedback on or off since round 11:
   with feedback off the frame is `runMotionCopy`, a reset with the motion
-  trail in alpha) · jitter · ribbons (`streak`) · sort passes (back from
-  the engine, round 11, at John's ask); flow = flow mode (`flowMode`,
-  facets/paths, at the top since round 11 and never gated on curl — a row
-  that came and went there would move the pad under the hand) · the
+  trail in alpha) · jitter · the **ribbons · passes** pad (`streak`
+  across on a log axis, middle 16; `passes` up, bottom edge = no sort;
+  back from the engine, round 11, at John's ask, then one pad); flow = the
   **direction · curl** polar pad (`angle`,
   degrees clockwise from up, on the bearing; `flowAmount`, labelled
   *curl*, on the radius read inward: distance from the centre = 1 − curl)
-  · flow scale · flow speed (the last two hide at curl 0, the rim);
+  · the **scale · speed** pad (`flowScale` across on a log axis, middle
+  3.5; `flowSpeed` up, bottom edge = frozen; hides whole at curl 0, the
+  rim; the defs keep the labels flow scale / flow speed) · flow mode
+  (`flowMode`, facets/paths, at the foot since round 11 and never gated
+  on curl — at curl 0 it rises to sit under the polar pad, which never
+  moves);
   feedback = the switch · trail · blend · blend amount
   (`feedbackBlend`/`feedbackMix`); transform (round 10) = how the
   trail moves each frame, two pads: drift (`driftX`/`driftY`) and zoom ·
@@ -135,8 +139,11 @@ Quick facts:
   gated. **Four control forms the table drives:** **amount** is
   `threshold` shown inverted (`invert: true`, `toView`/`fromView`; the
   stored key and presets stay `threshold`), **a pad** plays two keys as
-  one 2-D surface (`pad:`, `PADS`: drift, spin, split, voice (dry · wash)
-  and warble (wobble); **`driftX` is `invert: true` too** — a positive
+  one 2-D surface (`pad:`, `PADS`: weave (ribbons · passes), swirl
+  (scale · speed), drift, spin, split, voice (dry · wash) and warble
+  (wobble); three axes are `curve: 'log'` — `streak`, `flowScale`,
+  `audioFbWobbleRate` — laid out by ratio, stored and typed as plain
+  numbers; **`driftX` is `invert: true` too** — a positive
   stored driftX carries the trail LEFT, so the pad plays −driftX to keep
   right on the pad right on the picture; tier 0 pins the sense), **the
   polar pad** (`polar: true`, so far `PADS.aim`, direction · curl: x on

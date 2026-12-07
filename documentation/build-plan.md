@@ -39,7 +39,8 @@ no build step — "Load unpacked" points at `source/`.
 
 **Handoff, 2026-12-07 (round 11, the fresh user).** Branch `round-11`,
 the sweep's nine commits, its docs, then three more once John had tried
-the panel; nothing pushed. Version **0.11.1**. John's notes on every
+the panel and three more while he played that build; nothing pushed.
+Version **0.11.2**. John's notes on every
 control outside the engines, "from the perspective of a fresh user" ("I
 wish there were fewer things to look at and more visual hierarchy"), and
 first: "It's still not lifting the page above it." **The lift had never
@@ -58,18 +59,23 @@ flow field lost its grid** (a domain warp). **The smear's wobble has a
 rate.** **Three pads**: direction · curl (the first polar pad), dry ·
 wash, wobble rate × depth — the rate on a **log axis**. A select row no
 longer repeats its choice beside the dropdown. **Regrouped on his word
-after trying it:** sort = amount · edges · follow motion · jitter ·
-ribbons · sort passes; flow = flow mode (ungated) · the direction · curl
-pad · flow scale · flow speed; the Video engine is setup alone, one
-column. Net of the round: face rows 25 → 25, pads 3 → 6, stored params
-49 → 52 — sliders traded for pads, not a smaller panel. Suites at head
-`b052503` (headless): visual 134/134, panel 482/482, strip 90/90, text
+after trying it, then two more pads while playing it:** sort = amount ·
+edges · follow motion · jitter · the ribbons · passes pad; flow = the
+direction · curl pad · the scale · speed pad · flow mode (ungated, at
+the foot); the Video engine is setup alone, one column. Ribbons and flow
+scale ride **log axes** like the wobble rate. He asked to split dry ·
+wash back into two sliders and cancelled it before it merged ("I like
+the pad"). Net of the round: face rows 25 → 23, pads 3 → 8, stored
+params 49 → 52 — two rows smaller, more than half the face's parameters
+on pads, and a pad is still two things to learn. Suites at head
+`8891468` (headless): visual 134/134, panel 505/505, strip 90/90, text
 35/35, audio 33/33. **Open:** visual hierarchy — a proposal was built,
 tried and declined for now ("we'll ideate on visual hierarchy later"),
 kept on branch `proposal/hierarchy-round-11`; the docked window
 (unanswered); automation (deferred); and the by-eye and by-ear items —
-the edges constants, the flow field on footage, the pads' flagged calls,
-the wobble rate. Full record in `design-review.md` (Round 11). Next:
+the edges constants, the flow field on footage, the pads' flagged calls
+(the two newest not yet reported on), the wobble rate. Full record in
+`design-review.md` (Round 11). Next:
 John's real-Chrome pass on the checklist's round-11 items.
 
 **Handoff, 2026-12-06, later the same day (round 10, the first
@@ -727,10 +733,37 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   under the hand; its tip says when it changes nothing); `ANGLE_TOO` is
   gone. Ribbons had gone to the engine in round 9 because he never
   played it; he asked for it back. Face rows 22 → 25. Version 0.11.1.
-  Net of the round: face rows 25 → 25, pads 3 → 6, stored params 49 →
-  52. Suites at `b052503` (headless, all together on the merged tree):
-  visual 134/134, panel 482/482, strip 90/90, text 35/35, audio 33/33.
-  Not verified: real Chrome beyond John's own brief try between commits.
+  Suites at `b052503`: visual 134, panel 482, strip 90, text 35, audio
+  33. Then, playing that build: (14) `d493cbc` **ribbons · passes is
+  one pad** (John: "Can you put ribbons and sort passes together on an
+  XY pad?") — `PADS.weave` under jitter in the two rows' cells: `streak`
+  across on a log axis (`curve: 'log'`: the engine rounds ribbons down to
+  a power of two, so each doubling gets an eighth of the travel; the
+  middle is 16), `passes` up, linear, the bottom edge no sort; at his
+  resting 256 / 64 the dot is in the top-right corner. Seven pads; face
+  rows 25 → 24. Panel 482 → 492. (15) **the dry · wash split,
+  cancelled** — "re-separate 'dry' and 'wash' into 2 separate sliders.
+  Wash should be under Dry", then, before it merged: "Cancel the
+  dry-wash change, I like the pad". Started in a worktree and discarded;
+  nothing reached the branch. (16) `7d6a4ab` **flow mode to the foot of
+  the flow column** (John: "And move 'flow mode' below 'flow speed'.";
+  merged before (14)) — still ungated; at curl 0 it sits right under the
+  direction · curl pad, which never moves. Panel 482, rewritten checks.
+  (17) `8891468` **scale · speed is one pad** (John: "Might as well
+  continue the theme and combine flow scale and flow speed into an XY
+  pad") — `PADS.swirl` between the aim pad and flow mode: `flowScale`
+  across on a log axis (he plays it low; 1–4 is about half the pad, the
+  middle 3.5), `flowSpeed` up, linear, the bottom edge frozen; both keys
+  still gated on curl, so the pad hides whole at curl 0; the defs keep
+  the labels flow scale / flow speed, the fields captioned `sc` / `sp`.
+  Neither pad needed new pad code: a `PADS` entry and the log flag. Eight
+  pads; face rows 24 → 23. Version 0.11.2. Panel 492 → 505.
+  Net of the round: face rows 25 → 23, pads 3 → 8 (weave, aim, swirl,
+  drift, spin, split, voice, warble), three log axes (`streak`,
+  `flowScale`, `audioFbWobbleRate`), stored params 49 → 52. Suites at
+  `8891468` (headless, all together on the merged tree): visual 134/134,
+  panel 505/505, strip 90/90, text 35/35, audio 33/33.
+  Not verified: real Chrome beyond John's own tries between commits.
   How
   it was done: Opus agents for the mechanical parts, a Fable agent for
   the pads, each feature in its own worktree, squash-merged one per
@@ -765,10 +798,13 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   motion) — deferred, not rejected: "we'll address potential automation
   features later"; (16) **the pads' flagged calls**, the building agent's
   for him to overrule — the needle on the polar pad, the dead centre
-  snapping curl to 1, the captions `°`/`c`, `d`/`w`, `r`/`d`, dry · wash
+  snapping curl to 1, the captions `°`/`c`, `d`/`w`, `r`/`d` (and since
+  `d493cbc` / `8891468`, `r`/`p` and `sc`/`sp`), dry · wash
   playing dry alone with the smear off (and the wobble pad hiding), the
   resting dots half off the edge on the two audio pads, "level" gone
-  from the face; (17) **the flow field on footage** — a few stretched
+  from the face (and "flow scale" / "flow speed" now live only in the
+  scale · speed pad's fields and tips), and where the middles of the two
+  new log axes sit (ribbons 16, flow scale 3.5); (17) **the flow field on footage** — a few stretched
   channels where the warp squeezes cells, and the morphing now drifting
   along rotated axes — and with it flow scale, improve or remove (his
   "on the fence"); (18) **the edges constants by eye**
@@ -933,10 +969,12 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
 - **Totals at round 11 (2026-12-07, headless, all run together on the
-  merged tree, at `b052503`):** visual 134, panel 482, strip 90, text 35,
-  audio 33 (at the sweep, `5d88093`: 136, 472, 90, 35, 33; round 10: 118,
-  431, 75, 35, 26). Visual lost the hue's two own checks with the hue;
-  the panel gained the select row's, the hue's removal and the regroup's. `node test/headless.mjs lift` prints the
+  merged tree, at `8891468`):** visual 134, panel 505, strip 90, text 35,
+  audio 33 (at the regroup, `b052503`: 134, 482, 90, 35, 33; at the
+  sweep, `5d88093`: 136, 472, 90, 35, 33; round 10: 118, 431, 75, 35,
+  26). Visual lost the hue's two own checks with the hue; the panel
+  gained the select row's, the hue's removal and the regroup's, then the
+  ribbons · passes pad's (+10) and the scale · speed pad's (+13). `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
   suite's MIDI checks are gone, and the audio suite gained resting-state
@@ -999,12 +1037,12 @@ and comb items went with their features. Round 11's items come first.
     **switch feedback off**: the row should stay; raise it on a playing
     video — the whole picture sorts for under a second, then the sort
     contracts onto what moves. Is that first second acceptable?
-  - **The three pads under a hand.** **direction · curl** (the round one
+  - **The sweep's three pads under a hand.** **direction · curl** (the round one
     in flow): drag round the rim — the sort runs straight that way (top
     = up, right = right); draw inward — the ribbons curl; at the very
     centre the needle should still show the bearing and the `c` field
-    read 1; flow scale and flow speed should fold away with the point at
-    the rim. Focus it and try the arrows: ←/→ turn, ↑ moves out (curl
+    read 1; the scale · speed pad under it should fold away whole with
+    the point at the rim. Focus it and try the arrows: ←/→ turn, ↑ moves out (curl
     goes DOWN), ↓ in — natural, or backwards? **dry · wash**: right
     brings the words back, up raises the wash; switch smear off in the
     Audio engine — the pad should stay, move only sideways, its `w`
@@ -1017,8 +1055,23 @@ and comb items went with their features. Round 11's items come first.
     **split** pad off centre and ride red again — the displaced red image
     should go with it. Double-click each: exactly as before. (The hue is
     gone; a preset saved with one still loads, the hue ignored.)
-  - **Flow scale at 8–12 on footage**: the grid of swirls should be
-    gone. Look for stretched channels where the warp squeezes cells, and
+  - **The ribbons · passes pad** (the sort column's last row, under
+    jitter). Walk the corners: bottom edge = no sort at any ribbon
+    length; top-left = short ribbons fully sorted; top-right = your rest
+    (256, 64), where the dot should sit at **default**. Ribbons runs on a
+    log axis: the middle of the pad is 16, each doubling the same travel
+    — does the spread of lengths land where your hand expects? Arrows:
+    → from 1 steps one, near the top a press moves about 14.
+  - **The scale · speed pad** (in flow, between the direction · curl pad
+    and flow mode). Flow scale runs on a log axis: the left half is
+    about 1–4, where you play it; the middle is 3.5. Bottom edge =
+    frozen shapes; up, they change faster. At **default** the dot sits
+    in the lower left (2.5, 0.045). Push the direction · curl point to
+    the rim: this pad should vanish whole and flow mode rise to sit right
+    under the round pad; draw inward and it comes back between them. Two
+    pads stacked, one round and one square: easy to tell apart?
+  - **Flow scale at 8–12 on footage** (the scale · speed pad's right
+    third): the grid of swirls should be gone. Look for stretched channels where the warp squeezes cells, and
     for the morphing drifting along tilted axes — acceptable?
   - **The wobble pad by ear — the far corner at low volume first** (8 Hz,
     full depth runs the echoes backwards for part of every cycle: a harsh
@@ -1029,15 +1082,16 @@ and comb items went with their features. Round 11's items come first.
     buffer (beside clear min s / max s; gone with feedback off) and tail
     (under smear in the Audio engine). With the Video engine open it
     should be one column of six rows. **Ribbons, sort passes and flow
-    mode are back on the face**: ribbons and sort passes under jitter at
-    the bottom of the sort column, which now fills all eight cells.
-  - **Flow mode at the top of the flow column.** It should stay in view
-    whatever the pad does. Push the aim pad's point to the rim (curl 0)
-    and flip facets ↔ paths: with the direction on 0, 45, 90… nothing
-    should change (the tip says so); turn the bearing off a multiple of
-    45° and facets should step while paths glides. Then draw the point
-    inward and compare the two as currents. Does the pad stay put under
-    your hand the whole time?
+    mode are back on the face**: ribbons and sort passes as one pad under
+    jitter at the bottom of the sort column, which fills all eight cells.
+  - **Flow mode at the foot of the flow column.** It should stay in view
+    whatever the pad does. Push the aim pad's point to the rim (curl 0):
+    flow mode now sits right under the round pad. Flip facets ↔ paths:
+    with the direction on 0, 45, 90… nothing should change (the tip says
+    so); turn the bearing off a multiple of 45° and facets should step
+    while paths glides. Then draw the point inward — the scale · speed
+    pad comes back above flow mode — and compare the two as currents.
+    Does the round pad stay put under your hand the whole time?
   - **Select rows**: blend, sort by and flow mode show their choice in
     the dropdown only, with blank space to its right; in a narrow mixer
     column "brighter" and "saturation" should show whole.
@@ -1053,7 +1107,8 @@ and comb items went with their features. Round 11's items come first.
     11 moved sort by, clear buffer and tail to the engines, made direction
     and curl one pad and dry and level another, then put jitter under
     follow motion and brought ribbons, sort passes and flow mode back to
-    the face — see above): sort (amount · sort by ·
+    the face, then made ribbons and sort passes one pad and flow scale
+    and flow speed another — see above): sort (amount · sort by ·
     jitter · edges · follow motion), flow (direction · flow · flow scale ·
     flow speed — scale and speed should fold away at flow 0), feedback
     with **clear** as its last row, and one audio column (mix · dry · tail

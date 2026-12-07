@@ -1765,8 +1765,8 @@ and more visual hierarchy to guide my attention." Before any of that:
 use outranks the heuristics; this round is his notes applied, in the
 order he gave them, and the heuristics are the yardstick for the
 trade-offs. Branch `round-11`, version 0.11.0; 0.11.1 from the regroup
-John asked for once he had tried the panel (*After John tried it*,
-below).
+John asked for once he had tried the panel, 0.11.2 from the second pad
+he asked for while playing that build (*After John tried it*, below).
 
 ## The field data
 
@@ -1823,8 +1823,9 @@ fence" or "leave it for now").
 
 Nine commits in the sweep, one per verified iteration, the log axis
 landing just before the docs (`173030d`); then, the same day, three more
-once John had the panel under his hand (the last three rows — and one
-proposal that did not land; see *After John tried it*).
+once John had the panel under his hand, and three more again while he
+played that build (the last six rows — and one proposal and one change
+that did not land; see *After John tried it*).
 
 | Commit | From | What happened |
 |---|---|---|
@@ -1842,6 +1843,9 @@ proposal that did not land; see *After John tried it*).
 | `537f9d0` | blend: "the label for the selected item in the dropdown does not need to stand next to the dropdown" | **A select row no longer repeats its choice**: the value cell stays blank and the dropdown takes the width its longest word needs. |
 | `9a37cd9` | "I don't like the hue knob after all, we can get rid of it. I like the RGB sliders." | **The hue is removed** (`hueShift` gone everywhere; output order fold · split · levels). Stored params 53 → 52. |
 | `b052503` | "Jitter can move below 'follow motion'. Bring 'flow mode' out of the engine… Take 'Ribbons' and 'Sort Passes' out of the engine" | **Sort, flow and the Video engine regrouped**: three engine rows back on the face, flow mode ungated. Face rows 22 → 25. Version 0.11.1. |
+| `7d6a4ab` | "And move 'flow mode' below 'flow speed'." | **Flow mode at the foot of the flow column**, still ungated. (Asked after the next row's pad; merged first.) |
+| `d493cbc` | "Can you put ribbons and sort passes together on an XY pad?" | **Ribbons · passes is one pad** (`PADS.weave`), under jitter, ribbons across on a log axis, passes up. Seven pads; face rows 25 → 24. See *The pads*. |
+| `8891468` | "Might as well continue the theme and combine flow scale and flow speed into an XY pad" | **Scale · speed is one pad** (`PADS.swirl`), between the direction · curl pad and flow mode, flow scale across on a log axis, flow speed up. Eight pads; face rows 24 → 23. Version 0.11.2. |
 
 ## The lift, again
 
@@ -2027,6 +2031,47 @@ presets, the typed field and the clamp stay in plain Hz; an arrow moves
 would snap to the same value, so a press always moves. Every unflagged
 axis is unchanged.
 
+**Two more, on his word while playing** (`d493cbc`, `8891468`; see
+*After John tried it*). Neither needed new pad code: each is an entry in
+`PADS` with its two defs marked `pad:`, and one axis flagged `curve:
+'log'` — the machinery the wobble rate brought. Keys, ranges, steps,
+defaults and the defs' labels are unchanged; the typed fields take the
+same plain numbers as before; double-clicking the pad or its name puts
+both back.
+
+- **ribbons · passes** (`PADS.weave`), the sort column's last row, in the
+  two cells ribbons and sort passes had, under jitter: `streak` across,
+  `passes` up, fields captioned `r` / `p`. **Ribbons is on a log axis**:
+  the engine rounds it down to a power of two, so each doubling gets the
+  same travel — an eighth of the pad — and the middle is 16, not the
+  linear 128. Passes is linear; **the bottom edge is no sort**. The cross
+  is the bottom-left corner (1, 0). At John's rest (256, 64) the dot
+  sits in the top-right corner, half off it like any pad at its extremes.
+  The pad answers to the mediums alone, as the rows did.
+- **scale · speed** (`PADS.swirl`), in the flow column between the
+  direction · curl pad and flow mode, in the two cells flow scale and
+  flow speed had: `flowScale` across, `flowSpeed` up, fields captioned
+  `sc` / `sp` and still named flow scale and flow speed. **Flow scale is
+  on a log axis**: he plays it low ("it looks best with a low value"),
+  and linear, 1–4 was the left quarter of the pad; by ratio it is about
+  half, and the middle is √12 ≈ 3.5 on the 0.5 grid (linear: 6.5). Speed
+  is linear; **the bottom edge is frozen shapes**. Right is tighter,
+  busier swirls, left broad sweeping currents. At John's rest (2.5,
+  0.045) the dot sits in the lower left. Both keys stay gated on curl,
+  so **at curl 0 the pad hides whole** (`setGated`: a pad row hides when
+  both its keys are gated) and flow mode rises to sit right under the
+  direction · curl pad, which heads the column and never moves.
+
+**The arrows on the two new log axes.** The rule is the wobble rate's —
+1% of the travel (shift 10%), or one grid step where that would snap
+back — and it plays out differently on each grid. On ribbons' integer
+grid, → from 1 is one grid step (to 2), ← from 256 lands on 242 (1% of
+the travel), and → walks 1 to 256 in 60–75 presses (shift: 8–12). On
+flow scale's 0.5 grid, 1% of the travel is always smaller than a step,
+so every press is one half: 1 to 12 in 22 presses, ← from 12 lands on
+11.5. Passes steps by one (64 presses to the top), flow speed by 0.005
+(40); shift ten of each.
+
 ## The levels
 
 `8dd56f6`. Round 10 chose one hue knob over a nine-knob channel mixer;
@@ -2097,7 +2142,7 @@ squeezes cells, and the morphing now drifting along the rotated axes.
 
 The same afternoon, after the sweep, John had the panel in front of him
 — first on his phone, then reloaded from `source/` — and four things
-happened, in this order.
+happened, in this order; then, playing the regrouped build, four more.
 
 **1. A select row no longer repeats its choice** (`537f9d0`). John, from
 his phone, on the blend row: "the label for the selected item in the
@@ -2165,12 +2210,51 @@ still hide at curl 0. Sort passes, which in the engine was gated only by
 the engine's fold, answers to the mediums like its neighbours. Face rows
 22 → 25. Version 0.11.1.
 
-## The panel as it stands (at `b052503`)
+Then, playing that build, the same evening:
+
+**5. Ribbons and sort passes are one pad** (`d493cbc`). John, right after
+asking for the two rows back: "Can you put ribbons and sort passes
+together on an XY pad?" `PADS.weave`, *ribbons · passes*, under jitter in
+the two cells the rows had: ribbons across on a log axis (the middle is
+16), passes up, the bottom edge no sort; at his resting 256 / 64 the dot
+sits in the top-right corner. See *The pads*. Seven pads; face rows
+25 → 24.
+
+**6. The dry · wash pad stands, on his second thought.** He asked to
+"re-separate 'dry' and 'wash' into 2 separate sliders. Wash should be
+under Dry" — and minutes later, before it was merged: "Cancel the
+dry-wash change, I like the pad". The split was started in a worktree
+and discarded; nothing of it reached the branch. A decision confirmed,
+not a change: he weighed the two sliders against the pad and kept the
+pad.
+
+**7. Flow mode at the foot of the flow column** (`7d6a4ab`; merged before
+item 5's commit). John: "And move 'flow mode' below 'flow speed'." It
+stays ungated: it is reachable at every point of the aim pad, curl 0
+included, where it still picks the direction's 45° steps or the glide.
+The reason it was ungated at the top no longer applies — nothing below
+the pad can move the pad — but neither does a reason to gate it: what
+hides at curl 0 (then flow scale and flow speed, now their pad) sits
+between the aim pad and flow mode, so flow mode simply rises to sit
+right under the aim pad, which heads the column and never moves.
+
+**8. Flow scale and flow speed are one pad** (`8891468`). John, after the
+ribbons · passes pad: "Might as well continue the theme and combine flow
+scale and flow speed into an XY pad." `PADS.swirl`, *scale · speed*,
+between the aim pad and flow mode: flow scale across on a log axis (he
+plays it low; 1–4 is now about half the pad, the middle 3.5), flow speed
+up, the bottom edge frozen shapes. Both keys still gated on curl, so the
+pad hides whole at curl 0. The defs keep their labels, *flow scale* and
+*flow speed* (his "Flow scale and Flow speed still make sense to me"):
+they name the typed fields, captioned `sc` and `sp`. Eight pads; face
+rows 24 → 23. Version 0.11.2.
+
+## The panel as it stands (at `8891468`)
 
 | Section | Group | Rows |
 |---|---|---|
-| Video | sort | amount · edges · follow motion · jitter · ribbons · sort passes |
-| | flow | flow mode · direction · curl (polar pad) · flow scale · flow speed |
+| Video | sort | amount · edges · follow motion · jitter · ribbons · passes (pad) |
+| | flow | direction · curl (polar pad) · scale · speed (pad) · flow mode |
 | | feedback | feedback · trail · blend · blend amount |
 | | transform | drift (pad) · zoom · twist (pad) · mirrors · mirror angle |
 | | colour | split (pad) · red · green · blue |
@@ -2178,31 +2262,42 @@ the engine's fold, answers to the mediums like its neighbours. Face rows
 | Audio | (none) | mix · dry · wash (pad) · wobble (pad) |
 | | engine (folded) | smear · tail · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
 
-**Face rows 25 → 25 over the round**, counted from `source/panel/defs.js`
+**Face rows 25 → 23 over the round**, counted from `source/panel/defs.js`
 at each commit with a pad as one row and the feedback switch as a row,
 engines excluded (at the start: sort 5, flow 4, feedback 5, transform 4,
-colour 2, Audio 5; at `b052503`: sort 6, flow 4, feedback 4, transform
+colour 2, Audio 5; at `8891468`: sort 5, flow 3, feedback 4, transform
 4, colour 4, Audio 3): `e37c129` took three (25 → 22), the levels added
 three (25), the pads took two (23: direction and curl became one row,
 dry and level one; the wobble's rate never had a row of its own), the
-hue took one (22), the regroup brought three back (25). (The sweep's
-docs had this as 26 → 23, starting one row high and letting the pads
-take three; the end point, 23, was right.) **Pads
-3 → 6** (drift, zoom · twist and split; then direction · curl, dry ·
-wash, wobble). **Stored params 49 → 52** (`gainR`, `gainG`, `gainB`,
-`audioFbWobbleRate` added; `hueShift` removed). Still six effect
-columns, in view from 1634 px: the columns' widths did not change. In the
-mixer the sort column is the Video header, its caption and six rows, all
-eight cells; flow its caption, flow mode, the pad's two cells, flow scale
-and flow speed, six; colour its caption, the split pad's two cells and
+hue took one (22), the regroup brought three back (25), the ribbons ·
+passes pad took one (24) and the scale · speed pad one (23); moving flow
+mode changed no count. (The sweep's docs had the start as 26, one row
+high.) **Pads 3 → 8** (drift, zoom · twist and split; then direction ·
+curl, dry · wash, wobble; then ribbons · passes and scale · speed). In
+`PADS` order: weave, aim, swirl, drift, spin, split, voice, warble.
+**Three log axes** (`curve: 'log'`): `streak`, `flowScale`,
+`audioFbWobbleRate`. **Stored params 49 → 52** (`gainR`, `gainG`,
+`gainB`, `audioFbWobbleRate` added; `hueShift` removed; the last two
+pads added no key). Still six effect columns, in view from 1634 px: the
+columns' widths did not change (the last three commits touched only a
+comment in `panel.css`). In the mixer the sort column is the Video
+header, its caption, four rows and the ribbons · passes pad's two cells,
+all eight; flow its caption, the direction · curl pad's two cells, the
+scale · speed pad's two cells and flow mode, six — two pads stacked,
+one round, one square; colour its caption, the split pad's two cells and
 the three levels, six; Audio its header's two cells, mix and the two
-pads, seven. A pad's label column is 70 px (66 in round 10):
-"direction" is the widest word a pad label breaks into.
+pads, seven. More than half of what the face plays is now on pads: eight
+of its 23 rows are pads, carrying 16 of the 31 parameters on the face
+(the other 15 rows, the feedback switch among them, carry one each). A
+pad's label
+column is 70 px (66 in round 10): "direction" is the widest word a pad
+label breaks into.
 
 Sort by in the engine is still a sort key (it answers to the mediums,
 not to feedback); clear buffer still hides with feedback off; tail still
 hides with smear off; follow motion hides only with the video chip off;
-flow mode hides only with both mediums off.
+the ribbons · passes pad and flow mode hide only with both mediums off;
+the scale · speed pad hides whole at curl 0.
 
 ## Trade-offs, stated
 
@@ -2225,9 +2320,11 @@ flow mode hides only with both mediums off.
 - **A row called curl in a group called flow, beside flow scale and flow
   speed** (match with the real world over consistency and standards).
   The row now says what it does — the ribbons curl — and the column
-  name, the two shaping rows and flow mode (now at the column's top, so
-  *flow mode* and *curl* sit one row apart) keep theirs, on John's
-  word: "Flow scale and Flow speed still make sense to me." A
+  name, the two shaping rows and flow mode keep theirs, on John's
+  word: "Flow scale and Flow speed still make sense to me." (At head
+  curl is an axis of the direction · curl pad, flow scale and flow speed
+  the axes of the scale · speed pad under it, and flow mode the column's
+  last row.) A
   stranger reads one name that differs from its neighbours; John reads
   the knob he kept confusing named for what he sees.
 - **Edges breaks old stored values** (a slider with no dead travel over
@@ -2265,16 +2362,21 @@ flow mode hides only with both mediums off.
   thing heard; the stored key is `audioFbReturn`, parameters.md and the
   tip still say level, and a performer who knew "level" has to find it
   as the pad's y.
-- **The round did not make the panel smaller** (minimalism, honestly
-  counted). Net of the round: face rows 25 → 25, pads 3 → 6, stored
-  params 49 → 52 (the three levels and the wobble's rate in, the hue
-  out). What it did was trade sliders for pads — four rows and a new key
-  became three surfaces — cut what he did not use (sort by, clear buffer
-  and tail from the face; the hue entirely), add the levels, and, on his
-  word after playing it, bring three engine rows back. Audio went from
-  five rows to three and feedback from five to four; flow and transform
-  stayed at four; colour went from two to four; sort from five to six,
-  now the fullest column.
+- **The panel ends two rows smaller, and that is not two fewer things to
+  learn** (minimalism, honestly counted). Net of the round: face rows
+  25 → 23, pads 3 → 8, stored params 49 → 52 (the three levels and the
+  wobble's rate in, the hue out). More than half of what the face plays
+  is on pads now — 16 of its 31 parameters, on eight surfaces. What the
+  round did was trade sliders for pads — eight rows and a new key became
+  five surfaces — cut what he did not use (sort by, clear buffer and tail
+  from the face; the hue entirely), add the levels, and, on his word
+  after playing it, bring three engine rows back, two of them then folded
+  into a pad. A pad is two parameters: a stranger meets fewer rows, not
+  fewer things, and has to find each pad's two axes (the tips and typed
+  fields name them). Audio went from five rows to three and feedback from
+  five to four; transform stayed at four; flow went from four to three;
+  colour from two to four; sort stayed at five, and fills all eight
+  mixer cells.
 - **Levels beside hue, then instead of it** (flexibility over
   minimalism, then minimalism back). For an afternoon there were two
   ways to colour the picture, and they interacted (the levels acted on
@@ -2285,15 +2387,47 @@ flow mode hides only with both mediums off.
   passes back on the face** (user control over minimalism, and evidence
   from use over the brief). Round 9 filed ribbons in the engine because
   he never played it; with the panel in his hands he asked for both
-  back, under jitter. The sort column now fills all eight mixer cells. A
-  stranger meets two more sliders whose difference from jitter has to be
-  learnt from the tips; the player reaches them without opening a fold.
+  back, under jitter, and then for both on one pad. The sort column now
+  fills all eight mixer cells. A stranger meets one more surface whose
+  difference from jitter has to be learnt from the tips; the player
+  reaches it without opening a fold.
 - **Flow mode shown where it can do nothing** (consistency of place over
   minimalism and visibility of status). At curl 0 with the direction on
   a multiple of 45° the row changes nothing, and a gated row elsewhere in
-  the panel would hide. It stays because it sits above the pad: hiding it
-  would move the pad under the hand mid-gesture, a worse surprise than a
-  row that is briefly inert. Its tip says when it does nothing.
+  the panel would hide. It stayed ungated at the top so the pad would not
+  move under the hand; at the foot that reason is gone, but it is still
+  reachable at every pad position (at curl 0 it still picks the
+  direction's steps off the 45° multiples), so it stays shown. Its tip
+  says when it does nothing.
+- **Three log axes whose typed fields are linear numbers** (match with
+  the real world over consistency). Ribbons, flow scale and the wobble
+  rate are laid out by ratio on their pads — every doubling of ribbons
+  an eighth of the travel, flow scale's 1–4 about half of it — so the
+  dot goes where the effect changes; the typed fields, storage and
+  presets stay plain numbers. Equal travel is not equal amounts on those
+  three axes and is on every other, and nothing on the surface says
+  which is which; the arrows move by travel (1%, or a grid step), so a
+  press near the top of ribbons moves 14, near the bottom one.
+- **Two pads stacked in the flow column, one round and one square**
+  (consistency and standards, at a cost). The direction · curl pad reads
+  by bearing and distance, the scale · speed pad under it across and up.
+  Side by side the two forms are easiest to confuse; the round surface
+  and its needle are the cue.
+- **Words that live only in field names and tips** (match with the real
+  world over recognition). "Level" left the face with the dry · wash pad
+  (its field is `w`); now "flow scale" and "flow speed" have too — the
+  pad says *scale · speed*, the fields `sc` and `sp` — though the defs
+  keep the labels, on his word ("Flow scale and Flow speed still make
+  sense to me"). "Ribbons" and "sort passes" survive in the pad's label,
+  *ribbons · passes*. A performer who knew the old row name finds it
+  under the field's hover, not on the face.
+- **A pad that hides whole at curl 0** (visibility of status against a
+  steady layout). At the aim pad's rim the scale · speed pad goes, and
+  flow mode moves up two cells to sit under the aim pad; drawn inward,
+  both come back between them. The aim pad never moves, so the hand on
+  it is safe; what moves is below it, and only flow mode's place
+  changes. The alternative — a pad that stays but does nothing — is the
+  greyed control John asked not to have (2026-10-11).
 - **The hierarchy half of the brief is not answered** (aesthetic and
   minimalist design, deferred). A proposal for it exists and John
   declined it for now; every row on the face still has the same weight.
@@ -2315,9 +2449,16 @@ flow mode hides only with both mediums off.
 - **Automation** (mirror angle on an LFO or absTime, other knobs in
   motion): deferred by John, not rejected.
 - **The pads' design calls** (above): the needle, the dead centre's snap
-  to curl 1, the captions, dry-only with the smear off, the resting dots
-  half off the edge, "level" off the face — the building agent's, for
-  him to overrule.
+  to curl 1, the captions (now also `r` / `p` and `sc` / `sp`), dry-only
+  with the smear off, the resting dots half off the edge (ribbons ·
+  passes rests in its top-right corner), "level" off the face and now
+  "flow scale" / "flow speed" too — the building agents', for him to
+  overrule. The two log axes he asked for by placement, not by curve
+  (ribbons, flow scale): whether the middle of each pad (16; 3.5) is
+  where his hand wants it.
+- **The two new pads under his hand.** Both were asked for and built
+  within the hour, and he has not reported back on either; nor on flow
+  mode at the foot.
 - **The flow field on footage**: the stretched channels, the drift
   along rotated axes.
 - **The edges constants by eye** (`EDGE_GATE_SPAN` 0.25,
@@ -2327,7 +2468,8 @@ flow mode hides only with both mediums off.
   the feedback switch, which removes one case; the rest waits with the
   hierarchy (above).
 - **Flow scale** — "on the fence about improving it or removing it": the
-  grid is broken up; removal is not decided.
+  grid is broken up and it is now an axis of the scale · speed pad, laid
+  out where he plays it; removal is not decided.
 - **Jitter, flow speed, blend amount**: left as they are, at his word.
 - **"Only one audio effect"** (round 10): still open. The wobble pad
   gives the wash a second dimension; whether that reads as a second
@@ -2346,8 +2488,8 @@ there.
 ## Verification
 
 Headless Chrome, `node test/headless.mjs index panel strip text audio`,
-all run together on the merged tree by the main session at **`b052503`**:
-visual **134/134**, panel **482/482**, strip **90/90**, text **35/35**,
+all run together on the merged tree by the main session at **`8891468`**:
+visual **134/134**, panel **505/505**, strip **90/90**, text **35/35**,
 audio **33/33**.
 
 How the counts got there. At the sweep (`5d88093`; the panel count from
@@ -2387,13 +2529,41 @@ text 35, audio 33 (26: the wobble rate). Then:
   flow mode stays shown and ungated above the pad at 0° and turned
   alike. Strip,
   text, audio and visual unchanged.
+- **Flow mode to the foot** (`7d6a4ab`): panel 482 → 482, strip 90 —
+  no new checks; the flow column's order, flow mode's place in the
+  group, the column's render at each mixer width and the curl-0 gate
+  checks were rewritten so that at the rim flow mode is the row right
+  under the aim pad, and brought back inside it sits under flow speed
+  again, the pad never moving; the strip's round-pad check likewise.
+- **The ribbons · passes pad** (`d493cbc`): panel 482 → 492. New: the
+  pad declared (keys, axes, label, captions, ranges and rests kept); the
+  log axis as pure functions (the middle 16, each power of two k/8 of the
+  way, integers that clamp and snap); one row in the sort column's last
+  two cells; a double-click on the name to John's rest, the dot in the
+  top-right corner; drags (the centre is 16 and 32, the bottom-left 1
+  and 0); the dot by ratio; every arrow press moving and staying in range
+  on the integer grid; typed values; the mediums gate; a double-click on
+  the pad. The sort column's render check now ends in the pad.
+- **The scale · speed pad** (`8891468`): panel 492 → 505. New: the pad
+  declared; the flow scale axis by ratio (√12 settling to 3.5; 4 about
+  0.56 across, where linear put it at 0.27); its tip and the flow
+  caption's column order; one row between the aim pad and flow mode,
+  square, fields `sc` / `sp`; the dot at John's rest in the lower left;
+  drags (the centre is 3.5 and 0.1); the dot by ratio; arrows on the 0.5
+  and 0.005 grids (22 presses end to end, 40 for speed); typed values;
+  double-clicks; the pad hiding whole at curl 0 with flow mode right
+  under the aim pad, and returning between them; the mediums gate. The
+  flow column's render check now measures two pads, the round one and
+  the square. Strip, text, audio and visual unchanged.
 
 The 0 px `<html>`/`<body>` and the spacer's +240 px were measured on the
 live YouTube watch page. **Not verified:** anything in real Chrome beyond
-John's own brief try of the panel between commits (he reloaded and
-reacted to the hierarchy proposal, the hue and the grouping; no checklist
-item has been reported back) — the spacer on the real YouTube inside the
-extension's isolated world (and the page not jumping while the reader
-rests at the end), the edges scale by eye, the pads under a hand, the
-RGB levels and the flow field on footage, the wobble rate by ear, follow
-motion with feedback off on real video, the regrouped columns in a set.
+John's own tries of the panel between commits (he reloaded and reacted
+to the hierarchy proposal, the hue, the grouping and the regrouped
+build; no checklist item has been reported back) — the spacer on the
+real YouTube inside the extension's isolated world (and the page not
+jumping while the reader rests at the end), the edges scale by eye, the
+pads under a hand (nothing reported back on the two newest, ribbons ·
+passes and scale · speed), the RGB levels and the flow field on footage, the wobble
+rate by ear, follow motion with feedback off on real video, the
+regrouped columns in a set.
