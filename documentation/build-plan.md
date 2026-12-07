@@ -43,9 +43,10 @@ pushed. **Zoom and twist in the feedback loop** (`feedbackZoom`,
 `feedbackTwist`, 0 at rest, bit-identical there), played on a second pad
 in a new Video group, **transform**, which also holds the drift pad; five
 effect columns again (in view from 1440). **The drift pad's left-right
-mirror is fixed** at the view (`driftX` is `invert: true`). Version
-0.10.0. Suites at head (headless): visual 100/100, panel 403/403, strip
-75/75, text 35/35, audio 26/26. Next: John's real-Chrome pass (the
+mirror is fixed** at the view (`driftX` is `invert: true`). **Mirror →
+kaleidoscope at output** (`mirror`, `mirrorAngle`), in the transform
+group, for videos and images. Version 0.10.1. Suites at head (headless):
+visual 110/110, panel 415/415, strip 75/75, text 35/35, audio 26/26. Next: John's real-Chrome pass (the
 checklist's round-9 and round-10 items), then his pick from the
 additions queue in `design-review.md`.
 
@@ -537,10 +538,18 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   (2) `d1a8e47` **the drift pad's x was mirrored** — a positive stored
   `driftX` carries the trail left; the pad now plays −driftX
   (`invert: true`), storage and the resting look untouched; tier 0 pins
-  the drift's sense for the first time. Stored params 42 → 44. Suites
-  (headless): visual 100/100, panel 403/403, strip 75/75, text 35/35,
-  audio 26/26. Not verified: real footage, the ranges by eye (at trail
-  0.999 the useful area is the pad's inner fifth).
+  the drift's sense for the first time. (3) `1a30e0a` **mirror →
+  kaleidoscope at output** — `mirror` (0–8 mirror lines through the
+  centre: 1 a mirror, 2 four-way, 3 and up a kaleidoscope) and
+  `mirrorAngle` (a knob, hidden at 0), a fold in `present`
+  (`shaders/output.js`) in pixel space; the accumulator is untouched and
+  at 0 the passthrough runs as before; the kept wedge is the plain
+  picture bit for bit; a sample folded out of the frame bounces back in.
+  Videos and images; both rows in transform, no new column. Version
+  0.10.1. Stored params 42 → 46. Suites (headless): visual 110/110, panel
+  415/415, strip 75/75, text 35/35, audio 26/26. Not verified: real
+  footage, the ranges by eye (at trail 0.999 the useful area of the zoom
+  · twist pad is its inner fifth), the mirrors' ceiling of 8.
 
   **Open items John holds (revised 2026-12-06 after round 9):** (7) is
   closed (modal + continuous; follow deleted) and (2) is decided again
@@ -705,7 +714,7 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   read as timeout since Phase 4), and the still-re-render check nudged
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
-- **Totals at round 10 (2026-12-06, headless):** visual 100, panel 403,
+- **Totals at round 10 (2026-12-06, headless):** visual 110, panel 415,
   strip 75, text 35, audio 26. `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
@@ -788,6 +797,16 @@ and comb items went with their features.
   the round-9 one. Switch feedback off: the transform column disappears.
   **The drift pad:** push right — the trail should now go right (it was
   mirrored); at rest the dot sits right of centre and x reads 0.0025.
+- **Round 10: mirrors** on a playing video and on a page of images.
+  **mirrors** at 1: the right half on both sides; turn **mirror angle**
+  to 90 (the bottom half), 180 (the left), 45 (a diagonal — the corners
+  should show picture, never black). 2: four-way. 3 and up: a
+  kaleidoscope; turn the angle and the figure turns clockwise. Back to 0:
+  the angle knob folds away and the picture is exactly as before. With
+  the sort and a zoom · twist spiral underneath, the fold should stay
+  perfectly symmetric. Is 8 enough? Do the bounced corners on a wide
+  video bother you? Pause a video and turn the angle: nothing moves until
+  it plays (known). Images should re-fold at once.
 - **The strip on YouTube at your width.** **The rail:** 40 px along the
   bottom with the `CORRUPTION ▴` tab standing above its right end; a click
   on the title or a gap unfolds it, a click on a chip or a preset does

@@ -1581,7 +1581,7 @@ world, the new defaults by ear, the regrouped panel under a hand.
 
 ---
 
-# Round 10: additions — zoom and twist (2026-12-06)
+# Round 10: additions — zoom and twist, mirrors (2026-12-06)
 
 The first of the additions queue from round 9. John's list had
 *transform*; the recommendation was to put it **in the feedback loop**,
@@ -1611,6 +1611,17 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
   resting look are untouched. Tier 0 pins the drift's sense for the first
   time.
 
+- `1a30e0a` **mirror → kaleidoscope, at output** (John: "next, mirror and
+  kaleidoscope at output"). One mechanism so the one can be swept into
+  the other: `mirror` is the number of mirror lines through the centre
+  (0–8: 0 off, 1 a mirror, 2 four-way, 3 and up a kaleidoscope) and
+  `mirrorAngle` turns them (a knob, hidden at 0). A fold in `present`,
+  in pixel space; the accumulator is never touched, so the sort and the
+  trail are the same underneath; at 0 the passthrough runs as before.
+  The kept wedge is the plain picture bit for bit; a sample folded out
+  of the frame bounces back in. Videos and images. Both rows sit in
+  transform under the pads, so no column was added.
+
 ## The panel as it stands
 
 | Section | Group | Rows |
@@ -1618,12 +1629,12 @@ back: with no MIDI his mouse is on the panel, so it needs a latch.)
 | Video | sort | amount · sort by · jitter · edges · follow motion |
 | | flow | direction · flow · flow scale · flow speed |
 | | feedback | feedback · trail · blend · blend amount · clear buffer |
-| | transform | drift (pad) · zoom · twist (pad) |
+| | transform | drift (pad) · zoom · twist (pad) · mirrors · mirror angle |
 | | engine (folded) | ribbons · sort passes · max res · max videos · flow mode · clear min s · clear max s |
 | Audio | (none) | mix · dry · tail · level · wobble |
 | | engine (folded) | smear · body amount · ring time · drive · max sources · smear clear · clear fade s · clear min s · clear max s |
 
-Stored params 42 → 44.
+Stored params 42 → 46.
 
 ## Trade-offs, stated
 
@@ -1644,9 +1655,17 @@ Stored params 42 → 44.
 - **The drift fix changes what a practised hand does** (match with the
   real world over habit). The pad now does what its tip says. If John had
   learned the mirror, it will feel reversed once; it is one flag.
-- **A group that vanishes** (minimalism over visibility of status). With
-  feedback off the transform column disappears; the feedback switch's tip
-  says it brings the pads back.
+- **A group with two kinds of thing in it** (fewer columns over a clean
+  gate). Transform holds what moves the trail (the pads: in the loop,
+  video only, gone with feedback off) and what folds the finished picture
+  (the mirrors: at output, images too, always there). They are all
+  geometry, and a sixth column for two rows was the alternative. The
+  colour ideas (invert, hue, channel split) would be their own column.
+- **One count, not a mode list** (flexibility over recognition). A select
+  reading *off · mirror · quad · kaleidoscope* names the states; a slider
+  of mirror lines lets him drag through them and reach the diagonal
+  mirror with the angle, at the cost of a number the stranger has to try
+  to understand. The tip names 0, 1, 2 and 3-and-up.
 
 ## Open
 
@@ -1659,17 +1678,28 @@ Stored params 42 → 44.
 - The loop resamples bilinearly every frame, so long trails soften under
   zoom and twist. Inherent to video feedback; whether it reads as bloom
   or as mush on real footage is his to judge.
-- The centre is the frame's centre. The pointer magnet, if built, would
-  move it.
+- The centre is the frame's centre, for zoom · twist and for the
+  mirrors. The pointer magnet, if built, would move it.
+- **Mirrors: the ceiling and the corners.** 8 lines (16 wedges) is a
+  guess. On a wide frame a kaleidoscope's corners show bounced-back
+  content, which reads as extra shapes at the edges — the outside rule
+  working; a circular mask or a zoom on the wedge would hide it and is
+  not built.
+- A paused video does not re-fold when the mirrors move (it does on its
+  next seek or play), as with every sort key. A performer turning the
+  angle over a paused frame sees nothing; images do re-render.
 - At 1920 the pad's typed fields sit far from its square (the column is
   340 px wide).
 
 ## Verification
 
 Headless Chrome, `node test/headless.mjs index panel strip text audio`:
-visual **100/100** (91 after round 9: eight loop-transform checks and
-the drift pin), panel **403/403** (387), strip 75/75, text 35/35, audio
-26/26. The loop-transform checks also passed in a visible tab on the
+visual **110/110** (91 after round 9: eight loop-transform checks, the
+drift pin, ten mirror checks), panel **415/415** (387), strip 75/75,
+text 35/35, audio 26/26. Mirrors as measured: with one mirror the half
+clockwise from the angle is kept (0 right, 90 bottom, 180 left, 270
+top); axis mirrors reflect exactly; kaleidoscopes match a CPU
+pixel-space fold within 0.7/255 on square and 2:1 frames. The loop-transform checks also passed in a visible tab on the
 real GPU. Senses as measured: zoom +0.05 × 5 frames takes radius 16 to
 20.3 px (20.4 wanted), −0.05 to 12.3 (12.4); twist +5° × 6 takes a mark
 right of centre down and one above it right; a quarter turn on 96 × 48

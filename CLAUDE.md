@@ -94,7 +94,12 @@ Quick facts:
   trail moves each frame, two pads: drift (`driftX`/`driftY`) and zoom ·
   twist (`feedbackZoom`/`feedbackTwist`: a similarity transform about the
   frame's centre in the composite, 0/0 bit-identical, no history outside
-  the frame) — the group hides whole with feedback off; audio = mix · dry
+  the frame), which hide with feedback off, then mirrors (`mirror`: the
+  number of mirror lines through the centre, 0 off · 1 a mirror · 2
+  four-way · 3+ a kaleidoscope) · mirror angle (`mirrorAngle`, a knob,
+  hidden at 0) — a fold in `present` (`shaders/output.js`), at OUTPUT, so
+  the accumulator, the sort and the trail are untouched; videos and
+  images; audio = mix · dry
   (`audioDirect`) · tail · level · wobble, directly under the Audio
   header. Five effect columns, in view from 1440 px, the lane scrolling
   sideways at 1280. Everything that shapes rather than steers is in the
