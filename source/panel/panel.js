@@ -31,6 +31,8 @@ import {
   fmtNumber,
   toView,
   fromView,
+  logValue,
+  logFrac,
   defaultFor,
   PRESET_SLOTS,
   PRESET_EXCLUDED,
@@ -65,25 +67,29 @@ const storedOf = (key) => fromView(defByKey[key], Number(inputs[key].value));
 
 // The feedback shaping knobs are live only while video feedback is on
 // (images are one-shot stills; there is no image feedback).
-// motionGate lives here: it judges motion via the alpha trail, which only
-// exists where a composite runs — without a feedback mode it has nothing
-// to read (its row sits in the sort group since round 9, beside edges, but
-// its gate is still the feedback switch's). temperature is NOT here: it
+// motionGate left in round 11 (2026-12-07; John: "Yes, decouple it."):
+// every video frame carries the motion trail now, feedback on or off, so
+// it answers to the video chip alone (VIDEO_KEYS). temperature is NOT here: it
 // bites in straight sort too. The clear timings (resetMinS/resetMaxS) sit
 // in the engine since the handles round but still answer to the feedback
 // switch, as do the blend and its amount (design review M5): they shape
 // only the composite. So does the clear-buffer trigger (`keyframe`, round
-// 8; the feedback group's last row since round 9): it clears a trail that
-// does not exist while feedback is off.
+// 8; the feedback group's last row in round 9, in the engine beside the
+// clear rhythm since round 11): it clears a trail that does not exist while
+// feedback is off.
 // And the loop transform (round 10): drift, zoom and twist move a trail
 // that only a composite carries — the transform group's two pads.
-const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'motionGate', 'feedbackBlend', 'feedbackMix', 'keyframe'];
+const FEEDBACK_SHARED = ['decay', 'driftX', 'driftY', 'feedbackZoom', 'feedbackTwist', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix', 'keyframe'];
 
 // Audio rows hide when the audio master toggle is off; the smear rows
-// additionally require their own toggles. Since round 9 the five handles
-// (mix · dry · tail · level · wobble) carry no group and sit under the
-// section header, and the smear's switch is in the engine: tail, level and
-// wobble still answer to it wherever it lives.
+// additionally require their own toggles. Since round 9 the handles carry
+// no group and sit under the section header (mix · dry · level · wobble
+// since round 11, when tail went to the engine under the smear's switch):
+// tail, level and wobble still answer to that switch wherever they live.
+// Round 11's pads put dry and level on one surface (dry · wash) and the
+// wobble's rate and depth on another. The wobble pad's two keys are both
+// smear keys, so it hides whole; of the dry · wash pad's two only level is,
+// so with the smear off that pad stays and plays dry alone (setGated).
 const AUDIO_ONLY = [
   'audioMix',
   'audioDirect',
@@ -91,6 +97,7 @@ const AUDIO_ONLY = [
   'audioFeedback',
   'audioFbDecay',
   'audioFbReturn',
+  'audioFbWobbleRate',
   'audioFbWobble',
   'audioFbClear',
   'audioFbClearS',
@@ -103,6 +110,7 @@ const AUDIO_ONLY = [
 const AUDIO_FB_ONLY = [
   'audioFbDecay',
   'audioFbReturn',
+  'audioFbWobbleRate',
   'audioFbWobble',
   'audioFbClear',
   'audioFbClearS',
@@ -116,15 +124,24 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // The sort knobs shape video and images alike; with both mediums off they
 // have nothing to act on. The feedback group is video only (round 3, item 7).
 // These gate by key, not by group: the sort and flow groups' rows (round
-// 9: sort = amount · sort by · jitter · edges, flow = direction · flow ·
-// flow scale · flow speed) and two engine rows, `streak` (ribbons) and
-// `flowMode`, each answer to the medium (and the flow's shape to flow,
-// FLOW_ONLY). The other engine rows (passes, max res, max videos) are not
-// gated row by row; the engine group hides with the mediums. follow motion
-// sits in the sort group but is a feedback key (FEEDBACK_SHARED).
-const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'flowMode'];
+// 11, after John tried the panel on 2026-12-07: sort = amount · edges ·
+// jitter · ribbons · sort passes, flow = direction · curl · flow scale ·
+// flow speed · flow mode; since then two pairs are pads, ribbons · passes
+// and scale · speed) and one engine row, `sortKey` (sort by), each
+// answer to the medium (and the flow's size and pace to curl, FLOW_ONLY).
+// Sort passes joined the list when it came back from the engine with
+// ribbons: in the engine it was not gated row by row, since the engine
+// group hides with the mediums, and in the sort column it answers to them
+// as its neighbours do. The other engine rows (max res, max videos) are
+// still not gated row by row. follow motion sits in the sort group but is
+// video only (VIDEO_KEYS): stills have no motion to follow.
+const SORT_KEYS = ['threshold', 'sortKey', 'temperature', 'edgeGate', 'angle', 'flowAmount', 'flowScale', 'flowSpeed', 'streak', 'passes', 'flowMode'];
 const FEEDBACK_KEYS = ['feedbackVideo', ...FEEDBACK_SHARED];
-const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angle', 'mirror'];
+// Video only, feedback or not (round 11): follow motion.
+const VIDEO_KEYS = ['motionGate'];
+// (`angle` left this list in round 11, 2026-12-07: with flow mode no
+// longer gated on the direction, turning it changes no row's gate.)
+const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'mirror'];
 
 // The output fold (round 10): mirrors · mirror angle, in the transform
 // group under the two pads. Not feedback keys — the fold is applied on the
@@ -134,20 +151,35 @@ const MEDIUM_TRIGGERS = ['video', 'images', 'feedbackVideo', 'flowAmount', 'angl
 const MIRROR_KEYS = ['mirror', 'mirrorAngle'];
 const MIRRORS_ONLY = ['mirrorAngle'];
 
-// The colour column (round 10): hue · split. At output like the mirrors —
+// The colour column (round 10): split · (round 11) red, green, blue, the
+// levels (the hue knob that stood first went in round 11). At output like the mirrors —
 // not feedback keys, and stills take them — so they answer to the mediums
 // and to nothing else: no gate of their own.
-const COLOUR_KEYS = ['hueShift', 'splitX', 'splitY'];
+const COLOUR_KEYS = ['splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 
-// The flow shape knobs only mean anything while flow amount is above zero
-// (data-gate="flow"). Scale and speed sit in the flow group, right under
-// the flow row that gates them (round 9); flow mode is in the folded
-// engine, so with flow at 0 it is hidden twice. One exception: flow mode is
-// also the direction's quantizer (round 8 part 2: facets turns the sort in
-// 45° steps, paths glides), so it stays in reach whenever the direction is
-// off 0, flow or no flow.
-const FLOW_ONLY = ['flowMode', 'flowScale', 'flowSpeed'];
-const ANGLE_TOO = ['flowMode'];
+// The flow shape knobs only mean anything while curl (`flowAmount`) is
+// above zero (data-gate="flow": the gate keeps the group's name). Scale and
+// speed sit in the flow group, right under the curl row that gates them
+// (round 9; curl is the radius of the aim pad since round 11, so "curl at
+// 0" is the point at the rim). Flow mode was gated here too while it sat in
+// the folded engine — hidden at curl 0 unless the direction was off 0
+// (ANGLE_TOO: it is also the direction's quantizer, facets turning the sort
+// in 45° steps, paths gliding). Since round 11 (John, 2026-12-07: "Bring
+// 'flow mode' out of the engine back to the flow column at the top of it")
+// it headed the flow column, ABOVE the pad that sets curl and direction,
+// where a row that came and went would have shifted the pad under the
+// player's hand, so it answered to the mediums alone, like the direction,
+// and ANGLE_TOO went. Later the same day (John: "And move 'flow mode' below
+// 'flow speed'") it went to the column's foot, under scale and speed. It
+// stays ungated there: it is reachable at every pad position (at curl 0 it
+// still picks the direction's 45° steps or the glide), and scale and speed
+// hiding above it never move the pad — flow mode just rises to sit right
+// under it. Its tip says when it changes nothing. Later still (John: "Might
+// as well continue the theme and combine flow scale and flow speed into an
+// XY pad") scale and speed are one pad, the swirl; both its keys are gated
+// here, so at curl 0 the whole pad hides (setGated: a pad row hides when
+// both keys are gated) and flow mode sits right under the aim pad.
+const FLOW_ONLY = ['flowScale', 'flowSpeed'];
 
 // A gated row is HIDDEN, not greyed (John, 2026-10-11: "if controls are
 // greyed out contingent on a different toggle being on, then those controls
@@ -249,6 +281,7 @@ function buildRow(def) {
     input = document.createElement('input');
     input.type = 'checkbox';
   } else if (def.type === 'select') {
+    row.classList.add('select-row');
     input = document.createElement('select');
     for (const opt of def.options) {
       const o = document.createElement('option');
@@ -365,8 +398,9 @@ function fireTrigger(key) {
 }
 
 // --- Knobs (round 8 part 2): one value played as a rotary ---
-// The direction (`angle`) is an angle to point, not an amount to push, so
-// its knob cell is a dial: a ring with a tick at 0 (the top) and a pointer
+// An angle is something to point, not an amount to push, so its knob cell
+// is a dial (the mirror angle — the hue had one until round 11; the direction was the first, and
+// since round 11 is the bearing of the polar aim pad instead): a ring with a tick at 0 (the top) and a pointer
 // at the value, clockwise. Like the pad, the state lives in a hidden range
 // input (inputs[key]), so setUI, currentValues, presets, resetParam,
 // setGated and attachNumberField treat it exactly as a slider; the value
@@ -525,12 +559,35 @@ function buildKnobRow(def) {
 // subscriber treat the pair exactly as two sliders. The value cell holds
 // one small typed field per key (x above y).
 // The dot repaints from the holders whenever either key renders.
+//
+// Two forms (round 11). The Cartesian pad reads the point across and up:
+// x left → right, y bottom → top, a faint cross at zero. The POLAR pad
+// (`polar: true` in PADS; the aim pad, direction · curl) is round and reads
+// the point by bearing and distance: x is the key on the bearing, clockwise
+// from up, wrapping; y the key on the radius, read inward — the rim is its
+// min, the centre its max. Only the geometry and the arrows differ; the
+// holders, the fields, the gates, presets and reset are the same code.
 const PAD_HINT =
   'Drag the point; focused, arrows nudge it (shift ×10). Double-click the name or the pad to put both back to the marked preset.';
+const POLAR_HINT =
+  'Drag the point; ←/→ turn it, ↑/↓ move it out and in (shift ×10). Double-click puts both back.';
+// The polar pad's dead centre: inside it the pointer cannot say which way
+// it points, so the bearing stays as it was (no flicker passing through the
+// middle) and the radius key is simply at the centre's value. 4% of the
+// radius, and never less than a pixel and a half — on the mixer's 50 px pad
+// 4% is under one pixel, which would leave "all current" a one-pixel target;
+// 1.5 px makes it the centre pixel and the eight around it.
+const POLAR_DEAD = 0.04;
+const POLAR_DEAD_PX = 1.5;
+// key → the function that redraws its pad (the dot, and which axis is
+// locked), for setGated: a gate changes what the pad shows without any
+// value changing.
+const padPaint = {};
 
 function buildPadRow(pad) {
   const dx = defByKey[pad.x];
   const dy = defByKey[pad.y];
+  const polar = !!pad.polar;
   const axes = [
     ['x', dx],
     ['y', dy],
@@ -551,24 +608,44 @@ function buildPadRow(pad) {
   label.textContent = pad.label;
 
   const surface = document.createElement('div');
-  surface.className = 'pad knob';
+  surface.className = polar ? 'pad knob polar' : 'pad knob';
   surface.setAttribute('role', 'group');
   surface.setAttribute('aria-label', pad.label);
   surface.tabIndex = 0;
   surface.dataset.tip = pad.tip;
-  surface.dataset.hint = PAD_HINT;
+  surface.dataset.hint = polar ? POLAR_HINT : PAD_HINT;
   surface.dataset.param = row.dataset.param;
+  // The polar pad's needle: a faint line from the centre to the rim along
+  // the bearing, so the direction still reads when the dot sits on the
+  // centre. The dot rides it.
+  let spoke = null;
+  if (polar) {
+    spoke = document.createElement('span');
+    spoke.className = 'pad-spoke';
+    surface.appendChild(spoke);
+  }
   const dot = document.createElement('span');
   dot.className = 'pad-dot';
   surface.appendChild(dot);
 
-  // Where each axis is in its range, 0..1, from a view value.
-  const frac = (def, view) => (view - def.min) / (def.max - def.min);
+  // Where each axis is in its range, 0..1, from a view value, and back. A
+  // def with `curve: 'log'` (ribbons, flow scale, the wobble rate) is laid
+  // out by ratio, not by difference (logFrac / logValue in defs.js); every
+  // other axis is linear.
+  const isLog = (def) => def.curve === 'log';
+  const frac = (def, view) =>
+    isLog(def) ? logFrac(def, view) : (view - def.min) / (def.max - def.min);
+  const along = (def, f) => (isLog(def) ? logValue(def, f) : def.min + f * (def.max - def.min));
   const clamp01 = (n) => Math.min(1, Math.max(0, n));
-  // The cross marks zero on each axis (the middle, for a symmetric range).
-  const zero = (def) => (def.min <= 0 && def.max >= 0 ? frac(def, toView(def, 0)) : 0.5);
-  surface.style.setProperty('--zx', `${zero(dx) * 100}%`);
-  surface.style.setProperty('--zy', `${(1 - zero(dy)) * 100}%`);
+  // The cross marks zero on each axis: the middle of a symmetric range, the
+  // near edge of a range that starts at zero or never reaches it (dry ·
+  // wash, the wobble, ribbons · passes and scale · speed have their origin
+  // in the bottom-left corner).
+  const zero = (def) => frac(def, toView(def, Math.min(def.max, Math.max(def.min, 0))));
+  if (!polar) {
+    surface.style.setProperty('--zx', `${zero(dx) * 100}%`);
+    surface.style.setProperty('--zy', `${(1 - zero(dy)) * 100}%`);
+  }
 
   const holders = {};
   for (const [, def] of axes) {
@@ -584,6 +661,12 @@ function buildPadRow(pad) {
     holders[def.key] = h;
     inputs[def.key] = h;
   }
+  // An axis whose key is gated while the other is not (the wash, with the
+  // smear off) is LOCKED: the pad stays for the live axis, the locked one
+  // takes no pointer, arrow or reset, and its dot rests at that axis's
+  // zero — what is heard — until the gate lifts and the stored value shows
+  // again. (setGated disables the holder; with both gated the row hides.)
+  const locked = (def) => holders[def.key].disabled;
 
   const fields = document.createElement('div');
   fields.className = 'value pad-fields';
@@ -607,31 +690,75 @@ function buildPadRow(pad) {
     valueEls[def.key] = f;
   }
 
-  const paint = () => {
-    const fx = clamp01(frac(dx, Number(holders[dx.key].value)));
-    const fy = clamp01(frac(dy, Number(holders[dy.key].value)));
-    dot.style.left = `${fx * 100}%`;
-    dot.style.top = `${(1 - fy) * 100}%`;
-  };
+  // Polar geometry. The bearing is the x key as a fraction of its circle
+  // (0–359 by 1 is 360 steps: the span includes the step, as settle's
+  // does), clockwise from up; the reach is how far out the dot sits, 0 at
+  // the centre and 1 at the rim — the y key read inward, so its min is the
+  // rim.
+  const circle = dx.max - dx.min + (Number(dx.step) || 1);
+  const degreesOf = (view) => ((view - dx.min) * 360) / circle; // exact for whole degrees
+  const reachOf = (view) => 1 - clamp01(frac(dy, view));
+
+  const paint = polar
+    ? () => {
+        const deg = degreesOf(Number(holders[dx.key].value));
+        const a = (deg * Math.PI) / 180;
+        const r = reachOf(Number(holders[dy.key].value));
+        dot.style.left = `${50 + Math.sin(a) * r * 50}%`;
+        dot.style.top = `${50 - Math.cos(a) * r * 50}%`;
+        spoke.style.transform = `rotate(${deg}deg)`;
+      }
+    : () => {
+        const fx = locked(dx) ? zero(dx) : clamp01(frac(dx, Number(holders[dx.key].value)));
+        const fy = locked(dy) ? zero(dy) : clamp01(frac(dy, Number(holders[dy.key].value)));
+        dot.style.left = `${fx * 100}%`;
+        dot.style.top = `${(1 - fy) * 100}%`;
+        const lock = locked(dx) ? 'x' : locked(dy) ? 'y' : '';
+        if (lock) surface.dataset.locked = lock;
+        else delete surface.dataset.locked;
+      };
   onRender(dx.key, paint);
   onRender(dy.key, paint);
+  padPaint[dx.key] = paint;
+  padPaint[dy.key] = paint;
 
-  // A view value onto one axis: snapped on the stored grid, written, shown.
+  // A view value onto one axis: settled on the stored grid (snapped, and
+  // brought round if the def wraps), written, shown.
   const put = (def, view) => {
-    const v = quantize(def, fromView(def, view));
+    if (locked(def)) return;
+    const v = settle(def, fromView(def, view));
     queueWrite(def.key, v);
     setUI(def.key, v);
   };
 
-  // x left → right is min → max; y bottom → top, so up is up. Measured
-  // inside the border, where the dot travels.
-  const fromPointer = (e) => {
-    const r = surface.getBoundingClientRect();
-    const fx = clamp01((e.clientX - r.left - surface.clientLeft) / surface.clientWidth);
-    const fy = clamp01(1 - (e.clientY - r.top - surface.clientTop) / surface.clientHeight);
-    put(dx, dx.min + fx * (dx.max - dx.min));
-    put(dy, dy.min + fy * (dy.max - dy.min));
-  };
+  // Measured inside the border, where the dot travels. Cartesian: x left →
+  // right is min → max; y bottom → top, so up is up. Polar: the pointer's
+  // bearing from the centre is the direction and its distance the reach;
+  // past the rim the reach stops at 1 while the bearing still follows, and
+  // inside the dead centre the bearing is left alone.
+  const fromPointer = polar
+    ? (e) => {
+        const r = surface.getBoundingClientRect();
+        const rx = surface.clientWidth / 2;
+        const ry = surface.clientHeight / 2;
+        if (!rx || !ry) return; // not laid out: nothing to measure against
+        const px = (e.clientX - r.left - surface.clientLeft - rx) / rx;
+        const py = (e.clientY - r.top - surface.clientTop - ry) / ry;
+        const reach = Math.hypot(px, py);
+        if (reach < Math.max(POLAR_DEAD, POLAR_DEAD_PX / rx)) {
+          put(dy, dy.max);
+          return;
+        }
+        put(dx, dx.min + (Math.atan2(px, -py) / (2 * Math.PI)) * circle);
+        put(dy, dy.max - Math.min(1, reach) * (dy.max - dy.min));
+      }
+    : (e) => {
+        const r = surface.getBoundingClientRect();
+        const fx = clamp01((e.clientX - r.left - surface.clientLeft) / surface.clientWidth);
+        const fy = clamp01(1 - (e.clientY - r.top - surface.clientTop) / surface.clientHeight);
+        put(dx, along(dx, fx));
+        put(dy, along(dy, fy));
+      };
   let dragging = null;
   surface.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || dragging !== null) return;
@@ -659,27 +786,49 @@ function buildPadRow(pad) {
   surface.addEventListener('pointerup', release);
   surface.addEventListener('pointercancel', release);
 
-  // Arrows nudge one step on their own axis (shift ×10).
-  const NUDGE = {
-    ArrowLeft: [dx, -1],
-    ArrowRight: [dx, 1],
-    ArrowDown: [dy, -1],
-    ArrowUp: [dy, 1],
-  };
+  // Arrows nudge one step (shift ×10), and they follow the surface, not the
+  // number. Cartesian: each on its own axis. Polar: ←/→ turn the bearing
+  // (wrapping), ↑ moves the dot outward and ↓ inward — so ↑ LOWERS the
+  // radius key, whose min is the rim.
+  const NUDGE = polar
+    ? {
+        ArrowLeft: [dx, -1],
+        ArrowRight: [dx, 1],
+        ArrowDown: [dy, 1],
+        ArrowUp: [dy, -1],
+      }
+    : {
+        ArrowLeft: [dx, -1],
+        ArrowRight: [dx, 1],
+        ArrowDown: [dy, -1],
+        ArrowUp: [dy, 1],
+      };
   surface.addEventListener('keydown', (e) => {
     const nudge = NUDGE[e.key];
     if (!nudge) return;
     e.preventDefault();
     const [def, sign] = nudge;
     const step = (Number(def.step) || 1) * (e.shiftKey ? 10 : 1);
-    put(def, Number(holders[def.key].value) + sign * step);
+    const now = Number(holders[def.key].value);
+    if (!polar && isLog(def)) {
+      // A log axis steps by travel, not by value: 1% of the pad (shift
+      // 10%), snapped to the stored grid. Where the grid is coarser than 1%
+      // (the slow end), a move that snaps back to where it was takes one
+      // grid step that way instead, so a press always moves.
+      let v = settle(def, along(def, clamp01(frac(def, now) + sign * (e.shiftKey ? 0.1 : 0.01))));
+      if (v === settle(def, now)) v = settle(def, now + sign * (Number(def.step) || 1));
+      put(def, v);
+      return;
+    }
+    put(def, now + sign * step);
   });
 
-  // Double-click the name or the pad: both keys back to the marked preset.
+  // Double-click the name or the pad: both keys back to the marked preset
+  // (a locked axis is out of reach, like a hidden row, and stays).
   // The typed fields keep double-click for selecting their text.
   row.addEventListener('dblclick', (e) => {
     if (e.target.closest('input.value.num')) return;
-    for (const [, def] of axes) resetParam(def.key);
+    for (const [, def] of axes) if (!locked(def)) resetParam(def.key);
   });
 
   row.append(label, surface, fields);
@@ -1105,7 +1254,7 @@ function flashEl(el) {
   for (const section of SECTIONS) {
     controls.appendChild(buildSection(section));
     const defs = bySection.get(section.id);
-    // Ungrouped rows (Audio's five handles, round 9) come first, straight
+    // Ungrouped rows (Audio's handles, round 9) come first, straight
     // under the section header, then each group in GROUPS order with its
     // rows in DEFS order.
     for (const def of defs.filter((d) => !d.group)) {
@@ -1150,7 +1299,11 @@ function writeValueCell(def, v) {
   const el = valueEls[def.key];
   if (!el) return; // a global toggle with no value cell — its renderer draws it
   if (!isNumeric(def)) {
-    el.textContent = fmtValue(def, v);
+    // A select names its own choice: its value cell stays empty, as blank
+    // space beside it (John, 2026-12-07: "the label for the selected item
+    // in the dropdown does not need to stand next to the dropdown since it
+    // already is its own label").
+    el.textContent = def.type === 'select' ? '' : fmtValue(def, v);
     return;
   }
   // Don't reformat a half-typed number under the caret — but a value that
@@ -1239,15 +1392,34 @@ function syncFor(key) {
 // off. A gated row is hidden (and disabled, so nothing can reach it by
 // keyboard either); `data-gate` records why, for the harness and for anyone
 // reading the DOM.
+//
+// A pad's row stands for two keys, and they need not share a gate (round
+// 11: dry is live with the smear off, the wash is not). So a pad row hides
+// only when BOTH its keys are gated, recording the first key's gate; when
+// one is, the pad stays for the live axis and the gated one folds away on
+// its own — its typed field hidden (hidden, not greyed, like a row), its
+// holder disabled, which the pad reads as a locked axis.
+const gates = {}; // key → the GATE name hiding it, or null
 function setGated(key, gate) {
   const gated = !!gate;
+  gates[key] = gate || null;
   inputs[key].disabled = gated;
   if (inputs[key].button) inputs[key].button.disabled = gated; // a trigger's face
   const value = valueEls[key];
   if (value.tagName === 'INPUT') value.disabled = gated;
   const row = rowEls[key];
-  row.hidden = gated;
-  if (gated) row.dataset.gate = gate;
+  let rowGate = gate || null;
+  const padKeys = row.dataset.keys?.split(' ');
+  if (padKeys) {
+    const cell = value.closest('.pad-field');
+    cell.hidden = gated;
+    if (gated) cell.dataset.gate = gate;
+    else delete cell.dataset.gate;
+    rowGate = padKeys.every((k) => gates[k]) ? gates[padKeys[0]] : null;
+    padPaint[key]?.();
+  }
+  row.hidden = !!rowGate;
+  if (rowGate) row.dataset.gate = rowGate;
   else delete row.dataset.gate;
 }
 
@@ -1269,26 +1441,25 @@ function setSectionOff(sectionId, note) {
 }
 
 // The Video section's gating, outermost switch first: the mediums (the
-// `video`/`images` chips), then feedback, then flow.
+// `video`/`images` chips), then feedback, then curl.
 function syncVideoUI() {
   const video = inputs.video.checked;
   const anyMedium = video || inputs.images.checked;
   const fbOn = inputs.feedbackVideo.checked;
   const flowOn = storedOf('flowAmount') > 0;
-  const turned = storedOf('angle') !== 0;
   for (const key of SORT_KEYS) {
-    const shaped = flowOn || (turned && ANGLE_TOO.includes(key));
-    setGated(key, !anyMedium ? GATE.medium : FLOW_ONLY.includes(key) && !shaped ? GATE.flow : null);
+    setGated(key, !anyMedium ? GATE.medium : FLOW_ONLY.includes(key) && !flowOn ? GATE.flow : null);
   }
   for (const key of FEEDBACK_KEYS) {
     setGated(key, !video ? GATE.video : key !== 'feedbackVideo' && !fbOn ? GATE.feedback : null);
   }
+  for (const key of VIDEO_KEYS) setGated(key, !video ? GATE.video : null);
   const mirrored = storedOf('mirror') > 0;
   for (const key of MIRROR_KEYS) {
     setGated(key, !anyMedium ? GATE.medium : MIRRORS_ONLY.includes(key) && !mirrored ? GATE.mirrors : null);
   }
   for (const key of COLOUR_KEYS) setGated(key, !anyMedium ? GATE.medium : null);
-  // sort holds follow motion too (a feedback key, hidden row by row); the
+  // sort holds follow motion too (video only, hidden row by row); the
   // group itself shows whenever either medium is on, as does flow.
   setGroupShown('video', 'sort', anyMedium);
   setGroupShown('video', 'flow', anyMedium);
@@ -1320,7 +1491,7 @@ function syncAudioUI() {
             : null,
     );
   }
-  // The five handles are group-less rows, hidden one by one above; the
+  // The handles are group-less rows, hidden one by one above; the
   // engine is Audio's only group.
   setGroupShown('audio', 'engine', on);
   setSectionOff('audio', on ? null : SECTION_OFF.audio);

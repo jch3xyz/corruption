@@ -44,6 +44,7 @@ const DEFAULT_PARAMS = {
   fbClear: false, // smear runs continuous by default: gain < 1 IS its decay
   fbClearS: 1, // when clearing: fade the wash over ~this long; 0 = hard cut
   wobble: 0.01, // delay wobble depth, 0..0.4; 0 = a static echo stack
+  wobbleRate: 0.1, // wobble LFO rate, Hz, 0.1..8 (0.1 was the old constant)
   clearMinS: 1, // when clearing: the smear's own keyframe window —
   clearMaxS: 60, // decoupled from the visual reset rhythm (2026-08-12)
 };
@@ -164,9 +165,10 @@ class BodyEngine {
 //
 // A LAYER, not a mode (ported intact from the first audio phase): the body's
 // output recirculates through a 0.35 s delay line whose read point wobbles
-// on a 0.1 Hz LFO, tanh-clipped on write-back. Continuous by default — its
-// loop gain (< 1) is its own decay; the optional keyframe clear rides the
-// shared visual reset rhythm when enabled.
+// on a sine LFO (`wobbleRate`, 0.1 Hz by default), tanh-clipped on
+// write-back. Continuous by default — its loop gain (< 1) is its own decay;
+// the optional keyframe clear rides the shared visual reset rhythm when
+// enabled.
 
 class FeedbackLayer {
   constructor(sr, channels) {
@@ -208,7 +210,17 @@ class FeedbackLayer {
     const ret = gain * Math.min(1, Math.max(0, p.fbReturn ?? DEFAULT_PARAMS.fbReturn));
     const base = 0.35 * this.sr;
     const modDepth = Math.min(0.4, Math.abs(p.wobble ?? DEFAULT_PARAMS.wobble));
-    const phaseInc = (2 * Math.PI * 0.1) / this.sr;
+    // The wobble's rate (Hz). Same expression as the old 0.1 Hz constant, so
+    // 0.1 is bit-identical; the phase accumulates per sample, so a rate change
+    // only changes the increment and never jumps the read point. At the far
+    // corner (8 Hz × depth 0.4) the read point outruns real time — the delay
+    // slope peaks at 0.35·0.4·2π·8 ≈ 7, so the tap runs BACKWARDS through the
+    // line for part of each cycle — but the delay stays within 0.21…0.49 s of
+    // the write head (the line holds 2 s), the read is linearly interpolated,
+    // and the tanh on write-back bounds the loop as before.
+    const rateIn = p.wobbleRate ?? DEFAULT_PARAMS.wobbleRate;
+    const rate = Number.isFinite(rateIn) ? Math.min(8, Math.max(0.1, rateIn)) : DEFAULT_PARAMS.wobbleRate;
+    const phaseInc = (2 * Math.PI * rate) / this.sr;
 
     // The keyframe — optional for audio, and OFF by default (John's call:
     // the loop gain < 1 is already a natural decay, so unlike the video

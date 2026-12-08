@@ -74,6 +74,7 @@ export function workletParams(p) {
     fbClear: !!p.audioFbClear,
     fbClearS: p.audioFbClearS ?? 1,
     wobble: p.audioFbWobble ?? 0.01,
+    wobbleRate: p.audioFbWobbleRate ?? 0.1,
     clearMinS: p.audioFbClearMinS ?? 1,
     clearMaxS: p.audioFbClearMaxS ?? 60,
   };

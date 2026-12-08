@@ -79,7 +79,9 @@
 // damage), one texel per working texel. g > 0: a pair trades only where
 // both members (and, for strides > 1, the span midpoint) read at least g —
 // outlines shred, fills hold. g < 0: only where all read at most 1 + g —
-// flat regions tear, outlines hold. Never sampled at 0.
+// flat regions tear, outlines hold. Never sampled at 0. g is not the stored
+// `edgeGate` but its mapped value (edgeGateUniform in pipeline.js, round 11):
+// g in 0…0.25 on the positive side, −0.75…−1 on the negative.
 import { GLSL_LUMA } from './common.js';
 
 export const FRAG_SORT = `#version 300 es

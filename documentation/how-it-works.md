@@ -131,6 +131,8 @@ frames. (Paused videos therefore never tick — they get one-shot renders on
 uploadFrame(bundle, source)            texSubImage2D — throws SecurityError if tainted
    │
    ├── straight sort:  runReset()      passthrough copy of the frame → accumulator
+   │                   runMotionCopy() …or, with follow motion up (round 11), the same
+   │                                     copy with the motion trail in alpha
    │
    └── feedback:       runComposite()  incoming vs drifted, decayed accumulator
                        runReset()      …except at a keyframe, which clears the damage
@@ -141,8 +143,9 @@ runFieldPass(bundle, …)                only while flowAmount > 0: the flow fie
 runSortPasses(bundle, passes, threshold, streak, opts)    K compare-exchange passes, ping-ponging
    │
 present(bundle, mirrors, angle,        → default framebuffer, bottom-left region, flipped;
-        hue, splitX, splitY)             with mirrors, a split or a hue, through the output
-   │                                     program (2.5a): fold, then split, then hue
+        splitX, splitY,                  with mirrors, a split or a level off 1,
+        gainR, gainG, gainB)             through the output program (2.5a):
+   │                                     fold, then split, then levels
 ctx.drawImage(glc.canvas, …fitRect)    same-task copy into the overlay 2D canvas
 ```
 
@@ -154,9 +157,9 @@ accumulator, then sort *on* the accumulator, so sort progress genuinely
 accumulates across frames rather than restarting each frame.
 
 `present` is the only place the **output program** (2.5a: the mirrors'
-fold, the channel split, the hue) acts: it reads the accumulator and writes
+fold, the channel split, the levels) acts: it reads the accumulator and writes
 the canvas, so nothing above it in the sequence — the composite, the edge
-map, the flow field, the sort — ever sees a folded, split or hue-turned
+map, the flow field, the sort — ever sees a folded, split or levelled
 picture, and the next frame starts from the plain one.
 
 The edge pass reads `frameTex` — the raw upload, which both paths leave
@@ -293,7 +296,24 @@ reference is `uPrev` — a clean RGBA8 copy of the last frame, snapshotted into
 the bundle after every composite/reset — never the accumulator, because the
 accumulator holds *sorted* material and diffing against it would measure our
 own damage and read the whole frame as motion. The blend never touches alpha:
-the trail is the same in every rule at every amount. Alpha never reaches the screen
+the trail is the same in every rule at every amount.
+
+**With feedback off** (round 11; John: "Yes, decouple it.") the trail is
+still there when follow motion needs it. Follow motion gates the sort, not
+the trail; it used to hide with feedback off only because this alpha was
+written by the composite alone. Now, with feedback off and `motionGate`
+above 0, the job calls `runMotionCopy` instead of `runReset`: the composite
+run as a wire — no drift, no transform (history at `vUV`), decay 0,
+threshold 0, blend amount 0 — so `kept` is `incoming` exactly, the mask
+chooses between `incoming` and itself, and the RGB is bit for bit what a
+reset writes (tier 0 pins the bytes on the GPU), while alpha carries the
+same measure and the same 0.90 decay against the same clean previous frame.
+A bundle whose `prev` holds no real frame yet (`primed`, set by the first
+snapshot) takes a plain reset first, so frame one never reads an empty
+previous frame as motion. At `motionGate` 0 nothing changes. One known
+seam: raising the gate from 0 starts with the whole picture sorting (a
+reset writes alpha 1, as the feedback keyframe does) and contracts onto
+what moves in under a second. Alpha never reaches the screen
 (the shared context is `alpha: false`), and it swaps along with its pixel, so
 motion tags travel with their material.
 
@@ -342,7 +362,21 @@ Three properties define the look:
 The pairing axis itself became a parameter with the **flow field**
 (`flowAmount`, John's pick from the dynamism survey): a per-bundle ¼-res
 RG8 texture, rendered once per frame, holding the curl of value noise as
-a CONTINUOUS unit direction. The sort pass quantizes it to one of 16
+a CONTINUOUS unit direction. The noise (`n2` in `field.js`) is two octaves
+scrolling against each other, so the field morphs in place rather than
+translating. Value noise puts one swirl per lattice cell, and until round
+11 both octaves sat on lattices square to the frame, so at a high flow
+scale the swirls stood in rows and columns (John: "a uniform almost tiled
+flow field"). Now each octave samples its own rotated frame (31° and
+−22°) through a slow static domain warp (about ±0.9 cell, 0.22 waves per
+cell), so cell size and spacing drift across the frame. Rotation alone
+only tilts the grid — measured on its own it made the lattice score worse
+(26.2 against 19.2) — the warp is what breaks it. The warp's slope stays
+under one, so it squeezes cells without folding them; the curl's finite
+differences stay in the unwarped domain, so the field is still the curl of
+one scalar field and divergence-free. Tier 0 pins it: the swirl centres'
+lattice score at scale 12 is 9.8 / 10.0 against the old shader's 22.9 /
+22.1 (pass under 13). The sort pass quantizes it to one of 16
 integer offsets — axes, diagonals, knight moves — because exchanges must
 land on exact texels to stay permutations, and the quantization boundary
 is **dithered per pass** (a golden-ratio sweep of ±half a sector). That
@@ -352,9 +386,10 @@ material pools there; with the boundary wandering, a cell near an edge
 trades along one neighbor direction on some passes and the other on the
 rest, so the average motion follows the true angle and ribbons genuinely
 round their curves. Both grammars survive as **`flowMode`** — **paths**
-(16 dithered sectors, the default) and **facets** (8 fixed sectors, no
-dither: the first cut's look, straight faceted runs pooling at anchored
-seams) — kept as peers because John liked both once he saw them. One
+(16 dithered sectors) and **facets** (8 fixed sectors, no dither: the
+first cut's look, straight faceted runs pooling at anchored seams, and
+the resting default since John's sweet spot of 2026-08-12) — kept as
+peers because John liked both once he saw them. One
 field texture, two quantizers in the sort pass.
 Pairs are blocked by the projection `floor(dot(p,v) / (s·|v|²))` — for
 v=(0,1) exactly the old y/s brick — and a pair only trades when both
@@ -402,7 +437,9 @@ at 0 and both preserving the symmetric-swap/permutation property:
   verdict and every pass remains a permutation. The sort simmers at its
   equilibrium; barriers still confine the boil to bright spans.
 - **`motionGate`** requires BOTH members (and the span midpoint, at strides
-  > 1) to carry a motion trail above the gate. min(), not max(), keeps the
+  > 1) to carry a motion trail above the gate. Video only; since round 11
+  it works with feedback on or off (the trail, above), and its slider runs
+  0–0.5. min(), not max(), keeps the
   containment strict: a hot pixel cannot drag cold material into the churn,
   so the damage boundary IS the motion boundary. Harness-pinned: with the
   gate up, a moving band sorts while pixels outside it stay byte-identical.
@@ -424,11 +461,24 @@ inert at 0, so the resting picture is bit-identical (all harness-pinned).
   up as an edge and the gate would feed on itself. Sobel on luma, normalised
   by the kernel weight (÷ 8) and amplified ×4, clamped: a hard black/white
   edge reads 1 (any step of half the luma range saturates), a gradient of
-  1/32 per pixel about 0.12, flat colour 0. With g > 0 a pair trades only
-  where both members (and the span midpoint) read at least g — outlines
-  shred and fills hold; with g < 0 only where they read at most 1 + g — flat
-  regions tear and outlines hold. The pass runs only while the gate is off
-  0, and the sort samples the map only then.
+  1/32 per pixel about 0.12, flat colour 0. In the shader, with g > 0 a
+  pair trades only where both members (and the span midpoint) read at
+  least g — outlines shred and fills hold; with g < 0 only where they read
+  at most 1 + g — flat regions tear and outlines hold. The pass runs only
+  while the gate is off 0, and the sort samples the map only then.
+
+  **The stored value is not g** (round 11). Real footage reads almost all
+  in 0–0.25 on the map, so passing the slider straight through put all the
+  right half's action in 0…~0.1 (past it, John: "almost as if the entire
+  glitch effect has turned off") and none of the left half's before ~−0.75.
+  `edgeGateUniform` (`pipeline.js`) maps the stored −1…1 onto that band:
+  right, g = 0.25·s² (trade where e ≥ 0.25·s²; full right is the old
+  +0.25); left, g = −(1 − 0.25·(1 − s)²) for a stored −s (trade where
+  e ≤ 0.25·(1 − s)²; full left is the old −1, only flat texels); 0 exactly
+  0. `EDGE_GATE_SPAN` 0.25 and `EDGE_GATE_CURVE` 2 are a by-eye
+  calibration, retuned there and never in the shader, which is
+  byte-identical. A value stored before round 11 means something stronger
+  now.
 
 The per-pass seed the temperature's draw uses is a counter shared across
 calls, so a hot sort is not replayable by default; `runSortPasses` takes
@@ -446,12 +496,16 @@ the default 64 passes runs about 3.5 complete cycles per frame. Long strides
 move pixels far, fast; the stride-1 passes settle local order. This is the
 "partial bitonic" shape: locally sorted, globally streaky.
 
-### 2.5a The output program: the fold, the split, the hue
+### 2.5a The output program: the fold, the split, the levels
 
-`gl/shaders/output.js`, round 10. Three things are done to the finished
-picture on the way to the canvas, in this order: the **fold** (mirrors →
-kaleidoscope), the **channel split**, the **hue**. Each is its own
-uniform-flagged branch; with all three at rest the program is not used.
+`gl/shaders/output.js`, round 10 (the levels, round 11). Three things are
+done to the finished picture on the way to the canvas, in this order: the
+**fold** (mirrors → kaleidoscope), the **channel split**, the **levels**.
+Each is its own uniform-flagged branch; with all three at rest the
+program is not used. (Round 10 also put a **hue** here, a rotation about
+the grey axis between the split and the levels; it was removed in round
+11 — John, 2026-12-07: "I don't like the hue knob after all, we can get
+rid of it. I like the RGB sliders.")
 
 **The fold.** A mirror and a kaleidoscope are one
 mechanism — **N mirror lines through the frame's centre** — so one
@@ -522,30 +576,22 @@ mark (unlike `driftX`, nothing has to be played mirrored). Two decisions:
 - **Past the edge it bounces back**, with the same mirrored repeat as the
   fold: never black, never the clamped edge texel.
 
-**The hue** (`hueShift`). Every colour turned about the grey axis
-(1, 1, 1) of RGB, by a `mat3` built on the CPU (`hueMatrix` in
-pipeline.js — no trig in the shader):
+**The levels** (`gainR`, `gainG`, `gainB`; round 11, John: "I'd rather
+have access to the RGB in some way", then "Beside hue", and then, the
+hue gone, "I like the RGB sliders"). How much red, green and blue reaches
+the screen, each 0–2, 1 = as it is: a per-channel multiply by `uGain`,
+then the clamp. **Last**, after the split, so each fader is the channel
+you see: with the channels split, red at 0 takes away the displaced red
+image too. A channel at 1 is multiplied by exactly 1.0 and comes through bit
+for bit; at 0 it is exactly 0.
 
-```
-M = cos·I + (1 − cos)/3·J + sin/√3·K        J all ones, K = [0 −1 1; 1 0 −1; −1 1 0]
-```
-
-Rows and columns each sum to 1, so grey stays grey and R+G+B is kept. At
-120° and 240° M is a pure channel permutation — at 120 red → green → blue →
-red — and the CPU writes it as exact 0s and 1s, so those two are channel
-swaps to the bit (tier 0: 0/255). This one knob is what stands in for a
-colour channel mixer, which would be nine. Between the swaps a saturated
-colour can leave the cube and clamps. It is applied **last**, to the
-assembled colour, so the split's fringes turn with everything else; and
-with no mirrors and no split it reads the pixel's own uv, so the hue alone
-resamples nothing.
-
-With no mirrors, no split and hue 0 the output program is not used at all:
-`present` draws with the passthrough program, same uniforms as ever, so the
-resting picture is bit-identical. With the hue on, the fold's kept wedge is
-still the pixel's own uv (tier 0: the hue-turned plain picture, bit for
-bit). Stills take all three through the same `present`, and a change to any
-of the five keys re-renders them (`effectKeys` in the registry).
+With no mirrors, no split and the levels at 1/1/1 the output program is
+not used at all: `present` draws with the passthrough program, same
+uniforms as ever, so the resting picture is bit-identical. With the
+levels on, the fold's kept wedge is still the pixel's own uv (tier 0: the
+levelled plain picture, bit for bit). Stills take all three through the
+same `present`, and a change to any of the seven keys re-renders them
+(`effectKeys` in the registry).
 
 ### 2.6 The overlay
 
@@ -844,12 +890,13 @@ harness-caught.
 A recirculating delay line on the body's output — a *layer*, not a mode:
 
 ```
-echo  = interpolated read at 0.35 s · (1 + depth·sin(2π·0.1t))
+echo  = interpolated read at 0.35 s · (1 + depth·sin(2π·rate·t))
 line ← tanh(in + loopGain · echo)   the TAIL; soft-clipped write-back bounds it
 out   = in + return · echo          the LEVEL, independent of the tail
 loopGain = 0.5 … 0.95   from fbDecay 0.8 … 0.999
 return   = loopGain · audioFbReturn  0.75 default (0.25 until 2026-12-06); 1 = the pre-2026-08-13 layer
 depth    = audioFbWobble             its own knob (0–0.4) since 2026-08-12
+rate     = audioFbWobbleRate         0.1–8 Hz since round 11; 0.1 Hz before (a constant)
 ```
 
 **The tail and the level were one number until 2026-08-13, and that is the
@@ -881,6 +928,20 @@ the harness asserts this structurally. At `audioFbWobble: 0` the smear is
 a static echo stack rather than a tape-warble; the default has been 0.01
 since 2026-12-06, John's gallery setting — a trace of warble, since more
 is hard to listen to for hours.
+
+**The wobble's rate** (round 11; John: "one axis distorts time and the
+other distorts pitch"). The LFO was fixed at 0.1 Hz; it now runs at
+`audioFbWobbleRate` (`wobbleRate` in the worklet, clamped 0.1–8) in the
+same expression, so 0.1 is sample for sample the sound it always was. The
+phase accumulates per sample, so a rate change only changes the increment
+and never jumps the read point. At the far corner (8 Hz, depth 0.4) the
+delay's slope peaks at 0.35·0.4·2π·8 ≈ 7: the read point runs
+**backwards** through the line for part of every cycle and up to ~8×
+forward for the rest, a pitch-and-reverse warble. It stays bounded — the
+read stays 0.21–0.49 s behind the write head in a 2 s line, linearly
+interpolated, and the `tanh` on write-back bounds the loop as before. The
+panel plays rate and depth on one pad (the wobble pad: rate across, depth
+up).
 
 ### 3.5 Silence in, silence out
 

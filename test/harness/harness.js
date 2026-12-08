@@ -9,7 +9,7 @@
 import { Registry } from '../../source/content/registry.js';
 import { DEFAULTS } from '../../source/content/params.js';
 import { acquireGL } from '../../source/gl/context.js';
-import { createBundle, destroyBundle, hueMatrix } from '../../source/gl/pipeline.js';
+import { createBundle, destroyBundle, edgeGateUniform } from '../../source/gl/pipeline.js';
 
 const status = document.getElementById('status');
 let passCount = 0;
@@ -250,6 +250,126 @@ function tier0() {
     `pipeline: gate 0 sorts regardless of motion (${openOutside} pixels moved outside the band)`,
     openOutside > 200
   );
+
+  // Follow motion with feedback off (round 11, 2026-12-07; John: "Yes,
+  // decouple it."). Straight sort keeps starting every frame from a clean
+  // copy of itself, but while the gate is up that copy is runMotionCopy —
+  // the composite run as a wire — so alpha carries the motion trail. These
+  // drive the pipeline the way video-job.js's feedback-off branch does:
+  // a fresh (unprimed) bundle resets, every later frame takes the copy.
+  {
+    const readAccum = (b) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const px = new Float32Array(b.w * b.h * 4);
+      gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.FLOAT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      return px;
+    };
+    const onBundle = (w, h, steps) => {
+      const b = createBundle(gl, W, H, w, h);
+      try {
+        return steps(glc.pipeline, b);
+      } finally {
+        destroyBundle(gl, b);
+      }
+    };
+    const sameBits = (a, b2) => a.length === b2.length && a.every((v, i) => Object.is(v, b2[i]));
+    const rgbOf = (px) => px.filter((_, i) => i % 4 !== 3);
+    const alphaOf = (px) => px.filter((_, i) => i % 4 === 3);
+    const GATE_OFF = 0.5;
+    // The job's feedback-off branch, frame by frame, sorting as it goes.
+    const offFrame = (p, b, frame, passes) => {
+      p.uploadFrame(b, frame);
+      if (b.primed) p.runMotionCopy(b);
+      else p.runReset(b);
+      if (passes > 0) p.runSortPasses(b, passes, 0, 64, { motionGate: GATE_OFF });
+    };
+    // Frame one resets (alpha 1, the keyframe flood); ten still copies cool
+    // the trail to 0.9¹⁰ ≈ 0.35, under the gate.
+    const COOL = Array(11).fill(noisy);
+
+    // (1) RGB: the copy is the reset, bit for bit, over a history that has
+    // been sorted (any leak of history would show), at native size and
+    // downscaled (the composite doubles as the downscale, so the filtering
+    // must match too), after a run of copies and sorts.
+    const identity = [[W, H], [40, 24]].map(([w, h]) => onBundle(w, h, (p, b) => {
+      const fresh = !b.primed;
+      for (const f of [noisy, f2, noisy, f2]) offFrame(p, b, f, 200);
+      p.uploadFrame(b, noisy);
+      p.runMotionCopy(b);
+      const viaCopy = rgbOf(readAccum(b));
+      p.runReset(b); // the same uploaded frame
+      const viaReset = rgbOf(readAccum(b));
+      return fresh && b.primed && viaCopy.some((v) => v > 0) && sameBits(viaCopy, viaReset);
+    }));
+    check(
+      `pipeline: follow motion, feedback off — the motion-carrying clean copy's RGB is bit-identical to runReset's over a sorted history (native ${identity[0] ? 'ok' : 'DIFFERS'}, downscaled ${identity[1] ? 'ok' : 'DIFFERS'}); a fresh bundle is unprimed until its first reset`,
+      identity.every(Boolean)
+    );
+
+    // (2) Alpha: hot where the source moved between two frames, not where
+    // it was still — and the same trail, bit for bit, the feedback
+    // composite keeps over the same frames.
+    const offAlpha = onBundle(W, H, (p, b) => {
+      for (const f of COOL) offFrame(p, b, f, 200);
+      offFrame(p, b, f2, 0);
+      return alphaOf(readAccum(b));
+    });
+    const fbAlpha = onBundle(W, H, (p, b) => {
+      p.uploadFrame(b, noisy);
+      p.runReset(b);
+      const still = { driftX: 0, driftY: 0, decay: 0.5, threshold: 0 };
+      for (let i = 0; i < 10; i++) p.runComposite(b, still);
+      p.uploadFrame(b, f2);
+      p.runComposite(b, still);
+      return alphaOf(readAccum(b));
+    });
+    let bandHot = 0;
+    let outsideMax = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const a = offAlpha[y * W + x]; // the accumulator, unflipped: row y is source row y
+        if (y >= 24 && y < 36) bandHot += a >= GATE_OFF ? 1 : 0;
+        else outsideMax = Math.max(outsideMax, a);
+      }
+    }
+    check(
+      `pipeline: follow motion, feedback off — alpha carries motion where the source moved (${bandHot}/${12 * W} band pixels over the gate) and only the cooled trail where it was still (max ${outsideMax.toFixed(3)}, want 0.9¹¹ ≈ 0.314), identical to the feedback composite's trail`,
+      bandHot > 0.8 * 12 * W && Math.abs(outsideMax - 0.9 ** 11) < 0.01 && sameBits(offAlpha, fbAlpha)
+    );
+
+    // (3) The gate with that alpha contains the damage to the moving band,
+    // and every pass is a permutation (each column keeps its pixels).
+    const offRun = (passes) => run((p, b) => {
+      for (const f of COOL) offFrame(p, b, f, 200);
+      offFrame(p, b, f2, passes);
+    });
+    const offBase = offRun(0);
+    const offGated = offRun(200);
+    let offIn = 0;
+    let offOut = 0;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4;
+        const moved = offGated[i] !== offBase[i] || offGated[i + 1] !== offBase[i + 1] || offGated[i + 2] !== offBase[i + 2];
+        if (!moved) continue;
+        if (bandRows.has(y)) offIn++;
+        else offOut++;
+      }
+    }
+    check(
+      `pipeline: follow motion, feedback off — the gate confines sorting to the moving band (inside ${offIn}, outside ${offOut})`,
+      offIn > 50 && offOut === 0
+    );
+    const unsortedF2 = run((p, b) => {
+      p.uploadFrame(b, f2);
+      p.runReset(b);
+    });
+    check(
+      'pipeline: follow motion, feedback off — every pass is a permutation (1, 7 and 200 passes keep each column\'s pixels; the clean copy is f2 itself)',
+      sameColumns(offBase, unsortedF2) && [1, 7, 200].every((n) => sameColumns(offRun(n), unsortedF2))
+    );
+  }
 
   // The composite's core contract, pinned where pane visibility can't
   // interfere: history outlives its source through a composite (the trail),
@@ -687,16 +807,17 @@ function tier0() {
     return c;
   };
   // What present() puts on the canvas for a clean copy of `source`, upright.
-  // `n` undefined = present(b) with no options at all. hue, sx, sy: the
-  // colour column's hue (degrees) and split (fractions of the frame).
-  const shown = (w, h, source, n, deg, withAccum = false, hue = 0, sx = 0, sy = 0) => {
+  // `n` undefined = present(b) with no options at all. sx, sy: the colour
+  // column's split (fractions of the frame); gr, gg, gb: its red, green and
+  // blue levels (round 11).
+  const shown = (w, h, source, n, deg, withAccum = false, sx = 0, sy = 0, gr = 1, gg = 1, gb = 1) => {
     const b = createBundle(gl, w, h, w, h);
     try {
       glc.pipeline.uploadFrame(b, source);
       glc.pipeline.runReset(b);
       glc.ensureSize(w, h);
       if (n === undefined) glc.pipeline.present(b);
-      else glc.pipeline.present(b, n, deg, hue, sx, sy);
+      else glc.pipeline.present(b, n, deg, sx, sy, gr, gg, gb);
       const raw = new Uint8Array(w * h * 4);
       gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, raw);
       const px = new Uint8Array(w * h * 4);
@@ -1002,89 +1123,33 @@ function tier0() {
     inventReport.every((r) => r.checked > 800 && r.wrong === 0)
   );
 
-  // --- The colour column: hue and channel split (round 10) -----------------
-  // Both in present()'s output program, after the fold: each channel reads
-  // the picture at fold(uv) ± the split's offset, then the hue's matrix
-  // turns the assembled colour. Read from the presented pixels, upright, as
-  // the mirror checks above (the readback was pinned there as the canvas).
-  const col = (w, h, source, { n = 0, deg = 0, hue = 0, sx = 0, sy = 0 } = {}, withAccum = false) =>
-    shown(w, h, source, n, deg, withAccum, hue, sx, sy);
+  // --- The colour column: the channel split (round 10) ---------------------
+  // In present()'s output program, after the fold: each channel reads the
+  // picture at fold(uv) ± the split's offset. Read from the presented
+  // pixels, upright, as the mirror checks above (the readback was pinned
+  // there as the canvas).
+  const col = (w, h, source, { n = 0, deg = 0, sx = 0, sy = 0, gr = 1, gg = 1, gb = 1 } = {}, withAccum = false) =>
+    shown(w, h, source, n, deg, withAccum, sx, sy, gr, gg, gb);
   const f1 = (v) => v.toFixed(1);
 
-  // (1) Rest: hue 0 and split 0, 0 with no mirrors is the passthrough, bit
-  // for bit, whatever nonsense arrives; and nothing here writes the
-  // accumulator.
-  const colourOn = col(S, S, noisy, { hue: 77, sx: 0.03, sy: -0.02 }, true);
+  // (1) Rest: split 0, 0 with no mirrors is the passthrough, bit for bit,
+  // whatever nonsense arrives; and nothing here writes the accumulator.
+  const colourOn = col(S, S, noisy, { sx: 0.03, sy: -0.02 }, true);
   check(
-    'pipeline: colour — hue 0 and split 0, 0 (no mirrors) is bit-identical to present() without the options (so are hue 360 and −360, NaN, a string, and a split of −0 or nonsense), and with the hue turned and the channels split the accumulator is untouched, alpha included',
+    'pipeline: colour — split 0, 0 (no mirrors) is bit-identical to present() without the options (so is a split of −0 or nonsense), and with the channels split the accumulator is untouched, alpha included',
     bytesEqual(col(S, S, noisy, {}), noisyPlain) &&
-      [{ hue: 360 }, { hue: -360 }, { hue: NaN }, { hue: 'x' }, { sx: -0, sy: -0 }, { sx: NaN, sy: 'y' }, { hue: 720, sx: 'a' }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
+      [{ sx: -0, sy: -0 }, { sx: NaN, sy: 'y' }, { sx: 'a' }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
       !bytesEqual(colourOn.px, noisyPlain) &&
       colourOn.acc.length === rest.acc.length && colourOn.acc.every((v, i) => Object.is(v, rest.acc[i]))
   );
 
-  // (2) The hue at 120 and 240 is a channel swap, exactly; the direction is
-  // measured on flat red. Greys never move, at any angle.
-  const perm = (px0, order) => {
-    const out = new Uint8Array(px0.length);
-    for (let i = 0; i < px0.length; i += 4) {
-      out[i] = px0[i + order[0]];
-      out[i + 1] = px0[i + order[1]];
-      out[i + 2] = px0[i + order[2]];
-      out[i + 3] = px0[i + 3];
-    }
-    return out;
-  };
   const worstGap = (a, b2) => {
     let worst = 0;
     for (let i = 0; i < a.length; i += 4) worst = Math.max(worst, Math.abs(a[i] - b2[i]), Math.abs(a[i + 1] - b2[i + 1]), Math.abs(a[i + 2] - b2[i + 2]));
     return worst;
   };
-  const flatRed = srcOf(S, S, () => [255, 0, 0]);
-  const red120 = at(col(S, S, flatRed, { hue: 120 }), S, 10, 10);
-  const red240 = at(col(S, S, flatRed, { hue: 240 }), S, 10, 10);
-  const h120 = col(S, S, pic, { hue: 120 });
-  const h240 = col(S, S, pic, { hue: 240 });
-  const greys = srcOf(S, S, (i, j) => { const g = Math.round(((i + j * S) / (S * S - 1)) * 255); return [g, g, g]; });
-  const greyPlain = shown(S, S, greys);
-  const greyWorst = Math.max(...[60, 120, 200, 240, 333].map((hue) => worstGap(col(S, S, greys, { hue }), greyPlain)));
-  check(
-    `pipeline: colour — the hue at 120° and 240° is an exact channel swap: at 120 red reads (${red120.join(', ')}) — red becomes green, so green becomes blue and blue red — and the whole picture is that permutation to ${worstGap(h120, perm(plain, [2, 0, 1]))}/255; at 240 red reads (${red240.join(', ')}), the other way round, to ${worstGap(h240, perm(plain, [1, 2, 0]))}/255; a ramp of greys, black to white, is unchanged at 60°, 120°, 200°, 240° and 333° (worst ${greyWorst}/255)`,
-    red120.join() === '0,255,0' && red240.join() === '0,0,255' &&
-      bytesEqual(h120, perm(plain, [2, 0, 1])) && bytesEqual(h240, perm(plain, [1, 2, 0])) && greyWorst === 0
-  );
 
-  // (3) Between the swaps: the hue is the rotation about the grey axis the
-  // CPU builds (hueMatrix), it keeps R+G+B wherever nothing clamps, and it
-  // changes the colour.
-  const hueRef = (px0, deg) => {
-    const m = hueMatrix(deg, new Float32Array(9)); // column-major
-    let worst = 0;
-    let worstSum = 0;
-    let unclamped = 0;
-    let moved = 0;
-    for (let i = 0; i < px0.plain.length; i += 4) {
-      const [r, g, b2] = [px0.plain[i], px0.plain[i + 1], px0.plain[i + 2]];
-      const want = [0, 1, 2].map((row) => m[row] * r + m[3 + row] * g + m[6 + row] * b2);
-      const got = [px0.out[i], px0.out[i + 1], px0.out[i + 2]];
-      const clamped = want.map((v) => Math.min(255, Math.max(0, v)));
-      worst = Math.max(worst, ...got.map((v, k) => Math.abs(v - clamped[k])));
-      if (want.every((v) => v >= 0.5 && v <= 254.5)) {
-        unclamped++;
-        worstSum = Math.max(worstSum, Math.abs(got[0] + got[1] + got[2] - (r + g + b2)));
-      }
-      moved = Math.max(moved, ...got.map((v, k) => Math.abs(v - [r, g, b2][k])));
-    }
-    return { worst, worstSum, unclamped, moved };
-  };
-  const h60 = hueRef({ plain, out: col(S, S, pic, { hue: 60 }) }, 60);
-  const h200 = hueRef({ plain, out: col(S, S, pic, { hue: 200 }) }, 200);
-  check(
-    `pipeline: colour — between the swaps the hue is the rotation about the grey axis: at 60° every pixel is the CPU's matrix of the plain one within ${h60.worst.toFixed(2)}/255 (clamped where it leaves the cube), R+G+B is kept on the ${h60.unclamped} pixels that do not clamp (worst ${h60.worstSum} in 765, three roundings), and the colour has moved by up to ${h60.moved}/255; at 200° within ${h200.worst.toFixed(2)}/255, sum ${h200.worstSum}`,
-    h60.worst <= 1 && h200.worst <= 1 && h60.unclamped > 500 && h60.worstSum <= 2 && h200.worstSum <= 2 && h60.moved > 40
-  );
-
-  // (4) The split's senses, against where a mark was painted: a white mark
+  // (2) The split's senses, against where a mark was painted: a white mark
   // at the centre of a 100 × 100 frame; 0.04 of the frame is 4 px.
   const Q = 100;
   const dot100 = srcOf(Q, Q, (i, j) => (Math.abs(i + 0.5 - Q / 2) < 3 && Math.abs(j + 0.5 - Q / 2) < 3 ? [255, 255, 255] : [0, 0, 0]));
@@ -1132,7 +1197,7 @@ function tier0() {
     return worst;
   };
 
-  // (6) Past the edge a displaced read bounces back in: never black, never
+  // (4) Past the edge a displaced read bounces back in: never black, never
   // the clamped edge texel. Red reads 3.2 px to the left at +0.05, so the
   // left edge's red comes from inside the frame, mirrored.
   const edgeSplit = col(S, S, pic, { sx: 0.05, sy: -0.03 });
@@ -1148,7 +1213,7 @@ function tier0() {
       Math.abs(bounced - clampedEdge) > 3
   );
 
-  // (5) The split lies INSIDE the fold: with mirrors, each channel reads
+  // (3) The split lies INSIDE the fold: with mirrors, each channel reads
   // the picture at fold(uv) ± offset, so what is presented is the fold of
   // the split picture and the figure is as symmetric as it was. Offsets of
   // whole texels (2/64, 1/64; 3/96, 1/48) keep the split itself exact, so
@@ -1178,12 +1243,13 @@ function tier0() {
       worstGap(three, shown(S, S, pic, 3, 20)) > 10 && worstAgainstSplit(splitPlain, plain, S, S, SX, SY) <= 1
   );
 
-  // (7) Each option keeps the others' guarantees. With the hue on, the
-  // mirrors' kept wedge is still the pixel's own uv: it equals the
-  // hue-turned plain picture bit for bit (and at 120 the plain picture's
-  // exact permutation); the split then hue is the hue of the split picture.
-  const hueOnly = col(S, S, pic, { hue: 77 });
-  const hueFold = col(S, S, pic, { n: 3, deg: 20, hue: 77 });
+  // (5) Each option keeps the others' guarantees. With the levels on, the
+  // mirrors' kept wedge is still the pixel's own uv: it equals the levelled
+  // plain picture bit for bit; with one mirror and red at 0 the right half is
+  // the plain picture with its red taken out, exactly.
+  const LV = { gr: 0.4, gg: 1.7, gb: 0 };
+  const levelsOnly = col(S, S, pic, LV);
+  const levelsFold = col(S, S, pic, { n: 3, deg: 20, ...LV });
   let keptN = 0;
   let keptWrong = 0;
   for (let y = 0; y < S; y++) {
@@ -1194,26 +1260,90 @@ function tier0() {
       const a = ((Math.atan2(x + 0.5 - C2, -(y + 0.5 - C2)) - (20 * Math.PI) / 180) % TAU + TAU) % TAU;
       if (a < 0.02 || a > Math.PI / 3 - 0.02) continue;
       keptN++;
-      if (gap(at(hueFold, S, x, y), at(hueOnly, S, x, y)) !== 0) keptWrong++;
+      if (gap(at(levelsFold, S, x, y), at(levelsOnly, S, x, y)) !== 0) keptWrong++;
     }
   }
-  const fold120 = col(S, S, pic, { n: 1, deg: 0, hue: 120 });
-  const plain120 = perm(plain, [2, 0, 1]);
-  let half120 = true;
-  for (let y = 0; y < S; y++) for (let x = C2; x < S; x++) if (gap(at(fold120, S, x, y), at(plain120, S, x, y)) !== 0) half120 = false;
-  const splitHue = col(S, S, pic, { sx: SX, sy: SY, hue: 120 });
+  const zeroK = (px0, k) => { const out = px0.slice(); for (let i = k; i < out.length; i += 4) out[i] = 0; return out; };
+  const foldR0 = col(S, S, pic, { n: 1, deg: 0, gr: 0 });
+  const plainR0 = zeroK(plain, 0);
+  let halfR0 = true;
+  for (let y = 0; y < S; y++) for (let x = C2; x < S; x++) if (gap(at(foldR0, S, x, y), at(plainR0, S, x, y)) !== 0) halfR0 = false;
   check(
-    `pipeline: colour — each option keeps the others' guarantees: with the hue at 77° under 3 mirrors at 20°, the kept wedge (${keptN} pixels clear of its edges) is the hue-turned plain picture bit for bit (${keptWrong} differ); one mirror at 0° with the hue at 120° keeps the right half as the plain picture's exact channel swap (${half120}); and split then hue is the hue of the split picture — at 120°, its exact swap (${worstGap(splitHue, perm(splitPlain, [2, 0, 1]))}/255)`,
-    keptN > 500 && keptWrong === 0 && half120 && bytesEqual(splitHue, perm(splitPlain, [2, 0, 1]))
+    `pipeline: colour — each option keeps the others' guarantees: with red 0.4, green 1.7 and blue 0 under 3 mirrors at 20°, the kept wedge (${keptN} pixels clear of its edges) is the levelled plain picture bit for bit (${keptWrong} differ); one mirror at 0° with red at 0 keeps the right half as the plain picture with its red taken out, exactly (${halfR0})`,
+    keptN > 500 && keptWrong === 0 && halfR0
   );
 
-  // (8) Determinism.
-  const all = { n: 5, deg: 17, hue: 205, sx: 0.031, sy: -0.017 };
+  // (6) Determinism.
+  const all = { n: 5, deg: 17, sx: 0.031, sy: -0.017 };
   check(
-    'pipeline: colour — deterministic (the hue alone; the split alone; mirrors, split and hue together, on square and wide frames — each twice)',
-    bytesEqual(col(S, S, pic, { hue: 205 }), col(S, S, pic, { hue: 205 })) &&
-      bytesEqual(col(S, S, pic, { sx: 0.031, sy: -0.017 }), col(S, S, pic, { sx: 0.031, sy: -0.017 })) &&
+    'pipeline: colour — deterministic (the split alone; mirrors and split together, on square and wide frames — each twice)',
+    bytesEqual(col(S, S, pic, { sx: 0.031, sy: -0.017 }), col(S, S, pic, { sx: 0.031, sy: -0.017 })) &&
       bytesEqual(col(S, S, pic, all), col(S, S, pic, all)) && bytesEqual(col(WW, HH, wide, all), col(WW, HH, wide, all))
+  );
+
+  // --- The levels: red, green, blue (round 11) ------------------------------
+  // A per-channel multiply in the output program, LAST, after the split: each
+  // fader is the channel that reaches the screen. Bytes, not tolerances —
+  // a level of 1 multiplies by exactly 1.0 and 0 gives exactly 0.
+  const chan = (px0, k) => { const out = []; for (let i = k; i < px0.length; i += 4) out.push(px0[i]); return out; };
+  const sameChan = (a, b2, k) => { for (let i = k; i < a.length; i += 4) if (a[i] !== b2[i]) return false; return true; };
+
+  // (7) Rest: 1/1/1 is the passthrough, bit for bit (and so is anything
+  // that is not a number); beside another option, 1/1/1 adds nothing.
+  check(
+    'pipeline: levels — red, green and blue at 1 (no other option) are bit-identical to present() without the options (so are NaN, a string and an empty string), and at 1/1/1 beside the mirrors or a split the picture is that option alone, bit for bit',
+    bytesEqual(col(S, S, noisy, { gr: 1, gg: 1, gb: 1 }), noisyPlain) &&
+      [{ gr: NaN }, { gg: 'x' }, { gb: '' }, { gr: null, gg: undefined }].every((o) => bytesEqual(col(S, S, noisy, o), noisyPlain)) &&
+      bytesEqual(col(S, S, pic, { n: 3, deg: 20, gr: 1, gg: 1, gb: 1 }), shown(S, S, pic, 3, 20)) &&
+      bytesEqual(col(S, S, pic, { sx: SX, sy: SY, gr: 1, gg: 1, gb: 1 }), splitPlain)
+  );
+
+  // (8) Red at 0 takes red out exactly and leaves green and blue byte for
+  // byte; green at 2 doubles green, clamping at white, and leaves the others.
+  const r0 = col(S, S, pic, { gr: 0 });
+  const g2 = col(S, S, pic, { gg: 2 });
+  const plainG = chan(plain, 1);
+  const g2Got = chan(g2, 1);
+  let g2Worst = 0;
+  let g2Clamped = 0;
+  for (let i = 0; i < plainG.length; i++) {
+    const want = Math.min(255, 2 * plainG[i]);
+    g2Worst = Math.max(g2Worst, Math.abs(g2Got[i] - want));
+    if (2 * plainG[i] > 255) g2Clamped++;
+  }
+  check(
+    `pipeline: levels — red at 0 zeroes the red channel exactly (largest red left ${Math.max(...chan(r0, 0))}) with green and blue byte-identical to the plain picture; green at 2 is twice the plain green, held at 255, to ${g2Worst}/255 (${g2Clamped} of ${plainG.length} pixels clamp at white), with red and blue byte-identical`,
+    chan(r0, 0).every((v) => v === 0) && sameChan(r0, plain, 1) && sameChan(r0, plain, 2) &&
+      g2Worst === 0 && g2Clamped > 100 && g2Clamped < plainG.length && sameChan(g2, plain, 0) && sameChan(g2, plain, 2)
+  );
+
+  // (9) The order: the levels come AFTER the split. A white mark on black,
+  // split by 0.04 (4 px): the red image lands to the right of the mark,
+  // where the plain picture has no red at all. Red at 0 must take THAT red
+  // away too — no red anywhere on screen, the displaced image included —
+  // and leave the split's green and blue byte for byte, i.e. the levels act
+  // on the split picture, the channels you see. (A channel's level and a
+  // channel's displacement commute in exact arithmetic, so this pins that
+  // nothing red escapes the fader, not a difference of order in the bytes.)
+  const dotSplit = col(Q, Q, dot100, { sx: 0.04 });
+  const dotSplitR0 = col(Q, Q, dot100, { sx: 0.04, gr: 0 });
+  const dotPlain = shown(Q, Q, dot100);
+  let displaced = 0;
+  for (let i = 0; i < dotSplit.length; i += 4) if (dotSplit[i] > 128 && dotPlain[i] === 0) displaced++;
+  check(
+    `pipeline: levels — after the split: with the channels split (red pushed 4 px right) red at 0 leaves no red anywhere on screen (largest red ${Math.max(...chan(dotSplitR0, 0))}), including the ${displaced} pixels where the split carried red off the mark, and the screen is the split picture with its red removed, byte for byte (${bytesEqual(dotSplitR0, zeroK(dotSplit, 0))})`,
+    displaced > 10 && chan(dotSplitR0, 0).every((v) => v === 0) && bytesEqual(dotSplitR0, zeroK(dotSplit, 0))
+  );
+
+  // (10) Output only: the accumulator is untouched, alpha included; and
+  // deterministic with everything on.
+  const levelsOn = col(S, S, noisy, { gr: 0, gg: 2, gb: 0.5 }, true);
+  const allL = { n: 5, deg: 17, sx: 0.031, sy: -0.017, gr: 0.4, gg: 1.7, gb: 0 };
+  check(
+    'pipeline: levels — output only: with red 0, green 2 and blue 0.5 the picture changes and the accumulator is untouched, alpha included; deterministic with mirrors, split and levels together',
+    !bytesEqual(levelsOn.px, noisyPlain) &&
+      levelsOn.acc.length === rest.acc.length && levelsOn.acc.every((v, i) => Object.is(v, rest.acc[i])) &&
+      bytesEqual(col(S, S, pic, allL), col(S, S, pic, allL))
   );
   }
 
@@ -1289,6 +1419,80 @@ function tier0() {
     'pipeline: a different seed still conserves every pixel',
     globalKey(otherSeed) === globalKey(unsorted)
   );
+
+  // No grid at a high flow scale (round 11, John: "a uniform almost tiled
+  // flow field"). The swirl centres — texels where the direction winds once
+  // around a 2×2 quad, the same way as a vortex — are located in the field
+  // texture of a 16:9 frame at scale 12, and their structure factor
+  // |Σ exp(2πi k·x)|² / N (x in uv, so the old square lattice is square
+  // here) is taken at its peak over every wave vector of 7.2–19.5 cycles a
+  // frame: the old lattice's pitch at scale 12 for any seed's size. Points
+  // on a lattice give a tall peak; scattered points stay near the floor
+  // (uniform random points of the same count: ~7–9). Measured 2026-12-07
+  // by running this check against the round-10 field shader (axis-aligned
+  // octaves, no warp): seed 7 — 106 centres, peak 22.9; seed 400 — 74
+  // centres, peak 22.1. The rotated, warped field measured 9.8 (107) and
+  // 10.0 (75). The bound is 13. The centre count is held too, so
+  // the check cannot pass by losing the swirls.
+  {
+    const FW = 1280;
+    const FH = 720;
+    const centres = (seed) => {
+      const b = createBundle(gl, FW, FH, FW, FH);
+      try {
+        glc.pipeline.runFieldPass(b, { amount: 1, scale: 12, speed: 0.05, time: 12.5, seed });
+        const fw = b.fieldW;
+        const fh = b.fieldH;
+        const px = new Uint8Array(fw * fh * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, b.field.fbo);
+        gl.readPixels(0, 0, fw, fh, gl.RGBA, gl.UNSIGNED_BYTE, px);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        const ang = (x, y) => {
+          const i = (y * fw + x) * 4;
+          return Math.atan2(px[i + 1] / 127.5 - 1, px[i] / 127.5 - 1);
+        };
+        const wrap = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
+        const pts = [];
+        for (let y = 0; y < fh - 1; y++) {
+          for (let x = 0; x < fw - 1; x++) {
+            const a = [ang(x, y), ang(x + 1, y), ang(x + 1, y + 1), ang(x, y + 1)];
+            let wind = 0;
+            for (let k = 0; k < 4; k++) wind += wrap(a[(k + 1) % 4] - a[k]);
+            if (wind > Math.PI) pts.push([(x + 1) / fw, (y + 1) / fh]);
+          }
+        }
+        return pts;
+      } finally {
+        destroyBundle(gl, b);
+      }
+    };
+    const peak = (pts) => {
+      let best = 0;
+      for (let kx = -19.5; kx <= 19.5; kx += 0.2) {
+        for (let ky = 0; ky <= 19.5; ky += 0.2) {
+          const r = Math.hypot(kx, ky);
+          if (r < 7.2 || r > 19.5) continue;
+          let re = 0;
+          let im = 0;
+          for (const [x, y] of pts) {
+            const ph = 2 * Math.PI * (kx * x + ky * y);
+            re += Math.cos(ph);
+            im += Math.sin(ph);
+          }
+          best = Math.max(best, (re * re + im * im) / pts.length);
+        }
+      }
+      return best;
+    };
+    const grid = [7, 400].map((seed) => {
+      const pts = centres(seed);
+      return { seed, n: pts.length, s: pts.length ? peak(pts) : 0 };
+    });
+    check(
+      `pipeline: no grid at flow scale 12 — swirl centres hold no lattice (structure-factor peak ${grid.map((g) => `seed ${g.seed}: ${g.s.toFixed(1)} over ${g.n} centres`).join('; ')}; the old axis-aligned field measured 22.9 and 22.1; bound 13, and 50–160 centres)`,
+      grid.every((g) => g.s < 13 && g.n >= 50 && g.n <= 160)
+    );
+  }
 
   // --- Sort by (round 8 part 2): the comparison key -------------------------
   // key 0 luma (the classic), 1 hue, 2 saturation, 3/4/5 red/green/blue. Only
@@ -1547,12 +1751,37 @@ function tier0() {
     !same(run(angSteps(90, { flow: 1 })), flowed) && !same(run(angSteps(90, { flow: 1, facets: true })), faceted)
   );
 
-  // --- Where: the edges gate (round 8 part 3) ------------------------------
+  // --- Where: the edges gate (round 8 part 3; rescaled round 11) ---------
+  // The stored value is mapped by edgeGateUniform (pipeline.js) onto the
+  // shader's uEdgeGate: > 0 → 0.25·v², < 0 → −(1 − 0.25·(1 − |v|)²), so
+  // both sides spend their travel in the 0–0.25 band real edges live in.
+  // First the map itself.
+  const fG = edgeGateUniform;
+  const posVals = [...Array(100).keys()].map((i) => fG((i + 1) / 100));
+  const negVals = [...Array(100).keys()].map((i) => fG(-(i + 1) / 100));
+  check(
+    `edges map: 0 → 0, +1 → 0.25, +0.5 → 0.0625, −1 → −1, −0.5 → −0.9375 (got ${fG(0)}, ${fG(1)}, ${fG(0.5)}, ${fG(-1)}, ${fG(-0.5)}); not-a-number → 0`,
+    Object.is(fG(0), 0) && Object.is(fG(-0), 0) && fG(1) === 0.25 && fG(0.5) === 0.0625 && fG(-1) === -1 &&
+      Math.abs(fG(-0.5) - -(1 - 0.0625)) < 1e-12 &&
+      fG(NaN) === 0 && fG(undefined) === 0 && fG('x') === 0
+  );
+  check(
+    `edges map: strictly monotonic on each side — 0 < g ≤ 0.25 rising to the right, −1 ≤ g < −0.75 falling to the left (just left of 0: ${fG(-0.001).toFixed(4)})`,
+    posVals.every((g, i) => g > 0 && g <= 0.25 && (i === 0 || g > posVals[i - 1])) &&
+      negVals.every((g, i) => g >= -1 && g < -0.75 && (i === 0 || g < negVals[i - 1])) &&
+      fG(-0.001) < -0.75 && fG(-0.001) > -0.751
+  );
+  check(
+    'edges map: values beyond ±1 clamp to the ends',
+    fG(1.5) === fG(1) && fG(7) === 0.25 && fG(-1.5) === fG(-1) && fG(-7) === -1 && fG(Infinity) === 0
+  );
+
   // Canvas rows 0–23 black, 24–63 a gentle grey ramp brightening downward
-  // (128 → 230, ~0.01 luma per row): one hard dark/bright edge across the
-  // frame between rows 23 and 24, a flat bright region below it, and the
-  // ramp runs against the sort, so ungated it all moves. Texel row = canvas
-  // row; present() flips, so readback row = H − 1 − canvas row.
+  // (128 → 230, ~0.01 luma per row, edge strength ~0.04): one hard
+  // dark/bright edge across the frame between rows 23 and 24, a flat bright
+  // region below it, and the ramp runs against the sort, so ungated it all
+  // moves. Texel row = canvas row; present() flips, so readback row =
+  // H − 1 − canvas row.
   const edgeSrc = src((x) => {
     x.fillStyle = '#000';
     x.fillRect(0, 0, W, H);
@@ -1573,11 +1802,11 @@ function tier0() {
     'edges: gate 0 is inert — bit-identical to the sort without the option',
     same(run(edgeSteps(0)), s1)
   );
-  // The edge map itself, read straight from its texture (texel order).
-  const edgeMap = (() => {
+  // An edge map, read straight from its texture (texel order).
+  const readEdgeMap = (img) => {
     const b = createBundle(gl, W, H, W, H);
     try {
-      glc.pipeline.uploadFrame(b, edgeSrc);
+      glc.pipeline.uploadFrame(b, img);
       glc.pipeline.runEdgePass(b);
       gl.bindFramebuffer(gl.FRAMEBUFFER, b.edge.fbo);
       const px = new Uint8Array(W * H * 4);
@@ -1587,56 +1816,103 @@ function tier0() {
     } finally {
       destroyBundle(gl, b);
     }
-  })();
-  const edgeRow = (c) => {
+  };
+  const mapRow = (map, c) => {
     let lo = 255;
     let hi = 0;
     for (let x = 0; x < W; x++) {
-      const v = edgeMap[(c * W + x) * 4];
+      const v = map[(c * W + x) * 4];
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     }
     return { lo, hi };
   };
+  const edgeMap = readEdgeMap(edgeSrc);
+  const edgeRow = (c) => mapRow(edgeMap, c);
   const flatRows = [...Array(H).keys()].filter((c) => c < 22 || c > 25);
   const flatMax = Math.max(...flatRows.map((c) => edgeRow(c).hi));
   check(
     `edges: the map reads ~1 on the hard edge and ~0 on the flat areas (edge rows ${edgeRow(23).lo}/${edgeRow(24).lo} of 255, flat at most ${flatMax})`,
     edgeRow(23).lo >= 230 && edgeRow(24).lo >= 230 && flatMax <= 26
   );
-  const edgeIn = run(edgeSteps(0, { img: edgeSrc, pass: false }));
-  const rowsChanged = (px, canvasRows) =>
+  const rowsChangedFrom = (base) => (px, canvasRows) =>
     canvasRows.reduce((n, c) => {
       const y = H - 1 - c;
       for (let x = 0; x < W; x++) {
         const i = (y * W + x) * 4;
-        if (px[i] !== edgeIn[i] || px[i + 1] !== edgeIn[i + 1] || px[i + 2] !== edgeIn[i + 2]) n++;
+        if (px[i] !== base[i] || px[i + 1] !== base[i + 1] || px[i + 2] !== base[i + 2]) n++;
       }
       return n;
     }, 0);
+  const edgeIn = run(edgeSteps(0, { img: edgeSrc, pass: false }));
+  const rowsChanged = rowsChangedFrom(edgeIn);
   const farRows = [...Array(H).keys()].filter((c) => c < 22 || c > 25);
   const bandRows2 = [23, 24];
   const rampRows = [...Array(H).keys()].filter((c) => c > 25);
+  // Stored values for the new scale: +0.7 → g 0.1225, clear of the ramp
+  // (~0.04) and of every flat row's bound (26/255); +0.3 → g 0.0225, under
+  // the ramp; −0.4 → cutoff 0.09, over the ramp and far under the edge.
+  const ePosV = 0.7;
+  const eNegV = -0.4;
   const eOpen = run(edgeSteps(0, { img: edgeSrc }));
-  const ePos = run(edgeSteps(0.5, { img: edgeSrc }));
-  const eNeg = run(edgeSteps(-0.5, { img: edgeSrc }));
+  const ePos = run(edgeSteps(ePosV, { img: edgeSrc }));
+  const eLow = run(edgeSteps(0.3, { img: edgeSrc }));
+  const eNeg = run(edgeSteps(eNegV, { img: edgeSrc }));
+  const eFull = run(edgeSteps(-1, { img: edgeSrc }));
   check(
-    `edges +0.5: only outlines shred — no pixel far from the edge moves (${rowsChanged(ePos, farRows)} moved; ungated ${rowsChanged(eOpen, farRows)}), the edge band trades (${rowsChanged(ePos, bandRows2)})`,
+    `edges +0.7: only outlines shred — no pixel far from the edge moves (${rowsChanged(ePos, farRows)} moved; ungated ${rowsChanged(eOpen, farRows)}), the edge band trades (${rowsChanged(ePos, bandRows2)})`,
     rowsChanged(ePos, farRows) === 0 && rowsChanged(eOpen, farRows) > 500 && rowsChanged(ePos, bandRows2) > 0
   );
   check(
-    `edges −0.5: only flat regions tear — the ramp sorts (${rowsChanged(eNeg, rampRows)} moved) while the edge band holds (${rowsChanged(eNeg, bandRows2)} moved)`,
+    `edges +0.3: low on the right the gate already reaches the soft ramp (edge ~0.04) — it sorts (${rowsChanged(eLow, rampRows)} moved), as the old scale never let it`,
+    rowsChanged(eLow, rampRows) > 500 && !same(eLow, ePos)
+  );
+  check(
+    `edges −0.4: only flat regions tear — the ramp sorts (${rowsChanged(eNeg, rampRows)} moved) while the edge band holds (${rowsChanged(eNeg, bandRows2)} moved)`,
     rowsChanged(eNeg, rampRows) > 500 && rowsChanged(eNeg, bandRows2) === 0
   );
   check(
-    'edges: a permutation at ±0.5, on the edge source and on noise',
-    globalKey(ePos) === globalKey(edgeIn) && globalKey(eNeg) === globalKey(edgeIn) &&
-      globalKey(run(edgeSteps(0.5))) === globalKey(unsorted) && globalKey(run(edgeSteps(-0.5))) === globalKey(unsorted)
+    `edges −1: full left only perfectly flat texels trade — the ramp and the band hold, the picture is the input (${rowsChanged(eFull, [...Array(H).keys()])} moved)`,
+    same(eFull, edgeIn)
   );
   check(
-    'edges: deterministic at ±0.5',
-    same(ePos, run(edgeSteps(0.5, { img: edgeSrc }))) && same(eNeg, run(edgeSteps(-0.5, { img: edgeSrc }))) &&
+    `edges: a permutation at +${ePosV} / ${eNegV} / −1, on the edge source and on noise`,
+    globalKey(ePos) === globalKey(edgeIn) && globalKey(eNeg) === globalKey(edgeIn) && globalKey(eLow) === globalKey(edgeIn) &&
+      globalKey(run(edgeSteps(ePosV))) === globalKey(unsorted) && globalKey(run(edgeSteps(eNegV))) === globalKey(unsorted) &&
+      globalKey(run(edgeSteps(-1))) === globalKey(unsorted)
+  );
+  check(
+    `edges: deterministic at +${ePosV} / ${eNegV}`,
+    same(ePos, run(edgeSteps(ePosV, { img: edgeSrc }))) && same(eNeg, run(edgeSteps(eNegV, { img: edgeSrc }))) &&
       same(run(edgeSteps(0.3)), run(edgeSteps(0.3)))
+  );
+
+  // The map did its job (round 11): a SOFT picture — canvas rows 0–15 a
+  // steeper ramp (edge ~0.16), rows 16–63 a gentle one (edge ~0.02), both
+  // brightening downward against the sort, nothing over 0.5. Under the old
+  // identity map, stored −0.5 meant cutoff 0.5, above every texel here, so
+  // the gate admitted everything and the picture was the ungated sort; now
+  // it is cutoff 0.0625: the steep rows hold, the gentle rows tear.
+  const softSrc = src((x) => {
+    for (let y = 0; y < H; y++) {
+      const v = y < 16 ? 20 + y * 10 : Math.round(170 + ((y - 16) * 60) / 47);
+      x.fillStyle = `rgb(${v},${v},${v})`;
+      x.fillRect(0, y, W, 1);
+    }
+  });
+  const softMap = readEdgeMap(softSrc);
+  const softMax = Math.max(...[...Array(H).keys()].map((c) => mapRow(softMap, c).hi));
+  const softIn = run(edgeSteps(0, { img: softSrc, pass: false }));
+  const softChanged = rowsChangedFrom(softIn);
+  const steepRows = [...Array(14).keys()].map((c) => c + 1); // 1–14, clear of the clamp and the join
+  const gentleRows = [...Array(H).keys()].filter((c) => c > 17 && c < H - 1);
+  const sOpen = run(edgeSteps(0, { img: softSrc }));
+  const sMid = run(edgeSteps(-0.5, { img: softSrc }));
+  const sFull = run(edgeSteps(-1, { img: softSrc }));
+  check(
+    `edges −0.5 on a soft picture (edge at most ${softMax}/255, so the old cutoff 0.5 admitted all of it): now differs from 0 and from −1 — the steep rows hold (${softChanged(sMid, steepRows)} moved; ungated ${softChanged(sOpen, steepRows)}), the gentle rows tear (${softChanged(sMid, gentleRows)})`,
+    softMax <= 128 && !same(sMid, sOpen) && !same(sMid, sFull) &&
+      softChanged(sMid, steepRows) === 0 && softChanged(sOpen, steepRows) > 200 && softChanged(sMid, gentleRows) > 500
   );
 
 }
@@ -1859,6 +2135,85 @@ async function run() {
       return n > 20 && n < 55;
     })
   );
+
+  // Follow motion with feedback off (round 11, 2026-12-07; John: "Yes,
+  // decouple it."). The test videos are flat fields, so a sort inside them
+  // is invisible on the canvas; the honest measure is the job's own
+  // accumulator and the path it takes. With the gate up, the feedback-off
+  // branch takes runMotionCopy and the trail in alpha (what the gate reads)
+  // sits on the moving bar and nowhere in the static top rows; at gate 0
+  // it takes runReset every frame and never the copy, exactly as before.
+  {
+    const glc = registry.jobs.get(videos[1])?.glc;
+    const pl = glc?.pipeline;
+    const calls = { copy: 0, reset: 0 };
+    const origCopy = pl?.runMotionCopy;
+    const origReset = pl?.runReset;
+    if (pl) {
+      pl.runMotionCopy = function (...a) {
+        calls.copy++;
+        return origCopy.apply(this, a);
+      };
+      pl.runReset = function (...a) {
+        calls.reset++;
+        return origReset.apply(this, a);
+      };
+    }
+    const trailOf = () => {
+      const j = registry.jobs.get(videos[1]);
+      const b = j?.bundle;
+      if (!j?.active || !b) return null;
+      const gl = j.glc.gl;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, b.accum[b.read].fbo);
+      const px = new Float32Array(b.w * b.h * 4);
+      gl.readPixels(0, 0, b.w, b.h, gl.RGBA, gl.FLOAT, px);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      // Rows in source order (the upload is unflipped); the bar spans source
+      // rows 20–140 of 180, the top 16 rows are background throughout.
+      const sy = b.h / 180;
+      let barHot = 0;
+      let barN = 0;
+      let topMax = 0;
+      for (let y = 0; y < b.h; y++) {
+        for (let x = 0; x < b.w; x++) {
+          const a = px[(y * b.w + x) * 4 + 3];
+          if (y < 16 * sy) topMax = Math.max(topMax, a);
+          else if (y > 25 * sy && y < 135 * sy) {
+            barN++;
+            if (a >= 0.25) barHot++;
+          }
+        }
+      }
+      return { barHot, frac: barHot / Math.max(1, barN), topMax };
+    };
+    // Gate 0 left every frame a reset (alpha 1): the first copies inherit
+    // that flood, which the sort carries along whole columns and keeps
+    // topped up from the bar until the bar leaves a column; then it decays
+    // at 0.90 a frame. Headless frames come slowly, hence the long wait.
+    params.motionGate = 0.25;
+    let last = null;
+    const localised = await waitFor(() => {
+      last = trailOf();
+      return !!last && calls.copy > 10 && last.barHot > 100 && last.frac < 0.5 && last.topMax < 0.25;
+    }, 20000);
+    check(
+      `follow motion, feedback off: the job takes the motion-carrying copy (${calls.copy} copies) and the trail the gate reads sits on the moving bar (${last?.barHot} px over the gate, ${((last?.frac ?? 0) * 100).toFixed(0)}% of the bar rows) and not on the still background (top rows max ${last?.topMax?.toFixed(3)})`,
+      localised
+    );
+    params.motionGate = 0;
+    await sleep(150); // let any frame already in flight with the gate up land
+    calls.copy = 0;
+    calls.reset = 0;
+    const resetsOnly = await waitFor(() => calls.reset > 10, 4000, 20);
+    check(
+      `follow motion at 0, feedback off: the job is unchanged — runReset every frame (${calls.reset}), never the copy (${calls.copy})`,
+      !!pl && resetsOnly && calls.copy === 0
+    );
+    if (pl) {
+      pl.runMotionCopy = origCopy;
+      pl.runReset = origReset;
+    }
+  }
   params.feedbackVideo = true;
 
   // --- The clear-buffer trigger (round 8): `keyframe` is a counter. A value
@@ -1984,6 +2339,18 @@ async function run() {
       );
       params.threshold = DEFAULTS.threshold;
       registry.paramsChanged({ threshold: params.threshold });
+      // Stills take the levels (round 11): red at 0 re-renders the still
+      // with no red left in it, green and blue still there; back at 1, red
+      // returns.
+      const midRow = () => j.ctx.getImageData(0, ((j.overlay.canvas.height / 2) | 0), j.overlay.canvas.width, 1).data;
+      const redGone = () => { const d = midRow(); let g = 0; for (let i = 0; i < d.length; i += 4) { if (d[i] !== 0) return false; g += d[i + 1] + d[i + 2]; } return g > 0; };
+      const redBack = () => { const d = midRow(); for (let i = 0; i < d.length; i += 4) if (d[i] > 0) return true; return false; };
+      params.gainR = 0;
+      registry.paramsChanged({ gainR: 0 });
+      const gone = await waitFor(redGone);
+      params.gainR = DEFAULTS.gainR;
+      registry.paramsChanged({ gainR: params.gainR });
+      check('stills take the levels: red at 0 re-renders the still with no red left (green and blue still there); back at 1, red returns', gone && (await waitFor(redBack)));
     } else {
       check('param change re-renders image stills (no render to test — starved pane)', false);
     }

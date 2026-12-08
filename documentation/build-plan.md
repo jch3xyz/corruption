@@ -37,6 +37,47 @@ no build step — "Load unpacked" points at `source/`.
 
 ## Status — everything below is committed and harness-verified
 
+**Handoff, 2026-12-07 (round 11, the fresh user).** Branch `round-11`,
+the sweep's nine commits, its docs, then three more once John had tried
+the panel and three more while he played that build; nothing pushed.
+Version **0.11.2**. John's notes on every
+control outside the engines, "from the perspective of a fresh user" ("I
+wish there were fewer things to look at and more visual hierarchy"), and
+first: "It's still not lifting the page above it." **The lift had never
+worked on YouTube** (a 0 px `<html>`/`<body>` with the app absolutely
+positioned: padding lengthened the page by 0 px and the self-check
+withdrew it); it now falls back to one invisible spacer past the
+document's end, still only the END of the page — the docked-window
+question is back with him. **The edges slider is rescaled** onto the
+0–0.25 band real edges live in (old stored values mean something
+stronger). **Sort by, clear buffer and tail went to the engines**, the
+flow row reads **curl**, follow motion runs 0–0.5 and **works with
+feedback off**. **Red, green and blue levels** at output — and then,
+after he played them, **the hue is gone** ("I like the RGB sliders"):
+output order fold · split · levels, `mirrorAngle` the only knob. **The
+flow field lost its grid** (a domain warp). **The smear's wobble has a
+rate.** **Three pads**: direction · curl (the first polar pad), dry ·
+wash, wobble rate × depth — the rate on a **log axis**. A select row no
+longer repeats its choice beside the dropdown. **Regrouped on his word
+after trying it, then two more pads while playing it:** sort = amount ·
+edges · follow motion · jitter · the ribbons · passes pad; flow = the
+direction · curl pad · the scale · speed pad · flow mode (ungated, at
+the foot); the Video engine is setup alone, one column. Ribbons and flow
+scale ride **log axes** like the wobble rate. He asked to split dry ·
+wash back into two sliders and cancelled it before it merged ("I like
+the pad"). Net of the round: face rows 25 → 23, pads 3 → 8, stored
+params 49 → 52 — two rows smaller, more than half the face's parameters
+on pads, and a pad is still two things to learn. Suites at head
+`8891468` (headless): visual 134/134, panel 505/505, strip 90/90, text
+35/35, audio 33/33. **Open:** visual hierarchy — a proposal was built,
+tried and declined for now ("we'll ideate on visual hierarchy later"),
+kept on branch `proposal/hierarchy-round-11`; the docked window
+(unanswered); automation (deferred); and the by-eye and by-ear items —
+the edges constants, the flow field on footage, the pads' flagged calls
+(the two newest not yet reported on), the wobble rate. Full record in
+`design-review.md` (Round 11). Next:
+John's real-Chrome pass on the checklist's round-11 items.
+
 **Handoff, 2026-12-06, later the same day (round 10, the first
 addition).** Branch `round-10-additions`, cut from `round-9-cuts`; nothing
 pushed. **Zoom and twist in the feedback loop** (`feedbackZoom`,
@@ -587,6 +628,148 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   footage, the ranges by eye (at trail 0.999 the useful area of the zoom
   · twist pad is its inner fifth), the mirrors' ceiling of 8.
 
+  **Round 11 — the fresh user (John's notes, 2026-12-07).**
+  Logged in design-review.md (Round 11), with his per-control verdicts.
+  Branch `round-11`. (1) `36148b0` **the lift's second way** — measured
+  on the live YouTube watch page: `<html>` and `<body>` compute to 0 px,
+  `ytd-app` is `position: absolute` with `min-height: 100%` inside a
+  `<body>` with `overflow-y: scroll`, so root padding lengthened the
+  document by 0 px and round 9's self-check withdrew the lift every time.
+  Where the root scrolls and padding does not lengthen the page,
+  `createLift` now places one invisible `<deflection-lift>` element just
+  past the document's end (measured on the same page: +240 px exactly),
+  verified by effect like the padding; a 2 s clock keeps it at the end of
+  a page that changes length (a 0 px root never fires a resize), and it is
+  not re-measured while the reader is at the very end. A root pinned at
+  `height: 100%` is lifted this way too. New fixture
+  `test/fixtures/lift/abs.html`; the lift matrix gains the layout and an
+  unguarded-spacer row. Still only the end of the page: the page ending
+  where the strip begins needs a viewport change (side panel, built; the
+  docked window, not built — recommended only if he shares the whole
+  screen). Version 0.11.0. (2) `7a78a99` **edges rescaled** —
+  `edgeGateUniform` (`pipeline.js`) maps the stored −1…1 onto the band
+  real edges read (0–0.25): right, trade where e ≥ 0.25·s²; left, where
+  e ≤ 0.25·(1−s)²; 0 exactly inert; shader byte-identical;
+  `EDGE_GATE_SPAN` 0.25 and `EDGE_GATE_CURVE` 2 are by-eye calibration for
+  John. Before it the right half's work was all in 0…~0.1 and the left
+  did nothing until ~−0.75. Old stored values mean something stronger.
+  (3) `e37c129` **the face** — sort by → the Video engine's first row;
+  clear buffer → the Video engine beside the clear rhythm; tail → the
+  Audio engine under the smear switch; the `flowAmount` row labelled
+  **curl** (only that row — John: "Flow scale and Flow speed still make
+  sense to me"); follow motion 0–0.5 at step 0.005. Face rows 25 → 22
+  (a pad and the feedback switch each count one; recounted from defs.js —
+  this entry first said 26 → 23). The open Video engine
+  is now more rows than a column holds and wraps. (4) `8dd56f6` **red,
+  green and blue levels** (John: "I'd rather have access to the RGB in
+  some way" — then "Beside hue"): `gainR`/`gainG`/`gainB`, 0–2, 1 at
+  rest, a per-channel multiply in the output program, last — fold ·
+  split · hue · levels — so each is the channel you see; passthrough at
+  1/1/1, bit for bit; stills take it; three slider rows in colour, thumbs
+  tinted. (5) `be1118c` **follow motion without feedback** (John: "Yes,
+  decouple it."): with feedback off and the gate up, each frame is
+  `runMotionCopy` — the composite as a wire, RGB bit for bit a reset,
+  the motion trail in alpha; a fresh bundle resets first; at 0 it is
+  `runReset` as before. The row answers to the video chip. Raising it
+  from 0 starts with the whole picture sorting for under a second, as
+  after a feedback keyframe. (6) `73e97de` **the flow field's grid** —
+  `n2` warps its domain (±0.9 cell, 0.22 waves per cell) and samples each
+  octave rotated (31°, −22°); the warp is what breaks the grid (rotation
+  alone measured worse, 26.2 vs 19.2); tier 0 pins the lattice score at
+  scale 12 (9.8 / 10.0, old 22.9 / 22.1, pass under 13). (7) `796a738`
+  **the wobble's rate** — the worklet's LFO takes `wobbleRate` (0.1–8 Hz,
+  clamped; 0.1 is the old constant, sample for sample); the far corner
+  (8 Hz, depth 0.4) runs the read point backwards for part of each cycle,
+  bounded. (8) `5d88093` **three pads** — direction · curl
+  (`PADS.aim`, `polar: true`: bearing = `angle`, radius = 1 − curl, a
+  needle, a dead centre that holds the bearing and snaps curl to 1,
+  ←/→ turn, ↑ out — so ↑ lowers curl); dry · wash (`PADS.voice`:
+  `audioDirect` across, `audioFbReturn` up; with the smear off it stays
+  and plays dry alone); wobble (`PADS.warble`: the new
+  `audioFbWobbleRate` across, depth up; hides with the smear off).
+  `setGated` handles a pad whose keys answer to different gates. The
+  direction is no longer a knob. Face rows 25 → 23 (the wobble's rate
+  never had a row), stored params 52 → 53. Decided, not built: no automation yet ("we'll address potential
+  automation features later"). Suites (headless, all together on the
+  merged tree): visual 136/136, panel 472/472, strip 90/90, text 35/35,
+  audio 33/33. Not verified: anything in real Chrome. (9) **the wobble
+  pad's rate on a log axis** — linear, 0.1–1 Hz was the pad's left ninth
+  in octave steps; `curve: 'log'` at step 0.01 maps position to
+  min·(max/min)^f (`logValue`/`logFrac` in defs.js), the middle is
+  0.89 Hz, storage and the typed field stay in Hz, and an arrow moves 1%
+  of the travel or one grid step, whichever moves. After the docs
+  (`173030d`), the same day, John tried the panel: (10) `537f9d0` **a
+  select row no longer repeats its choice** (John: "the label for the
+  selected item in the dropdown does not need to stand next to the
+  dropdown since it already is its own label") — the value cell of blend,
+  sort by and flow mode stays blank, and the dropdown takes the width its
+  longest word needs, never past the row. (11) **the hierarchy pass,
+  declined for now** — "A", one lit control per column at rest (amount,
+  the direction · curl pad, trail, mirrors, hue, mix), the rest receding
+  until a column is under the pointer or focus, and "B / bare", which
+  also dropped the receded rows' boxes; shown as a five-strip picture,
+  merged uncommitted so he could reload it: "Neither, go back to regular,
+  we'll ideate on visual hierarchy later." Taken back out; kept on branch
+  `proposal/hierarchy-round-11` (cut from `5d88093`: `headline: true` on
+  defs and `PADS.aim`, one CSS block under `:root.ranked`, a tier 4 in
+  the panel harness). (12) `9a37cd9` **the hue is removed** (John: "I
+  don't like the hue knob after all, we can get rid of it. I like the
+  RGB sliders.") — `hueShift` gone from DEFAULTS, the panel, the jobs,
+  the registry and the output program (`uHue`, `hueMatrix`); output order
+  fold · split · levels; a stored `hueShift` is read by nothing; the knob
+  form stays for `mirrorAngle`; sort by hue is unrelated and stays. The
+  last tree with the hue is `537f9d0`. Stored params 53 → 52. The
+  levels' order check now shows that no red escapes the red fader, not
+  the order itself. (13) `b052503` **sort, flow and the Video engine
+  regrouped** (John: "Jitter can move below 'follow motion'. Bring 'flow
+  mode' out of the engine back to the flow column at the top of it. Take
+  'Ribbons' and 'Sort Passes' out of the engine and put them back in the
+  sort column underneath Jitter.") — sort = amount · edges · follow
+  motion · jitter · ribbons · sort passes (all eight mixer cells); flow =
+  flow mode · the aim pad · flow scale · flow speed; the Video engine =
+  sort by · max res · max videos · clear buffer · clear min s · clear max
+  s, one column again when open. Flow mode is no longer gated on curl or
+  direction (above the pad, a row that came and went would move the pad
+  under the hand; its tip says when it changes nothing); `ANGLE_TOO` is
+  gone. Ribbons had gone to the engine in round 9 because he never
+  played it; he asked for it back. Face rows 22 → 25. Version 0.11.1.
+  Suites at `b052503`: visual 134, panel 482, strip 90, text 35, audio
+  33. Then, playing that build: (14) `d493cbc` **ribbons · passes is
+  one pad** (John: "Can you put ribbons and sort passes together on an
+  XY pad?") — `PADS.weave` under jitter in the two rows' cells: `streak`
+  across on a log axis (`curve: 'log'`: the engine rounds ribbons down to
+  a power of two, so each doubling gets an eighth of the travel; the
+  middle is 16), `passes` up, linear, the bottom edge no sort; at his
+  resting 256 / 64 the dot is in the top-right corner. Seven pads; face
+  rows 25 → 24. Panel 482 → 492. (15) **the dry · wash split,
+  cancelled** — "re-separate 'dry' and 'wash' into 2 separate sliders.
+  Wash should be under Dry", then, before it merged: "Cancel the
+  dry-wash change, I like the pad". Started in a worktree and discarded;
+  nothing reached the branch. (16) `7d6a4ab` **flow mode to the foot of
+  the flow column** (John: "And move 'flow mode' below 'flow speed'.";
+  merged before (14)) — still ungated; at curl 0 it sits right under the
+  direction · curl pad, which never moves. Panel 482, rewritten checks.
+  (17) `8891468` **scale · speed is one pad** (John: "Might as well
+  continue the theme and combine flow scale and flow speed into an XY
+  pad") — `PADS.swirl` between the aim pad and flow mode: `flowScale`
+  across on a log axis (he plays it low; 1–4 is about half the pad, the
+  middle 3.5), `flowSpeed` up, linear, the bottom edge frozen; both keys
+  still gated on curl, so the pad hides whole at curl 0; the defs keep
+  the labels flow scale / flow speed, the fields captioned `sc` / `sp`.
+  Neither pad needed new pad code: a `PADS` entry and the log flag. Eight
+  pads; face rows 24 → 23. Version 0.11.2. Panel 492 → 505.
+  Net of the round: face rows 25 → 23, pads 3 → 8 (weave, aim, swirl,
+  drift, spin, split, voice, warble), three log axes (`streak`,
+  `flowScale`, `audioFbWobbleRate`), stored params 49 → 52. Suites at
+  `8891468` (headless, all together on the merged tree): visual 134/134,
+  panel 505/505, strip 90/90, text 35/35, audio 33/33.
+  Not verified: real Chrome beyond John's own tries between commits.
+  How
+  it was done: Opus agents for the mechanical parts, a Fable agent for
+  the pads, each feature in its own worktree, squash-merged one per
+  commit by the main session with every suite re-run on the merged tree;
+  the session restarted mid-round and was finished from the worktrees.
+
   **Open items John holds (revised 2026-12-06 after round 9):** (7) is
   closed (modal + continuous; follow deleted) and (2) is decided again
   (the strip). New from round 9: (10) by ear, in real Chrome — the new
@@ -601,7 +784,38 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   grain layer was the attempt and it did not add enough; (14) whether the partial lift is enough, or the
   covered layouts (Shorts-style shells, fixed footers) matter enough in
   his sets to build the docked window — which a tab share would not
-  capture. The list as it stood before round 9:
+  capture. **Round 11:** the partial lift had never worked on YouTube
+  (measured live: `<html>` and `<body>` 0 px tall, `ytd-app` absolutely
+  positioned, root padding lengthened the document by 0 px, an element
+  past the end by exactly 240 px); it now does by a spacer, but still
+  only at the page's end, and he asked for more — the page ending where
+  the strip begins, which needs a viewport change. The side panel does
+  it sideways (built; a tab share does not capture it); the docked window
+  would do it (not built; only a whole-screen share shows it). The
+  question put to him: does he share the whole screen in sets? Build the
+  docked window only if so. **Not answered.** New in round 11: (15)
+  **automation** (mirror angle on an LFO or absTime, other knobs in
+  motion) — deferred, not rejected: "we'll address potential automation
+  features later"; (16) **the pads' flagged calls**, the building agent's
+  for him to overrule — the needle on the polar pad, the dead centre
+  snapping curl to 1, the captions `°`/`c`, `d`/`w`, `r`/`d` (and since
+  `d493cbc` / `8891468`, `r`/`p` and `sc`/`sp`), dry · wash
+  playing dry alone with the smear off (and the wobble pad hiding), the
+  resting dots half off the edge on the two audio pads, "level" gone
+  from the face (and "flow scale" / "flow speed" now live only in the
+  scale · speed pad's fields and tips), and where the middles of the two
+  new log axes sit (ribbons 16, flow scale 3.5); (17) **the flow field on footage** — a few stretched
+  channels where the warp squeezes cells, and the morphing now drifting
+  along rotated axes — and with it flow scale, improve or remove (his
+  "on the fence"); (18) **the edges constants by eye**
+  (`EDGE_GATE_SPAN` 0.25, `EDGE_GATE_CURVE` 2, in `pipeline.js`); (19)
+  **visual hierarchy** — the other half of his fresh-user note; a
+  proposal (one lit control per column, the rest receding) was built,
+  tried and declined for now: "Neither, go back to regular, we'll ideate
+  on visual hierarchy later." His to reopen; kept on branch
+  `proposal/hierarchy-round-11`, not on `round-11`. Hue → RGB is closed:
+  the levels came beside the hue, and then the hue went ("I like the RGB
+  sliders"). The list as it stood before round 9:
 
   **Open items John holds (2026-10-11; (2) reinstated 2026-10-12; revised
   after round 5):** (1) the in-page first-run mark, the remaining half of
@@ -754,8 +968,13 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
   read as timeout since Phase 4), and the still-re-render check nudged
   `threshold` 0→0.05, which changes nothing now that the default is 0 —
   both were masked when global feedback animated images under the tests.
-- **Totals at round 10 (2026-12-06, headless):** visual 118, panel 431,
-  strip 75, text 35, audio 26. `node test/headless.mjs lift` prints the
+- **Totals at round 11 (2026-12-07, headless, all run together on the
+  merged tree, at `8891468`):** visual 134, panel 505, strip 90, text 35,
+  audio 33 (at the regroup, `b052503`: 134, 482, 90, 35, 33; at the
+  sweep, `5d88093`: 136, 472, 90, 35, 33; round 10: 118, 431, 75, 35,
+  26). Visual lost the hue's two own checks with the hue; the panel
+  gained the select row's, the hue's removal and the regroup's, then the
+  ribbons · passes pad's (+10) and the scale · speed pad's (+13). `node test/headless.mjs lift` prints the
   lift matrix (a reference page, not a suite; about a minute, run alone). The per-suite notes below are older: the
   audio suite's comb, follower and gated-exciter tiers and the panel
   suite's MIDI checks are gone, and the audio suite gained resting-state
@@ -795,7 +1014,87 @@ waits `HARNESS_WAIT_MS` (default 1500) and shoots.
 ## John's manual checklist (needs real Chrome; not yet all exercised)
 
 Rewritten for round 9 (2026-12-06): the MIDI, span / soft barrier, follow
-and comb items went with their features.
+and comb items went with their features. Round 11's items come first.
+
+- **Round 11, first.** Reload the extension from `source/` on branch
+  `round-11`. Stored values beat code defaults: if anything looks off
+  (an old edges value now means something stronger), press **default**.
+  - **The lift on YouTube.** On a watch page, with the strip open (the
+    mixer) and then folded (the rail), scroll to the very end of the
+    comments: the last comment should clear the strip, and the page
+    should not jump while you rest there (wait past a few 2 s ticks, and
+    let more comments load). In DevTools a `<deflection-lift>` element
+    sits as a child of `<html>`; it should be gone in fullscreen and come
+    back after, and gone with the home set to window.
+  - **Edges through both halves** on real footage. Right: fills should
+    drop out over most of the half, until only the strongest outlines
+    shred at the far end — no stretch where it reads as off. Left: the
+    outlines should start holding just left of centre, until only flat
+    areas tear at the far end. Judge the two constants (`EDGE_GATE_SPAN`
+    0.25, `EDGE_GATE_CURVE` 2 in `pipeline.js`): too much at either end?
+  - **Follow motion over its new travel** (0–0.5): is the 0–0.25 you work
+    in comfortable at half the slider, and is the top still useful? Then
+    **switch feedback off**: the row should stay; raise it on a playing
+    video — the whole picture sorts for under a second, then the sort
+    contracts onto what moves. Is that first second acceptable?
+  - **The sweep's three pads under a hand.** **direction · curl** (the round one
+    in flow): drag round the rim — the sort runs straight that way (top
+    = up, right = right); draw inward — the ribbons curl; at the very
+    centre the needle should still show the bearing and the `c` field
+    read 1; the scale · speed pad under it should fold away whole with
+    the point at the rim. Focus it and try the arrows: ←/→ turn, ↑ moves out (curl
+    goes DOWN), ↓ in — natural, or backwards? **dry · wash**: right
+    brings the words back, up raises the wash; switch smear off in the
+    Audio engine — the pad should stay, move only sideways, its `w`
+    field gone. **wobble**: see the ear item below. The needle, the
+    dead centre, the captions (`°`/`c`, `d`/`w`, `r`/`d`), the dots
+    resting half off the edge and "level" gone from the face are calls
+    made for you to overrule.
+  - **Red, green and blue** on a playing video and on images: each down
+    to 0 (cyan, magenta, yellow), each up to 2 (burns out); then push the
+    **split** pad off centre and ride red again — the displaced red image
+    should go with it. Double-click each: exactly as before. (The hue is
+    gone; a preset saved with one still loads, the hue ignored.)
+  - **The ribbons · passes pad** (the sort column's last row, under
+    jitter). Walk the corners: bottom edge = no sort at any ribbon
+    length; top-left = short ribbons fully sorted; top-right = your rest
+    (256, 64), where the dot should sit at **default**. Ribbons runs on a
+    log axis: the middle of the pad is 16, each doubling the same travel
+    — does the spread of lengths land where your hand expects? Arrows:
+    → from 1 steps one, near the top a press moves about 14.
+  - **The scale · speed pad** (in flow, between the direction · curl pad
+    and flow mode). Flow scale runs on a log axis: the left half is
+    about 1–4, where you play it; the middle is 3.5. Bottom edge =
+    frozen shapes; up, they change faster. At **default** the dot sits
+    in the lower left (2.5, 0.045). Push the direction · curl point to
+    the rim: this pad should vanish whole and flow mode rise to sit right
+    under the round pad; draw inward and it comes back between them. Two
+    pads stacked, one round and one square: easy to tell apart?
+  - **Flow scale at 8–12 on footage** (the scale · speed pad's right
+    third): the grid of swirls should be gone. Look for stretched channels where the warp squeezes cells, and
+    for the morphing drifting along tilted axes — acceptable?
+  - **The wobble pad by ear — the far corner at low volume first** (8 Hz,
+    full depth runs the echoes backwards for part of every cycle: a harsh
+    pitch-and-reverse warble). Walk the corners: slow and deep, fast and
+    shallow, fast and deep. The rate runs on a log axis: the left half of
+    the pad is 0.1–0.9 Hz, where the slow drift lives.
+  - **The engines**: find sort by (first in the Video engine), clear
+    buffer (beside clear min s / max s; gone with feedback off) and tail
+    (under smear in the Audio engine). With the Video engine open it
+    should be one column of six rows. **Ribbons, sort passes and flow
+    mode are back on the face**: ribbons and sort passes as one pad under
+    jitter at the bottom of the sort column, which fills all eight cells.
+  - **Flow mode at the foot of the flow column.** It should stay in view
+    whatever the pad does. Push the aim pad's point to the rim (curl 0):
+    flow mode now sits right under the round pad. Flip facets ↔ paths:
+    with the direction on 0, 45, 90… nothing should change (the tip says
+    so); turn the bearing off a multiple of 45° and facets should step
+    while paths glides. Then draw the point inward — the scale · speed
+    pad comes back above flow mode — and compare the two as currents.
+    Does the round pad stay put under your hand the whole time?
+  - **Select rows**: blend, sort by and flow mode show their choice in
+    the dropdown only, with blank space to its right; in a narrow mixer
+    column "brighter" and "saturation" should show whole.
 
 - **Round 9, first.** Reload the extension from `source/` on branch
   `round-9-cuts`. Stored values beat code defaults, so press **default**
@@ -804,7 +1103,12 @@ and comb items went with their features.
   - **The new defaults by ear:** dry 0, body amount 2, level 0.75, wobble
     0.01 — is this the gallery sound? Ride **dry** up on a talking head:
     the words should come back through the wash. Ride mix and wobble.
-  - **The regrouped panel under your hand:** sort (amount · sort by ·
+  - **The regrouped panel under your hand** (as round 9 left it; round
+    11 moved sort by, clear buffer and tail to the engines, made direction
+    and curl one pad and dry and level another, then put jitter under
+    follow motion and brought ribbons, sort passes and flow mode back to
+    the face, then made ribbons and sort passes one pad and flow scale
+    and flow speed another — see above): sort (amount · sort by ·
     jitter · edges · follow motion), flow (direction · flow · flow scale ·
     flow speed — scale and speed should fold away at flow 0), feedback
     with **clear** as its last row, and one audio column (mix · dry · tail
@@ -819,7 +1123,8 @@ and comb items went with their features.
   - **The lift:** on a YouTube watch page, a news article and a search
     page, scroll to the very end with the rail and then with the mixer —
     the last content should clear the strip (`<html>` carries
-    `padding-bottom` and `scroll-padding-bottom`). Shorts, TikTok and
+    `padding-bottom` and `scroll-padding-bottom`; on YouTube, since
+    round 11, a `<deflection-lift>` spacer instead of the padding). Shorts, TikTok and
     Twitch should look exactly as before (covered). Fold and unfold at the
     bottom of a long page; fullscreen a video and exit; switch the home to
     window and reload: `<html>` should have no leftover style. On
@@ -847,12 +1152,10 @@ and comb items went with their features.
   perfectly symmetric. Is 8 enough? Do the bounced corners on a wide
   video bother you? Pause a video and turn the angle: nothing moves until
   it plays (known). Images should re-fold at once.
-- **Round 10: colour** on a playing video and on a page of images.
-  **hue**: turn the knob — every colour goes round the wheel, greys and
-  whites hold; 120 and 240 are the clean swaps. **split**: push the point
-  right — red fringes to the right, blue to the left; push up — red up.
-  Is ±0.05 the right reach? With hue up too, the fringes change colour:
-  right, or should they stay red and blue? With mirrors on, the figure
+- **Round 10: colour** on a playing video and on a page of images (the
+  hue knob that headed it was removed in round 11). **split**: push the
+  point right — red fringes to the right, blue to the left; push up — red
+  up. Is ±0.05 the right reach? With mirrors on, the figure
   should stay symmetric with the fringes inside it. Double-click each:
   the picture is exactly as before. Six columns: at your width all in
   view; on a laptop the lane scrolls to reach colour and audio.
@@ -898,17 +1201,20 @@ and comb items went with their features.
 - **Sort by and direction** on real footage. Sort by: hue on a colourful
   video (colour bands stratify), saturation on a talking head (the vivid
   rises over a grey set), red/green/blue on the same frame; then amount
-  low — the dark barrier should hold alike under every key. Direction:
-  flow at 0, turn the knob slowly — facets jumps in 45° steps, paths
+  low — the dark barrier should hold alike under every key (sort by is
+  in the Video engine since round 11). Direction (the bearing of the
+  direction · curl pad since round 11; the knob questions below are
+  round 8's): flow at 0, turn the knob slowly — facets jumps in 45° steps, paths
   glides; 90 sends the bright to the right edge, 180 hangs it from the
   bottom. Flow back to 0.5: the swirls' whole pattern turns. In the mixer,
   is the 24 px knob readable, is drag-up = clockwise right, and is 2 px per
   degree the right rate?
-- **Edges** on real footage. Right (0.3–0.6): outlines and texture shred,
-  skin, sky and walls hold; left (−0.3 to −0.7): fills tear, outlines stay
-  drawn; then follow motion up too — only moving edges go.
-- **Clear buffer** on a playing video with feedback on: click **clear** at
-  the bottom of the feedback column — the trail wipes to a clean frame at
+- **Edges** on real footage (round 8's item; the values are on the old
+  scale — round 11's edges item above replaces them). Outlines and texture
+  shred to the right, fills tear to the left; then follow motion up too —
+  only moving edges go.
+- **Clear buffer** on a playing video with feedback on: click **clear** in
+  the Video engine (round 11; it was the feedback column's last row) — the trail wipes to a clean frame at
   once on every video on the page, and builds again. Reload the page:
   nothing clears on load.
 - **The feedback blend** on a bright moving video: feedback on, switch

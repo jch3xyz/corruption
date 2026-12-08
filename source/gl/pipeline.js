@@ -66,7 +66,7 @@ export function createPipeline(gl) {
   const edge = buildProgram(gl, VERT_FULLSCREEN, FRAG_EDGE, ['uFrame', 'uTexel']);
   // The output program (round 10): present()'s other program, used only
   // while something is done on the way to the canvas — the mirrors' fold,
-  // the channel split, the hue.
+  // the channel split, the three levels (round 11).
   const output = buildProgram(gl, VERT_FULLSCREEN, FRAG_OUTPUT, [
     'uTex',
     'uFold',
@@ -75,12 +75,9 @@ export function createPipeline(gl) {
     'uWedge',
     'uSplitOn',
     'uSplit',
-    'uHueOn',
-    'uHue',
+    'uGainOn',
+    'uGain',
   ]);
-  // The hue's matrix, column-major, rebuilt in place per present: no
-  // allocation in the frame path.
-  const hueMat = new Float32Array(9);
   const field = buildProgram(gl, VERT_FULLSCREEN, FRAG_FIELD, [
     'uProcSize',
     'uScale',
@@ -114,8 +111,11 @@ export function createPipeline(gl) {
   // Keep a clean downscaled copy of the frame just consumed — the motion
   // reference for the NEXT composite. Runs after every reset/composite so
   // the reference is always exactly one frame behind, whatever mode the
-  // job is in.
+  // job is in. `primed` marks a bundle whose reference holds a real frame
+  // (a fresh bundle's is zeroed: diffing against it reads the whole frame
+  // as motion), so runMotionCopy's caller knows to reset first.
   function snapshotPrev(bundle) {
+    bundle.primed = true;
     gl.bindFramebuffer(gl.FRAMEBUFFER, bundle.prev.fbo);
     gl.viewport(0, 0, bundle.w, bundle.h);
     gl.useProgram(passthrough.handle);
@@ -213,6 +213,21 @@ export function createPipeline(gl) {
       snapshotPrev(bundle);
     },
 
+    // Follow motion with feedback off (round 11, 2026-12-07; John: "Yes,
+    // decouple it."): the frame as a clean copy of itself in RGB — bit for
+    // bit what runReset writes — while alpha carries the motion trail, the
+    // same measure and the same 0.90 decay the composite keeps, against the
+    // same clean previous frame. It IS the composite, run as a wire: no
+    // drift, no transform (the shader's old path, history at vUV), blend
+    // amount 0, so kept = mix(incoming, ·, 0) = incoming exactly and the
+    // dark-barrier mask then chooses between incoming and itself — decay
+    // and threshold are never seen in RGB. The history is read for its
+    // alpha alone. Tier 0 pins the bytes against a reset. Only for a primed
+    // bundle (snapshotPrev): on a fresh one the caller resets first.
+    runMotionCopy(bundle) {
+      this.runComposite(bundle, { driftX: 0, driftY: 0, decay: 0, threshold: 0, blend: 0, mix: 0 });
+    },
+
     // K compare-exchange passes ping-ponging over the working buffer.
     // Schedule: a descending stride ladder (largest power of two ≤ streak
     // down to 1, two passes per level for both parities), cycled until the
@@ -272,10 +287,12 @@ export function createPipeline(gl) {
       gl.uniform1i(sort.uniforms.uField, 1);
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, bundle.field.tex);
-      // The edges gate (round 8 part 3): > 0 both members (and the midpoint)
-      // must be at least this edgy, < 0 at most 1 + it; 0 = off. The edge
-      // map is likewise always bound and only sampled when the gate is on.
-      gl.uniform1f(sort.uniforms.uEdgeGate, opts.edgeGate || 0);
+      // The edges gate (round 8 part 3; rescaled round 11): opts.edgeGate
+      // is the STORED value, mapped by edgeGateUniform onto the shader's
+      // uEdgeGate — > 0 both members (and the midpoint) must be at least
+      // that edgy, < 0 at most 1 + it; 0 = off. The edge map is likewise
+      // always bound and only sampled when the gate is on.
+      gl.uniform1f(sort.uniforms.uEdgeGate, edgeGateUniform(opts.edgeGate));
       gl.uniform1i(sort.uniforms.uEdge, 2);
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, bundle.edge.tex);
@@ -313,27 +330,31 @@ export function createPipeline(gl) {
     //   mirrors, mirrorDeg — the output fold: N mirror lines through the
     //   frame's centre (1 = a mirror, 2 = four-way, 3 and up = a
     //   kaleidoscope), turned `mirrorDeg` degrees clockwise from up;
-    //   hueDeg — every colour turned about the grey axis, degrees (120 and
-    //   240 are exact channel swaps);
     //   splitX, splitY — the channels pulled apart, fractions of the frame:
     //   the red image goes (+x right, +y up), the blue the opposite way,
-    //   green stays.
+    //   green stays;
+    //   gainR, gainG, gainB (round 11) — how much red, green and blue
+    //   reaches the screen, 0–2, 1 = as it is. Last, after the split, so each
+    //   is the channel you see.
     //
     // With all of them at rest (the defaults) this is the passthrough draw
     // it always was — same program, same uniforms: the resting picture is
     // bit-identical. Plain numbers, not an options object: nothing is
     // allocated here.
-    present(bundle, mirrors = 0, mirrorDeg = 0, hueDeg = 0, splitX = 0, splitY = 0) {
+    present(bundle, mirrors = 0, mirrorDeg = 0, splitX = 0, splitY = 0, gainR = 1, gainG = 1, gainB = 1) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, bundle.w, bundle.h);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, bundle.accum[bundle.read].tex);
       const n = mirrorCount(mirrors);
-      const hue = hueDegrees(hueDeg);
       const sx = splitAmount(splitX);
       const sy = splitAmount(splitY);
       const split = sx !== 0 || sy !== 0;
-      if (n === 0 && hue === 0 && !split) {
+      const gr = gainLevel(gainR);
+      const gg = gainLevel(gainG);
+      const gb = gainLevel(gainB);
+      const gain = gr !== 1 || gg !== 1 || gb !== 1;
+      if (n === 0 && !split && !gain) {
         gl.useProgram(passthrough.handle);
         gl.uniform1i(passthrough.uniforms.uTex, 0);
         gl.uniform1f(passthrough.uniforms.uFlipY, 1);
@@ -348,8 +369,8 @@ export function createPipeline(gl) {
         // right, y down), so its image lands +x to the right and +y up.
         gl.uniform1f(output.uniforms.uSplitOn, split ? 1 : 0);
         gl.uniform2f(output.uniforms.uSplit, -sx, sy);
-        gl.uniform1f(output.uniforms.uHueOn, hue !== 0 ? 1 : 0);
-        gl.uniformMatrix3fv(output.uniforms.uHue, false, hueMatrix(hue, hueMat));
+        gl.uniform1f(output.uniforms.uGainOn, gain ? 1 : 0);
+        gl.uniform3f(output.uniforms.uGain, gr, gg, gb);
       }
       drawQuad();
     },
@@ -371,44 +392,34 @@ export function mirrorTheta(deg) {
   return ((((d % 360) + 360) % 360) * Math.PI) / 180;
 }
 
-// The stored `hueShift` (degrees) brought into [0, 360); anything that is
-// not a number is 0 (off).
-export function hueDegrees(deg) {
-  const d = Number(deg);
-  if (!Number.isFinite(d)) return 0;
-  const m = ((d % 360) + 360) % 360;
-  return m === 360 ? 0 : m;
-}
-
-// The hue's rotation about the grey axis (1, 1, 1) of RGB, written
-// column-major into `out` (a Float32Array(9)) for uniformMatrix3fv:
+// The stored `edgeGate` (−1…1, 0 off) onto the sort shader's uEdgeGate
+// (round 11, 2026-12-07). The edge map reads 0…1, but real footage almost
+// all sits in 0–0.25 (a soft gradient ~0.12, flat colour 0). Fed straight
+// through, the positive side did everything in 0…~0.1 and was simply off
+// past it, and the negative side did nothing until ~−0.75 (its cutoff
+// 1 + g had to fall to ~0.25 to meet a real pixel). So both sides now spend
+// their whole travel inside that band:
 //
-//   M = cos·I + (1 − cos)/3·J + sin/√3·K      J all ones, K = [0 −1 1; 1 0 −1; −1 1 0]
+//   v > 0:  g = EDGE_GATE_SPAN · s^EDGE_GATE_CURVE            (s = min(1, v))
+//           trade where e ≥ g; full right = e ≥ 0.25
+//   v < 0:  g = −(1 − EDGE_GATE_SPAN · (1 − s)^EDGE_GATE_CURVE)   (s = min(1, −v))
+//           the shader's cutoff 1 + g runs 0.25 → 0: just left of centre
+//           only edges over ~0.25 hold; full left = cutoff 0, only
+//           perfectly flat texels trade
+//   0, or not a number: exactly 0 (the gate inert, no edge pass).
 //
-// Grey stays grey (rows sum to 1) and R+G+B is kept (columns sum to 1). At
-// 0°, 120° and 240° the three distinct entries are exactly 0 and 1 — the
-// identity and the two channel rotations (at 120: red → green → blue → red)
-// — and they are written as such, so no float residue from cos/sin leaks
-// into a channel swap.
-export function hueMatrix(deg, out) {
-  const d = hueDegrees(deg);
-  let diag, up, down; // diag; the entry that carries r → g; the one that carries g → r
-  if (d === 0) [diag, up, down] = [1, 0, 0];
-  else if (d === 120) [diag, up, down] = [0, 1, 0];
-  else if (d === 240) [diag, up, down] = [0, 0, 1];
-  else {
-    const c = Math.cos((d * Math.PI) / 180);
-    const s = Math.sin((d * Math.PI) / 180) / Math.sqrt(3);
-    const k = (1 - c) / 3;
-    diag = c + k;
-    up = k + s; // out.g ← in.r, out.b ← in.g, out.r ← in.b
-    down = k - s; // out.r ← in.g, out.g ← in.b, out.b ← in.r
-  }
-  // Row-major M = [diag down up; up diag down; down up diag]; columns:
-  out[0] = diag; out[1] = up; out[2] = down; // column 0: what in.r feeds
-  out[3] = down; out[4] = diag; out[5] = up; // column 1: what in.g feeds
-  out[6] = up; out[7] = down; out[8] = diag; // column 2: what in.b feeds
-  return out;
+// EDGE_GATE_SPAN and EDGE_GATE_CURVE are a by-eye calibration that John
+// judges on real footage (round 11, 2026-12-07); retune them here, not in
+// the shader.
+export const EDGE_GATE_SPAN = 0.25;
+export const EDGE_GATE_CURVE = 2;
+export function edgeGateUniform(v) {
+  const n = Number(v);
+  if (!n || !Number.isFinite(n)) return 0;
+  const s = Math.min(1, Math.abs(n));
+  return n > 0
+    ? EDGE_GATE_SPAN * s ** EDGE_GATE_CURVE
+    : -(1 - EDGE_GATE_SPAN * (1 - s) ** EDGE_GATE_CURVE);
 }
 
 // A stored split axis onto the shader's offset: a fraction of the frame,
@@ -418,6 +429,16 @@ export function splitAmount(v) {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
   return Math.min(SPLIT_MAX, Math.max(-SPLIT_MAX, n)) || 0;
+}
+
+// A stored channel level (`gainR`/`gainG`/`gainB`, round 11) onto the
+// shader's multiplier: held to 0…GAIN_MAX; anything that is not a number is
+// 1 (as it is — at rest).
+export const GAIN_MAX = 2;
+export function gainLevel(v) {
+  const n = Number(v);
+  if (v == null || v === '' || !Number.isFinite(n)) return 1;
+  return Math.min(GAIN_MAX, Math.max(0, n));
 }
 
 // Per-job GPU resources. frameTex holds the upload at native video size;

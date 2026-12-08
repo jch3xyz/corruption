@@ -27,13 +27,20 @@ export const DEFAULTS = {
   streak: 256,       // max compare-exchange stride: longer = longer ribbons
   temperature: 0,    // fraction of pair-verdicts inverted per pass: the sort
                      // simmers at its equilibrium instead of settling into it
-  motionGate: 0,     // feedback modes: a pair trades only when both members'
-                     // motion trail clears this; 0 = sort regardless of motion
+  motionGate: 0,     // video, feedback on or off (decoupled round 11,
+                     // 2026-12-07; John: "Yes, decouple it."): a pair trades
+                     // only when both members' motion trail clears this;
+                     // 0 = sort regardless of motion
   edgeGate: 0,       // where the sort may happen, by the clean frame's own
-                     // edges (round 8 part 3), −1…1: > 0 = a pair trades
-                     // only where both members' edge strength reaches it
-                     // (outlines shred, fills hold); < 0 = only where both
-                     // sit at or under 1 + it (fills tear, outlines hold);
+                     // edges (round 8 part 3), −1…1, rescaled round 11 by
+                     // edgeGateUniform (pipeline.js) to the 0–0.25 band
+                     // real edge strengths live in: > 0 = a pair trades
+                     // only where both members' edge strength reaches
+                     // 0.25·v² (outlines shred, fills hold; full right
+                     // = 0.25); < 0 = only where both sit at or under
+                     // 0.25·(1 − |v|)² (fills tear, outlines hold; just
+                     // left of 0 only edges over ~0.25 hold, full left
+                     // only perfectly flat texels trade);
                      // 0 = everywhere, and no edge pass runs
   flowAmount: 0.5,   // the resting state flows: half-blend toward the field
                      // (0 = classic vertical columns, 1 = full field)
@@ -80,19 +87,21 @@ export const DEFAULTS = {
                      // `angle`). The source is the wedge clockwise from it:
                      // with one mirror, 0 keeps the right half, 90 the
                      // bottom, 180 the left, 270 the top
-  hueShift: 0,       // the colour column (round 10; it stands in for a
-                     // nine-knob channel mixer): every colour turned about
-                     // the grey axis, degrees, 0–359 wrapping (a knob).
-                     // 120 and 240 are exact channel swaps (120: red →
-                     // green → blue → red); grey, black and white never
-                     // move. Applied last, on the way to the canvas; 0 =
-                     // off, bit for bit. Videos and images alike
   splitX: 0,         // the channel split (round 10): the red image slides
   splitY: 0,         // by (splitX, splitY) — fractions of the frame, +x
                      // right, +y up, as seen — the blue image the opposite
                      // way, green stays. ±0.05. Applied to the picture
                      // before the mirrors fold it, so a kaleidoscope stays
                      // symmetric. 0, 0 = off. Videos and images alike
+  gainR: 1,          // the levels (round 11, 2026-12-07; John: "I'd rather
+  gainG: 1,          // have access to the RGB" — and, once he had them, the
+  gainB: 1,          // hue knob went: "I like the RGB sliders"): how much
+                     // red, green and blue reaches the screen, 0–2 each.
+                     // 1 = the channel as it is; 0 takes it out (the
+                     // picture goes cyan, magenta, yellow); 2 burns it out.
+                     // Done LAST, after the split, so each is the channel
+                     // you see. 1, 1, 1 = off, bit for bit. Videos and
+                     // images alike
   maxRes: 1920,      // processing resolution cap, long axis
   maxVideos: 12,     // concurrent video jobs, biggest visible first
   textScramble: true, // letters rearranged inside each word, page-wide —
@@ -126,6 +135,10 @@ export const DEFAULTS = {
                         // hard to live with for hours. Was coupled to driftY;
                         // detangled 2026-08-12 — audio knobs only, so performing
                         // the video never bends the sound.
+  audioFbWobbleRate: 0.1,
+                        // the wobble's speed in Hz, 0.1–8 (round 11, the
+                        // wobble pad's x). 0.1 is the fixed rate it always
+                        // had, so the resting sound is unchanged.
   audioFbClear: false,  // the smear never clears by default: gain < 1 IS its decay
   audioFbClearS: 1,     // when clearing is on: fade the wash over ~this long; 0 = hard cut
   audioFbClearMinS: 1,  // when clearing is on: the smear's own keyframe window,

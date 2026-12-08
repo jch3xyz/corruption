@@ -20,12 +20,12 @@ export const SECTIONS = [
   {
     id: 'video',
     title: 'Video',
-    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the hue and the split, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
+    tip: 'Videos, and what they share with images. Sort is what you see and where, Flow how and which way it runs, Feedback the trail it leaves, Transform where the trail goes and the mirrors, Colour the split and three levels, Engine setup, folded away. Images take sort, flow, the mirrors and colour; the trail and its pads are video only.',
   },
   {
     id: 'audio',
     title: 'Audio',
-    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix and dry set how much of the source comes through; tail, level and wobble shape the smear. The line beneath says what is passing through right now.',
+    tip: 'Sound: a process done to the audio, not a synth the audio drives. The source passes through a fixed resonant body, then a long smear. Mix sets how much of it replaces the original; one pad balances the source (dry) against the smear (wash), the other bends the smear’s pitch. The line beneath says what is passing through right now.',
   },
 ];
 
@@ -37,29 +37,41 @@ export const SECTIONS = [
 // dissolved into sort, the flow's size and pace came up beside the
 // direction) — and since round 10 transform, between feedback and the
 // engine: the two pads that move the trail, and the mirrors; then colour,
-// the hue and the channel split — and Audio is ONE effect — its five handles carry no `group`
+// the channel split and (round 11) the red, green and blue levels (the hue
+// that stood first went the same day) — and Audio is ONE effect — its handles carry no `group`
 // and sit directly under the section header, with only the engine as a
-// group. A row names its group with `group`; rows without one render above
-// any group. An `engine` group is folded away behind a disclosure; its open
+// group. Round 11 (John's notes, 2026-12-07) filed three more rows he does
+// not play — sort by, clear buffer, the smear's tail — in the engines, so
+// Audio's face is four handles — which round 11's pads then play as three
+// rows: mix, the dry · wash pad, the wobble pad (PADS below; the flow
+// column's direction and curl became the polar aim pad in the same pass).
+// Then, after trying the panel (John, 2026-12-07): "Take 'Ribbons' and 'Sort
+// Passes' out of the engine and put them back in the sort column underneath
+// Jitter", jitter below follow motion, and flow mode "out of the engine back
+// to the flow column at the top of it" (then, the same day, "below 'flow
+// speed'", its foot) — so the Video engine is setup alone
+// again: sort by, max res, max videos, clear buffer and the clear rhythm. A
+// row names its group with `group`; rows
+// without one render above any group. An `engine` group is folded away behind a disclosure; its open
 // state is panel furniture (storage key `engineOpen`), not a parameter.
 export const GROUPS = [
   {
     id: 'sort',
     section: 'video',
     title: 'sort',
-    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and by what, how much it boils, and where it may happen — by the picture’s own edges, by what moves. Every image takes these too, except follow motion.',
+    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and where it may happen — by the picture’s own edges, by what moves — then how much it boils; last, one pad for how far a ribbon runs and how settled the sort gets. Every image takes these too, except follow motion.',
   },
   {
     id: 'flow',
     section: 'video',
     title: 'flow',
-    tip: 'Which way the sort runs: one direction, or a slowly changing current the ribbons curl along — then the size of its swirls and how fast they change. Every image takes these too.',
+    tip: 'Which way the sort runs and how much the ribbons curl along a slowly changing current; then one pad for the size of its swirls and how fast they change; then the shape of the current, facets or paths. Every image takes these too.',
   },
   {
     id: 'feedback',
     section: 'video',
     title: 'feedback',
-    tip: 'The trail: each frame laid over the last, so damage builds, moves and fades. Its switch, then how long it lingers, how the trail meets the new frame, and a button that wipes it now. Where it goes is Transform, the next column. Video only.',
+    tip: 'The trail: each frame laid over the last, so damage builds, moves and fades. Its switch, then how long it lingers and how the trail meets the new frame. Where it goes is Transform, the next column; the button that wipes it now is in the engine. Video only.',
   },
   {
     id: 'transform',
@@ -68,28 +80,29 @@ export const GROUPS = [
     tip: 'The picture’s geometry. Two pads move the trail each frame — slide it (drift), grow or shrink it about the centre (zoom), turn it (twist); push the point and the trail goes that way. They need feedback and are video only. Beneath them, the mirrors fold the finished picture, video and images alike.',
   },
   // colour (round 10; John: "the colour column", and no invert): what is
-  // done to the finished picture's colour on the way to the canvas — the hue
-  // turned, the channels pulled apart. Like the mirrors it is at output, so
-  // it needs no feedback and shapes stills too.
+  // done to the finished picture's colour on the way to the canvas — the
+  // channels pulled apart, then (round 11) how much of each reaches the
+  // screen. Like the mirrors it is at output, so it needs no feedback and
+  // shapes stills too.
   {
     id: 'colour',
     section: 'video',
     title: 'colour',
-    tip: 'The finished picture’s colour. Hue turns every colour round the wheel; split pulls red and blue apart. Done last, on the way to the screen, so the sort and the trail are untouched underneath. Video and images alike.',
+    tip: 'The finished picture’s colour. Split pulls red and blue apart; red, green and blue set how much of each reaches the screen. Done last, on the way to the screen, so the sort and the trail are untouched underneath. Video and images alike.',
   },
   {
     id: 'engine',
     section: 'video',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup and fine shape rather than look: how far a ribbon runs; how hard the sort works, at what detail, on how many videos; the shape of the current (while flow is up); how often the trail wipes clean. Folded away until you open it.',
+    tip: 'Setup rather than look: what decides which pixel climbs; the detail the sort works at and how many videos it bends; a button that wipes the trail now, and how often it wipes on its own. Folded away until you open it.',
   },
   {
     id: 'engine',
     section: 'audio',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup rather than sound you ride: the smear’s own switch; how loud the body rings, for how long and how hard it is struck; how many sources; and whether the smear ever wipes itself. Folded away until you open it.',
+    tip: 'Setup rather than sound you ride: the smear’s own switch and how long its tail hangs on; how loud the body rings, for how long and how hard it is struck; how many sources; and whether the smear ever wipes itself. Folded away until you open it.',
   },
 ];
 
@@ -126,11 +139,19 @@ export const DEFS = [
     tip: 'Images on/off. Off puts every still picture back as it arrived. Images take their look from the sort knobs in the Video section.',
   },
 
-  // --- Video · sort: how much, by what, how restless, and where ---
+  // --- Video · sort: how much, where, how restless, how far and how settled ---
   // Round 9 (John's field data, 2026-12-06): the sort column is the sort and
   // its two gates. The where group dissolved into it once span and the soft
   // barrier were cut — two rows do not earn a column — and the direction and
-  // the flow left for a group of their own.
+  // the flow left for a group of their own. Round 11 (John's notes,
+  // 2026-12-07): sort by went to the engine, so the column was amount ·
+  // jitter · edges · follow motion. Later that day, after trying the panel
+  // (John: "Jitter can move below 'follow motion'", and ribbons and sort
+  // passes back "in the sort column underneath Jitter"), it is amount ·
+  // edges · follow motion · jitter · ribbons · sort passes: with the Video
+  // header and the caption, all eight of the mixer column's cells. Then the
+  // last two became one pad (John: "Can you put ribbons and sort passes
+  // together on an XY pad?"), ribbons · passes, in the same two cells.
   {
     key: 'threshold',
     label: 'amount',
@@ -144,18 +165,40 @@ export const DEFS = [
     group: 'sort',
     tip: 'How much of the picture is sorted. 0 = untouched; 1 = everything but true black, which always holds as a barrier. The most expressive knob. Stored inverted, as threshold (1 − amount). Shapes images too.',
   },
-  // The comparison key (round 8 part 2; John: "visually impactful", and the
-  // name is his pick — "sort by" over "sort mode"). Ordering only: the dark
-  // barrier stays on luma, so amount means the same under every key.
+  // The gates (round 8 part 3): each is a condition both members of a pair
+  // must meet before they trade, computed identically by both, so every pass
+  // stays a permutation; they stack. Both inert at 0. Edges shapes images
+  // too; follow motion is video only — it reads the motion trail, which
+  // every video frame now carries, feedback on or off (round 11,
+  // 2026-12-07; John: "Yes, decouple it."), so it answers to the video
+  // chip and no longer to the feedback switch.
   {
-    key: 'sortKey',
-    label: 'sort by',
-    type: 'select',
-    options: SORT_BY,
+    key: 'edgeGate',
+    label: 'edges',
+    min: -1,
+    max: 1,
+    step: 0.01,
     section: 'video',
     group: 'sort',
-    tip: 'What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands; saturation = the vivid rises over the drab; red/green/blue = one channel leads. The dark barrier still holds. Shapes images too.',
+    tip: 'Where the sort may happen, by the picture’s own edges. Centre = everywhere. Right = fills drop out first, until only outlines shred; left = outlines hold first, until only flat areas tear. Shapes images too.',
   },
+  {
+    key: 'motionGate',
+    label: 'follow motion',
+    // 0–0.5 by 0.005 since round 11 (John's notes, 2026-12-07): half the
+    // old 0–1 travel, at twice the resolution.
+    min: 0,
+    max: 0.5,
+    step: 0.005,
+    section: 'video',
+    group: 'sort',
+    tip: 'How closely the sort follows motion. 0 = the whole picture sorts; up = only what moves, then only what moves fast. Action smears, stillness heals. Video only.',
+  },
+  // Jitter sat right under amount from the handles round; since round 11
+  // (John, 2026-12-07, after trying the panel: "Jitter can move below
+  // 'follow motion'") it follows the two gates and heads what the sort does
+  // to the ribbons it makes: how much they boil, how far they run, how
+  // settled they get.
   {
     key: 'temperature',
     label: 'jitter',
@@ -166,42 +209,55 @@ export const DEFS = [
     group: 'sort',
     tip: 'Random swaps on top of the sort. 0 = clean ribbons; up = grain and shimmer. A fraction of each pass’s decisions is flipped, so ribbons boil at their edges and never settle; dark barriers still hold. Shapes images too.',
   },
-  // The gates (round 8 part 3): each is a condition both members of a pair
-  // must meet before they trade, computed identically by both, so every pass
-  // stays a permutation; they stack. Both inert at 0. Edges shapes images
-  // too; follow motion reads the feedback trail, so it hides with feedback
-  // off (its gate is the feedback switch's, whatever group it sits in).
+  // Ribbons was a sort handle from the handles round until round 9, when it
+  // went to the engine as fine shape: John never played it. In round 11
+  // (2026-12-07), after trying the panel, he asked for it back: "Take
+  // 'Ribbons' and 'Sort Passes' out of the engine and put them back in the
+  // sort column underneath Jitter." Sort passes, filed in the engine beside
+  // it, came with it. Both still answer to the mediums only. Right after,
+  // the same day: "Can you put ribbons and sort passes together on an XY
+  // pad?" — so the two rows are one pad, the weave (PADS below): ribbons
+  // across, sort passes up, in the two cells the rows had.
+  // `curve: 'log'` on ribbons: the engine rounds it down to a power of two,
+  // so the pad lays it out by ratio — every doubling the same travel, the
+  // middle of the pad 16. Storage, presets, the field and the step-1 grid
+  // stay plain integers.
   {
-    key: 'edgeGate',
-    label: 'edges',
-    min: -1,
-    max: 1,
-    step: 0.01,
+    key: 'streak',
+    label: 'ribbons',
+    pad: 'weave', // x axis of the ribbons · passes pad
+    curve: 'log',
+    min: 1,
+    max: 256,
+    step: 1,
     section: 'video',
     group: 'sort',
-    tip: 'Where the sort may happen, by the picture’s own edges. Left of centre = only flat regions tear and outlines hold; right = only edges shred and fills hold; centre = everywhere. Stacks with follow motion. Shapes images too.',
+    tip: 'How far the ribbons run: the distance a pixel can travel in one frame. Short = fine grain; long = streaks across the frame. The longest swap distance, rounded down to a power of two. Shapes images too.',
   },
   {
-    key: 'motionGate',
-    label: 'follow motion',
+    key: 'passes',
+    label: 'sort passes',
+    pad: 'weave', // y axis: how settled
     min: 0,
-    max: 1,
-    step: 0.01,
+    max: 64,
+    step: 1,
     section: 'video',
     group: 'sort',
-    tip: 'How closely the sort follows motion. 0 = the whole picture sorts; 1 = only what moves. Pixels trade only where the motion trail clears this, so action smears and stillness heals. Reads the feedback trail.',
+    tip: 'How settled the ribbons get each frame. 0 = no sort; fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
   },
 
-  // --- Video · flow: which way the sort runs ---
-  // The direction (round 8 part 2): the panel's first KNOB — a rotary, since
-  // an angle is a direction to point, not an amount to push (John's pick;
-  // other knobs deferred). `wrap: true`: past 359 it comes round to 0, and a
-  // typed value wraps rather than clamps (450 → 90). 0–359 rather than
-  // 0–360, so every direction has exactly one value.
+  // --- Video · flow: which way the sort runs (one pad), then the current's size and pace (one pad), then its shape ---
+  // The direction (round 8 part 2) was the panel's first KNOB — a rotary,
+  // since an angle is a direction to point, not an amount to push. Since
+  // round 11 (John's notes, 2026-12-07: "it would be better as an XY pad")
+  // it is the bearing of the POLAR aim pad, whose radius is curl (PADS.aim).
+  // `wrap: true`: past 359 it comes round to 0, and a typed value wraps
+  // rather than clamps (450 → 90). 0–359 rather than 0–360, so every
+  // direction has exactly one value.
   {
     key: 'angle',
     label: 'direction',
-    type: 'knob',
+    pad: 'aim', // the aim pad's bearing (PADS below; x)
     wrap: true,
     min: 0,
     max: 359,
@@ -212,20 +268,35 @@ export const DEFS = [
   },
   {
     key: 'flowAmount',
-    label: 'flow',
+    // "curl" since round 11 (John's notes, 2026-12-07): the row is how much
+    // the ribbons curl, and "flow" is the column it heads. Key unchanged.
+    label: 'curl',
+    pad: 'aim', // the aim pad's radius, read inward: the rim is 0 (y)
     min: 0,
     max: 1,
     step: 0.01,
     section: 'video',
     group: 'flow',
-    tip: 'How much the ribbons wander. 0 = straight vertical climbs; up = they curl along a slowly changing current. Sorting follows a morphing curl-noise field, and every video and image draws its own. Shapes images too.',
+    tip: 'How much the ribbons wander. 0 = straight runs; up = they curl along a slowly changing current. Sorting follows a morphing curl-noise field, and every video and image draws its own. Shapes images too.',
   },
   // The flow's size and pace came up from the engine in round 9 (John: they
-  // are "impactful enough to be in the main controls"). Still gated on flow:
-  // at flow 0 they hide, directly under the row that brings them back.
+  // are "impactful enough to be in the main controls"). Still gated on curl:
+  // at curl 0 (the aim pad's rim) they hide, directly under the pad that
+  // brings them back. Round 11, later (John, 2026-12-07, after the ribbons ·
+  // passes pad: "Might as well continue the theme and combine flow scale and
+  // flow speed into an XY pad"): the two rows are one pad, the swirl (PADS
+  // below) — scale across, speed up — in the two cells the rows had. Their
+  // labels stay (John, the same day: "Flow scale and Flow speed still make
+  // sense to me"); they name the typed fields.
+  // `curve: 'log'` on flow scale: John plays it low ("it looks best with a
+  // low value"), and on a linear axis 1–4 would be the left quarter of the
+  // pad; by ratio it is about half, the middle √12 ≈ 3.5. Storage, presets,
+  // the field and the 0.5 grid stay plain numbers.
   {
     key: 'flowScale',
     label: 'flow scale',
+    pad: 'swirl', // x axis of the scale · speed pad
+    curve: 'log',
     min: 1,
     max: 12,
     step: 0.5,
@@ -236,6 +307,7 @@ export const DEFS = [
   {
     key: 'flowSpeed',
     label: 'flow speed',
+    pad: 'swirl', // y axis: how fast the current changes, linear
     min: 0,
     max: 0.2,
     step: 0.005,
@@ -243,15 +315,38 @@ export const DEFS = [
     group: 'flow',
     tip: 'How fast the current changes. 0 = frozen shapes. The field re-forms in place rather than marching across the frame.',
   },
+  // Flow mode was filed in the engine in the handles round as the flow's
+  // fine shape. In round 11 (John, 2026-12-07, after trying the panel) it
+  // came out to the top of the flow column ("Bring 'flow mode' out of the
+  // engine back to the flow column at the top of it", b052503), and later
+  // the same day, after playing that build, to its foot: "And move 'flow
+  // mode' below 'flow speed'" — below the scale · speed pad since that pad
+  // took the two rows' cells). In the engine it hid while curl was 0 unless
+  // the direction was off 0 (it is also the direction's quantizer: facets
+  // turns the sort in 45° steps, paths glides). It stays ungated, as it was
+  // at the top: it is reachable at every pad position, curl 0 included,
+  // where it still sets the direction's steps; and the pad above it that
+  // hides (scale · speed, at curl 0) sits below the direction · curl pad, so
+  // it never moves that pad under the hand — flow mode just rises to sit
+  // right under it. Its tip says when it changes nothing instead.
+  {
+    key: 'flowMode',
+    label: 'flow mode',
+    type: 'select',
+    options: ['paths', 'facets'],
+    section: 'video',
+    group: 'flow',
+    tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. 8 fixed directions, or 16 dithered. At curl 0 with the direction on a multiple of 45° it changes nothing.',
+  },
 
-  // --- Video · feedback: the switch, then the handles, then the button ---
+  // --- Video · feedback: the switch, then the handles (the clear button is in the engine since round 11) ---
   {
     key: 'feedbackVideo',
     label: 'feedback',
     type: 'toggle',
     section: 'video',
     group: 'feedback',
-    tip: 'A trail: each frame is laid over the last, so damage builds up, moves and fades. Off = every frame fresh, and the transform pads fold away. It wipes clean at slow random moments (see engine), or at once with clear buffer, below.',
+    tip: 'A trail: each frame is laid over the last, so damage builds up, moves and fades. Off = every frame fresh, and the transform pads fold away. It wipes clean at slow random moments, or at once with clear buffer — both in the engine.',
   },
   {
     key: 'decay',
@@ -281,20 +376,6 @@ export const DEFS = [
     section: 'video',
     group: 'feedback',
     tip: 'How much of the trail survives against the new frame. 0 = every frame fresh; 1 = the full trail. Video only.',
-  },
-  // A trigger, not a value (round 8, John: "a clear buffer button under the
-  // feedback tab"). It went to the engine then only because the feedback
-  // column was full at its eight lane cells; follow motion has since left,
-  // and in round 9 the button came home as the column's last row. Stored as
-  // a counter the panel increments (`keyframe`); gated with the feedback
-  // keys; excluded from presets (PRESET_EXCLUDED).
-  {
-    key: 'keyframe',
-    label: 'clear buffer',
-    type: 'trigger',
-    section: 'video',
-    group: 'feedback',
-    tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs.',
   },
 
   // --- Video · transform: the picture's geometry (round 10) ---
@@ -389,23 +470,12 @@ export const DEFS = [
     tip: 'Turns the mirrors. With one mirror, 0 shows the right half on both sides, 90 the bottom, 180 the left, 270 the top. In a kaleidoscope it turns the whole figure. Shapes images too.',
   },
 
-  // --- Video · colour: the hue, then the split (round 10) ---
+  // --- Video · colour: the split (round 10), then the levels (round 11) ---
   // Both at output, after the mirrors' fold: not feedback keys, and stills
-  // take them. The hue is a knob — an angle on the colour wheel — and
-  // stands in for a nine-knob channel mixer: 120 and 240 ARE the two channel
-  // rotations, exactly. No invert (John, 2026-12-06: "forget the invert").
-  {
-    key: 'hueShift',
-    label: 'hue',
-    type: 'knob',
-    wrap: true,
-    min: 0,
-    max: 359,
-    step: 1,
-    section: 'video',
-    group: 'colour',
-    tip: 'Turns every colour round the wheel. 120 = red becomes green, green blue, blue red, exactly; 240 = the other way round. Grey, black and white never move. Shapes images too.',
-  },
+  // take them. No invert (John, 2026-12-06: "forget the invert"). Round 10
+  // also put a hue knob first in the column; the levels came in beside it,
+  // and then it went (round 11, 2026-12-07, John: "I don't like the hue
+  // knob after all, we can get rid of it. I like the RGB sliders.").
   // The split is a pad (PADS.split): the stored sense is the seen sense —
   // +x carries the red image right, +y carries it up — so neither axis is
   // played mirrored (the drift's x had to be; tier 0 pins this one too).
@@ -431,29 +501,61 @@ export const DEFS = [
     group: 'colour',
     tip: 'Red slides up or down and blue the other way. Positive = red upward. A fraction of the frame’s height.',
   },
-
-  // --- Video · engine: setup, the fine shape of the sort and the flow, the clear rhythm ---
-  // Ribbons was a sort handle from the handles round until round 9: John
-  // never plays it, so it is fine shape again.
+  // The levels (round 11, 2026-12-07; John, on the one hue knob: "I'd
+  // rather have access to the RGB in some way" — three faders, which then
+  // replaced it). Plain sliders, 0–2, 1 at rest. Applied LAST, after the
+  // split, so each fader is the red, green or blue that reaches the screen. Each row's
+  // thumb is tinted its own colour (panel.css, by data-key).
   {
-    key: 'streak',
-    label: 'ribbons',
-    min: 1,
-    max: 256,
-    step: 1,
+    key: 'gainR',
+    label: 'red',
+    min: 0,
+    max: 2,
+    step: 0.01,
     section: 'video',
-    group: 'engine',
-    tip: 'How far the ribbons run: the distance a pixel can travel in one frame. Short = fine grain; long = streaks across the frame. The longest swap distance, rounded down to a power of two. Shapes images too.',
+    group: 'colour',
+    tip: 'How much red reaches the screen. 1 = as it is; down = the picture goes cyan; up = red burns out. Done last, so it is the red you see. Shapes images too.',
   },
   {
-    key: 'passes',
-    label: 'sort passes',
+    key: 'gainG',
+    label: 'green',
     min: 0,
-    max: 64,
-    step: 1,
+    max: 2,
+    step: 0.01,
+    section: 'video',
+    group: 'colour',
+    tip: 'How much green reaches the screen. 1 = as it is; down = the picture goes magenta; up = green burns out. Done last, so it is the green you see. Shapes images too.',
+  },
+  {
+    key: 'gainB',
+    label: 'blue',
+    min: 0,
+    max: 2,
+    step: 0.01,
+    section: 'video',
+    group: 'colour',
+    tip: 'How much blue reaches the screen. 1 = as it is; down = the picture goes yellow; up = blue burns out. Done last, so it is the blue you see. Shapes images too.',
+  },
+
+  // --- Video · engine: setup and the clear rhythm ---
+  // Round 11 (John, 2026-12-07, after trying the panel): ribbons and sort
+  // passes went back to the sort column and flow mode to the flow column
+  // (its top, then its foot; their comments there say why), so the engine is six rows —
+  // one mixer column again when it is open.
+  // The comparison key (round 8 part 2; John: "visually impactful", and the
+  // name is his pick — "sort by" over "sort mode"). Ordering only: the dark
+  // barrier stays on luma, so amount means the same under every key. A sort
+  // handle from round 8 until round 11 (John's notes, 2026-12-07: "probably
+  // don't need"): he sets it, if at all, and does not ride it, so it heads
+  // the engine. Still a sort key: it answers to the mediums, not to feedback.
+  {
+    key: 'sortKey',
+    label: 'sort by',
+    type: 'select',
+    options: SORT_BY,
     section: 'video',
     group: 'engine',
-    tip: 'How settled the ribbons get each frame. Fewer = rough and half-formed; more = fully sorted, at more cost to the graphics card. 18 passes complete one full cycle; 64 run about three and a half. Shapes images too.',
+    tip: 'What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands; saturation = the vivid rises over the drab; red/green/blue = one channel leads. The dark barrier still holds. Shapes images too.',
   },
   {
     key: 'maxRes',
@@ -475,14 +577,21 @@ export const DEFS = [
     group: 'engine',
     tip: 'How many videos bend at once, biggest on screen first; the rest play untouched. Paused videos count, and each gets one sorted still.',
   },
+  // A trigger, not a value (round 8, John: "a clear buffer button under the
+  // feedback tab"). It went to the engine then only because the feedback
+  // column was full; in round 9 it came home as the feedback column's last
+  // row; in round 11 (John's notes, 2026-12-07: "I've never cleared the
+  // buffer") it is back in the engine, this time beside the clear rhythm it
+  // interrupts. Stored as a counter the panel increments (`keyframe`); gated
+  // with the feedback keys wherever it sits (hidden with feedback off);
+  // excluded from presets (PRESET_EXCLUDED).
   {
-    key: 'flowMode',
-    label: 'flow mode',
-    type: 'select',
-    options: ['paths', 'facets'],
+    key: 'keyframe',
+    label: 'clear buffer',
+    type: 'trigger',
     section: 'video',
     group: 'engine',
-    tip: 'The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves. facets uses 8 fixed directions; paths uses 16 with a boundary that dithers every pass.',
+    tip: 'Wipe the trail to a clean frame right now, on every video. The random keyframe clock still runs.',
   },
   {
     key: 'resetMinS',
@@ -518,13 +627,18 @@ export const DEFS = [
     tip: 'Sound on/off. Off = every source plays exactly as it arrived. The Audio section below shapes it. The tap on each source stays in place by design; off routes it around the process.',
   },
 
-  // --- Audio: one effect, five handles, no group (round 9) ---
+  // --- Audio: one effect, four handles, no group (round 9; four since round 11) ---
   // John's field data, 2026-12-06: with the body always at full and the smear
   // always on, "it basically feels like there's only one audio effect", and
   // what he rides is mix, dry and wobble. So the handles sit straight under
   // the section header — how much of the source survives (mix, dry), then
-  // the wash (tail, level, wobble) — and the body's own knobs, which he
-  // leaves at the top, are filed in the engine with the smear's switch.
+  // the wash (level, wobble) — and the body's own knobs, which he leaves at
+  // the top, are filed in the engine with the smear's switch. The tail
+  // joined them in round 11: he keeps it all the way up. Round 11 also turned
+  // the three handles under mix into two pads (John: "between Mix, Dry, and Level
+  // all being individual knobs it gets confusing which one I want to turn
+  // to"): dry · wash (PADS.voice) and the wobble's rate × depth
+  // (PADS.warble). Mix stays a slider above them, as the master.
   {
     key: 'audioMix',
     label: 'mix',
@@ -532,13 +646,14 @@ export const DEFS = [
     max: 1,
     step: 0.01,
     section: 'audio',
-    tip: 'Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus. Applied after everything else, on 30 ms ramps — unlike dry, the next knob down, which lives inside the process.',
+    tip: 'Wet/dry for the whole sound. 0 = the sound exactly as transmitted, 1 = all apparatus. Applied after everything else, on 30 ms ramps — unlike dry, on the pad below, which lives inside the process.',
   },
   // Promoted from the engine in round 9: John plays it in performance so
   // some of the source stays intelligible, and rests it at 0 in the gallery.
   {
     key: 'audioDirect',
     label: 'dry',
+    pad: 'voice', // x axis of the dry · wash pad
     min: 0,
     max: 1,
     step: 0.01,
@@ -546,41 +661,67 @@ export const DEFS = [
     tip: 'The source itself, let through the process. 0 = only the body is heard, rung by the source; up = the words and the tune come through. Its level where it joins the body, ahead of the smear, so the wash carries it too.',
   },
   {
-    key: 'audioFbDecay',
-    label: 'tail',
-    min: 0.8,
-    max: 0.999,
-    step: 0.001,
-    section: 'audio',
-    tip: 'How long the wash hangs on. Up = longer — tens of seconds at the top. Tail length only, over the same range as the picture’s trail, so the two feel alike.',
-  },
-  {
     key: 'audioFbReturn',
     label: 'level',
+    pad: 'voice', // y axis: the wash
     min: 0,
     max: 1,
     step: 0.01,
     section: 'audio',
     tip: 'How loud the wash sits under the sound. Up = the wash takes over. A fraction of the loop gain, kept apart from tail on purpose: at 1 the wash settles about twenty times over the sound and buries it.',
   },
+  // The wobble's speed (round 11; John: "one axis distorts time and the
+  // other distorts pitch"): the x of the wobble pad, ahead of the depth so
+  // the pad's keys read x then y. 0.1 Hz is the fixed rate the wobble always
+  // had, so at rest nothing changes. A smear key, gated as the depth is.
+  // `curve: 'log'` (round 11): the pad plays it on a logarithmic axis —
+  // the middle of the pad is √(0.1·8) ≈ 0.89 Hz, so the slow end, where
+  // most of the music is, gets half the travel instead of a ninth. Only the
+  // pad's position ↔ value mapping bends (logFrac / logValue below);
+  // storage, presets, the field and the 0.01 grid stay plain Hz.
+  {
+    key: 'audioFbWobbleRate',
+    label: 'wobble rate',
+    pad: 'warble', // x axis of the wobble pad
+    curve: 'log',
+    min: 0.1,
+    max: 8,
+    step: 0.01,
+    section: 'audio',
+    tip: 'How fast the warble turns over, in Hz. Left = slow drift; right = flutter, then a tearing buzz. 0.1 is where the piece rests.',
+  },
   {
     key: 'audioFbWobble',
     label: 'wobble',
+    pad: 'warble', // y axis: the depth
     min: 0,
     max: 0.4,
     step: 0.005,
     section: 'audio',
-    tip: 'Tape warble on the echoes. 0 = a steady wash; the resting state carries a trace; up = seasick, a knob to ride rather than leave. Depth of the delay-time wobble; no picture knob ever moves it.',
+    tip: 'How deep the echoes warble. 0 = a steady wash; the resting state carries a trace; up = seasick, one to ride rather than leave. Depth of the delay-time wobble; no picture knob ever moves it.',
   },
 
-  // --- Audio · engine: the smear's switch, the body, setup ---
+  // --- Audio · engine: the smear's switch and its tail, the body, setup ---
   {
     key: 'audioFeedback',
     label: 'smear',
     type: 'toggle',
     section: 'audio',
     group: 'engine',
-    tip: 'A long echo wash over the body. Off = the body alone, and tail, level and wobble fold away. The output recirculates through a 0.35 s delay line, continuously.',
+    tip: 'A long echo wash over the body. Off = the body alone: tail and the wobble pad fold away, and the dry · wash pad plays dry only. The output recirculates through a 0.35 s delay line, continuously.',
+  },
+  // The smear's tail came down from the handles in round 11 (John's notes,
+  // 2026-12-07: "I tend to keep it all the way up"): set once, so it sits
+  // under the switch it answers to.
+  {
+    key: 'audioFbDecay',
+    label: 'tail',
+    min: 0.8,
+    max: 0.999,
+    step: 0.001,
+    section: 'audio',
+    group: 'engine',
+    tip: 'How long the wash hangs on. Up = longer — tens of seconds at the top. Tail length only, over the same range as the picture’s trail, so the two feel alike.',
   },
   {
     key: 'audioBodyMix',
@@ -668,8 +809,62 @@ export const DEFS = [
 // `pad`, and the pad renders where the first of its keys sits in DEFS. x runs left → right from min to max, y bottom → top, so up on the
 // pad is up on the picture. Two optional keys (round 10): `caps` names the
 // two typed fields when "x" and "y" would not say which is which, and
-// `fields` orders them (default x above y).
+// `fields` orders them (default x above y). The cross marks zero on each
+// axis: the middle of a pad whose ranges straddle it (drift, spin, split),
+// the bottom-left corner of one that starts there (voice, warble, weave,
+// swirl — whose x starts at 1, so the corner is its least, not a zero).
+//
+// `polar: true` (round 11) is the second pad form: a round surface whose
+// point is read by bearing and distance rather than across and up. `x` is
+// the key on the bearing — degrees clockwise from up, a `wrap` def — and `y`
+// the key on the radius, read INWARD: the rim is its min, the centre its
+// max. The names stay x and y so everything that walks a pad's two keys
+// (the row, gating, presets, reset, the two holders) is one code path.
 export const PADS = {
+  // ribbons · passes (round 11, 2026-12-07; John: "Can you put ribbons and
+  // sort passes together on an XY pad?"): the sort column's last two rows
+  // as one surface, in the cells they had. Right = longer ribbons
+  // (`streak`, on a log axis: the engine rounds it to a power of two, so
+  // each doubling gets the same travel); up = more passes (`passes`),
+  // linear. The bottom edge is no sort at all. John's rest (256, 64) is the
+  // top-right corner.
+  weave: {
+    x: 'streak',
+    y: 'passes',
+    label: 'ribbons · passes',
+    caps: { x: 'r', y: 'p' },
+    tip: 'How far the ribbons run and how settled they get. Right = longer, to streaks across the frame; up = more fully sorted, at more cost to the graphics card. Bottom edge = no sort.',
+  },
+  // aim (round 11; John: "Flow direction is nice, it would be better as an
+  // XY pad"): direction · curl on one polar surface. The dot's bearing is
+  // the way the sort climbs on the picture (0 = up, 90 = right); its
+  // distance from the centre is 1 − curl — at the rim the sort runs straight
+  // that way, at the centre it is all current. Rest (0°, curl 0.5) is
+  // halfway up.
+  aim: {
+    polar: true,
+    x: 'angle',
+    y: 'flowAmount',
+    label: 'direction · curl',
+    caps: { x: '°', y: 'c' },
+    tip: 'Which way the sort runs and how much it wanders. Push the point the way the pixels should climb: at the rim they run straight; inward they curl along a slow current; the centre is all current. Shapes images too.',
+  },
+  // scale · speed (round 11, 2026-12-07; John, after the ribbons · passes
+  // pad: "Might as well continue the theme and combine flow scale and flow
+  // speed into an XY pad"): the current's size and pace as one surface,
+  // under the aim pad in the two cells the rows had. Right = tighter, busier
+  // swirls (`flowScale`, on a log axis: John plays it low, and by ratio
+  // 1–4 gets about half the travel instead of a quarter); up = they change
+  // faster (`flowSpeed`), linear, the bottom edge frozen. Gated on curl as
+  // the rows were: at curl 0 it hides whole. John's rest (2.5, 0.045) is
+  // the lower left.
+  swirl: {
+    x: 'flowScale',
+    y: 'flowSpeed',
+    label: 'scale · speed',
+    caps: { x: 'sc', y: 'sp' },
+    tip: 'The current’s size and pace. Right = tighter, busier swirls; left = broad sweeping currents. Up = they change faster; bottom edge = frozen shapes.',
+  },
   drift: {
     x: 'driftX',
     y: 'driftY',
@@ -695,6 +890,30 @@ export const PADS = {
     y: 'splitY',
     label: 'split',
     tip: 'Pulls the colours apart: red goes the way you push, blue the other way, green stays. At the cross they sit together. Inside a kaleidoscope the figure stays symmetric. Shapes images too.',
+  },
+  // dry · wash (round 11): what is heard inside the process, under mix.
+  // Right = more of the source itself comes through (`audioDirect`); up =
+  // the wash louder (`audioFbReturn`). Both 0–1, so the origin is the
+  // bottom-left corner: the body alone. The wash answers to the smear's
+  // switch and dry does not: with the smear off the pad stays and plays dry
+  // only — its wash axis is locked at the floor and its field folds away
+  // (panel.js setGated).
+  voice: {
+    x: 'audioDirect',
+    y: 'audioFbReturn',
+    label: 'dry · wash',
+    caps: { x: 'd', y: 'w' },
+    tip: 'What you hear inside the process. Right = the source itself, words and tune; up = the wash rises over it. Bottom left is the body alone. Mix, above, sets it against the original.',
+  },
+  // wobble (round 11): the tape warble's rate × depth. Right = faster
+  // (`audioFbWobbleRate`, 0.1–8 Hz), up = deeper (`audioFbWobble`). The
+  // bottom edge is no wobble at any speed.
+  warble: {
+    x: 'audioFbWobbleRate',
+    y: 'audioFbWobble',
+    label: 'wobble',
+    caps: { x: 'r', y: 'd' },
+    tip: 'Tape warble on the echoes. Up = deeper; right = faster. Slow and deep is seasick drift; fast and shallow is flutter; fast and deep tears the pitch apart. Bottom edge = a steady wash.',
   },
 };
 
@@ -753,6 +972,31 @@ export function toView(def, v) {
 }
 
 export const fromView = toView;
+
+// A logarithmic axis (a def with `curve: 'log'`: the wobble rate, ribbons
+// on the weave pad and flow scale on the swirl pad): where a
+// value sits along a pad, 0…1, and back. Position f is the value
+// min · (max/min)^f, so equal travel is an equal ratio — every octave the
+// same width. The ends are exact (f 0 is min, f 1 is max, no float drift),
+// and a range that touches zero or below, where a ratio means nothing,
+// falls back to linear. Neither snaps: the caller settles on the def's grid.
+const logOk = (def) => Number(def.min) > 0 && Number(def.max) > Number(def.min);
+export function logValue(def, f) {
+  const min = Number(def.min);
+  const max = Number(def.max);
+  if (f <= 0) return min;
+  if (f >= 1) return max;
+  if (!logOk(def)) return min + f * (max - min);
+  return min * Math.pow(max / min, f);
+}
+export function logFrac(def, v) {
+  const min = Number(def.min);
+  const max = Number(def.max);
+  if (!logOk(def)) return (Number(v) - min) / (max - min);
+  if (!(Number(v) > min)) return 0;
+  if (Number(v) >= max) return 1;
+  return Math.log(Number(v) / min) / Math.log(max / min);
+}
 
 export const fmtValue = (def, v) => {
   if (def.type === 'trigger') return ''; // a counter, never shown

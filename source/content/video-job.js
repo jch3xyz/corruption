@@ -312,8 +312,14 @@ export class VideoJob {
     if (!params.feedbackVideo) {
       // Straight pixel sorting: every frame starts from a clean copy of
       // itself — no history, no drift, no keyframe rhythm. All the motion
-      // comes from the stride-ladder sort below.
-      p.runReset(b);
+      // comes from the stride-ladder sort below. Follow motion still needs
+      // its trail here (round 11, 2026-12-07; John: "Yes, decouple it."):
+      // with the gate up, the clean copy is runMotionCopy — the same RGB
+      // bit for bit, the motion trail in alpha. A bundle with no previous
+      // frame yet (job start, resize) takes a plain reset first; at gate 0
+      // nothing changes.
+      if ((params.motionGate ?? 0) > 0 && b.primed) p.runMotionCopy(b);
+      else p.runReset(b);
     } else if (now >= this.nextResetAt) {
       // Keyframe rhythm: every resetMinS..resetMaxS seconds (with jitter)
       // the accumulator is overwritten with a clean frame and the damage
@@ -366,8 +372,9 @@ export class VideoJob {
 
     glc.ensureSize(procW, procH);
     // On the way to the canvas only (round 10): the mirrors' fold, then
-    // the channel split, then the hue. The accumulator never sees them.
-    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.hueShift ?? 0, params.splitX ?? 0, params.splitY ?? 0);
+    // the channel split, then (round 11) the three levels.
+    // The accumulator never sees them.
+    p.present(b, params.mirror ?? 0, params.mirrorAngle ?? 0, params.splitX ?? 0, params.splitY ?? 0, params.gainR ?? 1, params.gainG ?? 1, params.gainB ?? 1);
 
     // Black-output net: the EME gate catches declared DRM, but some
     // protected or broken pipelines upload as pure black while the element
