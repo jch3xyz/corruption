@@ -14,7 +14,7 @@ Conceptually the project has grown from "codec-corruption aesthetic" into a
 device that turns the live internet into a generative artwork with code
 aesthetics. **The piece's resting state** (John, 2026-08-11; sweet spot
 settled 2026-08-12): **temporal feedback on videos** — a fast decay
-(0.81) smearing through a **half-blended facet flow field** (small slow
+(0.81; 0.95 since 2026-12-12) smearing through a **half-blended flow field** (facets until 2026-12-12, **paths** since; small slow
 swirls, flowScale 2.5 / flowSpeed 0.045, every element seeded its own),
 threshold 0.05 so true black still bars the sort, slow 30–60 s
 keyframes — over **straight-sorted image stills**, with **page-wide text
@@ -167,7 +167,7 @@ see "The audio engine" in parameters.md.
 **John's live-chosen settings are now the DEFAULTS** (2026-08-11; sweet
 spot 2026-08-12): **video feedback on** (images: one-shot stills) (decay 0.81,
 threshold 0.05, driftX −0.0025, driftY +0.0020, reset 30–60 s, flow at
-0.5 in **facets** mode, scale 2.5, speed 0.045, temperature and motion
+0.5 in **facets** mode (**paths** since 2026-12-12), scale 2.5, speed 0.045, temperature and motion
 gate at 0, text scramble ON at textMin 8); audio fb on at fbDecay 0.999 with
 **clears off** (`audioFbClear` — his call: the smear's gain < 1 is its own
 decay, continuous sounds nicer; the video keyframe still clears), maxTaps 8,
@@ -811,6 +811,11 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   pad's centre. Rest (0°, 0.5) is still halfway up. Keys, ranges, steps
   and defaults unchanged. Suites (headless, scrollbars hidden): visual
   134/134, panel 507/507, strip 90/90, text 35/35, audio 33/33.
+
+  **Flow mode rests on paths (John, 2026-12-12; 0.11.5).** "Set default
+  flow mode to paths." `DEFAULTS.flowMode` is `'paths'` (facets since
+  2026-08-12). Nothing else moved; a stored flow mode still wins, so the
+  panel's **default** preset is what brings an existing install to paths.
 
   **Open items John holds (revised 2026-12-06 after round 9):** (7) is
   closed (modal + continuous; follow deleted) and (2) is decided again

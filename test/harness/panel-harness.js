@@ -408,6 +408,7 @@ function tier1() {
   check(
     'flow mode: a select (paths · facets), last in the flow group right after flow speed, its tip leading with the shape of the current and saying that at curl 0 on a multiple of 45° it changes nothing',
     byKey.flowMode.type === 'select' && byKey.flowMode.options.join() === 'paths,facets' && byKey.flowMode.group === 'flow' &&
+      DEFAULTS.flowMode === 'paths' && // John's resting pick since 2026-12-12 (facets until then)
       DEFS.indexOf(byKey.flowMode) === DEFS.indexOf(byKey.flowSpeed) + 1 &&
       byKey.flowMode.tip.startsWith('The shape of the current. facets = straight runs pooling at fixed seams; paths = ribbons that round their curves.') &&
       /curl 0/.test(byKey.flowMode.tip) && /multiple of 45° it changes nothing/.test(byKey.flowMode.tip)
