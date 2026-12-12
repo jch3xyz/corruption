@@ -3,8 +3,8 @@
 
 // Defaults = John's live-iterated settings (2026-08-11; sweet spot settled
 // 2026-08-12). The piece rests on temporal feedback on VIDEOS — a fast
-// decay (0.81) smearing through a half-blended FACET flow field (small
-// slow swirls, every element seeded its own) — over straight-sorted image
+// decay (0.81; 0.95 since 2026-12-12) smearing through a half-blended flow
+// field (FACETS until 2026-12-12, PATHS since; small slow swirls, every element seeded its own) — over straight-sorted image
 // stills, with page-wide text scrambling ON (its minimum run length is a
 // constant in text-scramble.js, not a knob — John, 2026-10-11), plus the
 // audio smear. Images never animate (image feedback removed 2026-10-12, John).
@@ -44,7 +44,9 @@ export const DEFAULTS = {
                      // 0 = everywhere, and no edge pass runs
   flowAmount: 0.5,   // the resting state flows: half-blend toward the field
                      // (0 = classic vertical columns, 1 = full field)
-  flowMode: 'facets', // John's resting pick: 8 fixed sectors, straight runs
+  flowMode: 'paths', // John's resting pick since 2026-12-12 ("Set default
+                     // flow mode to paths"; facets until then) · 'facets' =
+                     // 8 fixed sectors, straight runs
                      // pooling at anchored seams · 'paths' = 16 dithered
                      // sectors, ribbons curve
   flowScale: 2.5,    // flow only: noise cells across the frame — bigger = tighter swirls
