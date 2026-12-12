@@ -90,9 +90,7 @@ Quick facts:
   at rest). **Video has five effect groups (sort · flow · feedback ·
   transform · colour) and an engine; Audio is one effect with no caption, and an
   engine.** sort =
-  amount · edges (`edgeGate`, from the CLEAN frame's edge map;
-  the stored −1…1 is rescaled onto the 0–0.25 band real edges read by
-  `edgeGateUniform` in `pipeline.js`, round 11) · follow motion
+  amount · follow motion
   (`motionGate`, 0–0.5, video only — feedback on or off since round 11:
   with feedback off the frame is `runMotionCopy`, a reset with the motion
   trail in alpha) · jitter · the **ribbons · passes** pad (`streak`
@@ -100,15 +98,20 @@ Quick facts:
   back from the engine, round 11, at John's ask, then one pad); flow = the
   **direction · curl** polar pad (`angle`,
   degrees clockwise from up, on the bearing; `flowAmount`, labelled
-  *curl*, on the radius read inward: distance from the centre = 1 − curl)
+  *curl*, on the radius read outward: distance from the centre = curl,
+  the centre straight, the rim all current — John, 2026-12-12; inward
+  until then)
   · the **scale · speed** pad (`flowScale` across on a log axis, middle
   3.5; `flowSpeed` up, bottom edge = frozen; hides whole at curl 0, the
-  rim; the defs keep the labels flow scale / flow speed) · flow mode
+  pad's centre; the defs keep the labels flow scale / flow speed) · flow mode
   (`flowMode`, facets/paths, at the foot since round 11 and never gated
   on curl — at curl 0 it rises to sit under the polar pad, which never
   moves);
   feedback = the switch · trail · blend · blend amount
-  (`feedbackBlend`/`feedbackMix`); transform (round 10) = how the
+  (`feedbackBlend`/`feedbackMix`) — **off the face since 2026-12-12**
+  (John): the group is `hidden: true` and its four keys are `FIXED` in
+  params.js (feedback on, trail 0.95, brighter, 1, whatever is stored),
+  so the mixer has five effect columns; transform (round 10) = how the
   trail moves each frame, two pads: drift (`driftX`/`driftY`) and zoom ·
   twist (`feedbackZoom`/`feedbackTwist`: a similarity transform about the
   frame's centre in the composite, 0/0 bit-identical, no history outside
@@ -125,10 +128,15 @@ Quick facts:
   (`audioDirect` across, `audioFbReturn` up — "level" is off the face; with
   the smear off it stays and plays dry alone) · the **wobble** pad
   (`audioFbWobbleRate`, 0.1–8 Hz, across on a log axis — `curve: 'log'`; `audioFbWobble` up), directly
-  under the Audio header. Six effect columns, in view from 1634 px, the lane scrolling
-  sideways at 1512 and under. Everything that shapes rather than steers is in the
+  under the Audio header. Five effect columns (six until the feedback column
+  was hidden, 2026-12-12), in view from 1440 px, the lane scrolling
+  sideways at 1280. Everything that shapes rather than steers is in the
   **engines**, folded by default (Video, one column: sort by (`sortKey`:
-  the ordering key; the barrier stays on luma), max res, max videos, clear
+  the ordering key; the barrier stays on luma), edges (`edgeGate`, from
+  the CLEAN frame's edge map; the stored −1…1 is rescaled onto the
+  0–0.25 band real edges read by `edgeGateUniform` in `pipeline.js`,
+  round 11; in the engine since 2026-12-12, John: "Edges to the engine";
+  still gated by the mediums), max res, max videos, clear
   buffer (`keyframe`, a **trigger** row: a
   counter the button writes up by one, never in a preset), the clear
   rhythm; Audio: the smear switch, tail, body amount, ring time, drive,
@@ -147,8 +155,9 @@ Quick facts:
   stored driftX carries the trail LEFT, so the pad plays −driftX to keep
   right on the pad right on the picture; tier 0 pins the sense), **the
   polar pad** (`polar: true`, so far `PADS.aim`, direction · curl: x on
-  the bearing, a `wrap` def; y on the radius, rim = min; arrows follow the
-  surface, so ↑ moves out and LOWERS curl), and **the knob** plays
+  the bearing, a `wrap` def; y on the radius, centre = min, rim = max
+  since 2026-12-12; arrows follow the surface, so ↑ moves out and RAISES
+  curl, as on a square pad), and **the knob** plays
   `mirrorAngle`, now the only one, as a rotary (`type: 'knob'`, `wrap: true`:
   0–359, wrapping; `settle` in defs.js; `angle` was the first knob until
   round 11). **The four chips are the four masters** (video, images, text,

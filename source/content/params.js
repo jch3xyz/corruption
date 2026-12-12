@@ -49,7 +49,9 @@ export const DEFAULTS = {
                      // sectors, ribbons curve
   flowScale: 2.5,    // flow only: noise cells across the frame — bigger = tighter swirls
   flowSpeed: 0.045,  // flow only: how fast the field morphs; 0 = frozen streamlines
-  decay: 0.81,       // feedback modes: accumulator retention per frame
+  decay: 0.95,       // feedback modes: accumulator retention per frame
+                     // (0.81 until 2026-12-12; John raised it when he fixed
+                     // the feedback column, see FIXED below)
   driftX: -0.0025,   // feedback modes: smear direction, UV units per frame; positive = the trail moves left (the panel shows it mirrored)
   driftY: 0.0020,    // feedback modes: positive = upward smear
   feedbackBlend: 'brighter', // feedback modes: how the trail meets the new
@@ -159,9 +161,21 @@ export const sortKeyIndex = (name) => Math.max(0, SORT_BY.indexOf(name));
 // The stored direction (degrees) onto the shader's radians.
 export const angleRadians = (deg) => ((Number(deg) || 0) * Math.PI) / 180;
 
+// Keys that are not optional (John, 2026-12-12): the feedback column is off
+// the panel, and these hold their DEFAULTS whatever storage, a preset or a
+// MIDI binding says, so a value stored before the column went cannot leave
+// the trail off or short. The keys and their pipeline stay; to make one
+// playable again, drop it from this list and show its group (defs.js).
+export const FIXED = ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix'];
+
+export function pinFixed(values) {
+  for (const key of FIXED) if (key in values) values[key] = DEFAULTS[key];
+  return values;
+}
+
 export async function loadParams() {
   const stored = await chrome.storage.local.get(DEFAULTS);
-  return { ...DEFAULTS, ...stored };
+  return pinFixed({ ...DEFAULTS, ...stored });
 }
 
 export function onParamsChanged(callback) {
@@ -169,7 +183,7 @@ export function onParamsChanged(callback) {
     if (area !== 'local') return;
     const next = {};
     for (const [key, { newValue }] of Object.entries(changes)) {
-      if (key in DEFAULTS) next[key] = newValue;
+      if (key in DEFAULTS && !FIXED.includes(key)) next[key] = newValue;
     }
     if (Object.keys(next).length > 0) callback(next);
   });
