@@ -770,6 +770,27 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   commit by the main session with every suite re-run on the merged tree;
   the session restarted mid-round and was finished from the worktrees.
 
+  **The feedback column leaves the face (John, 2026-12-12; 0.11.3).**
+  John first asked for blend and blend amount to move to the engine,
+  then: "hide the entire feedback column but default the trail to .95
+  first … for now I don't want any of those controls to be optional."
+  The trail default is **0.95** (was 0.81). `GROUPS` marks feedback
+  `hidden: true` and `setGroupShown` never shows a hidden group; its rows
+  stay in the DOM, so storage, presets and the every-param-has-a-row
+  check are unchanged. Its four keys (`feedbackVideo`, `decay`,
+  `feedbackBlend`, `feedbackMix`) are **`FIXED`** in params.js: the
+  content script's `loadParams` and the panel's hydrate pin them to their
+  defaults with `pinFixed`, and storage changes to them are dropped on
+  both sides, so a value stored before the change (feedback off, a short
+  trail, a preset) cannot leave the trail off. Feedback is therefore
+  always on: the transform pads and the engine's clear rows always show
+  for video. Five effect columns in the mixer, all in view from 1440 px.
+  To make a key playable again, drop it from `FIXED` and the `hidden`
+  flag from its group. Suites (headless, scrollbars hidden as on a Mac):
+  visual 134/134, panel 507/507, strip 90/90, text 35/35, audio 33/33.
+  With this container's Linux scrollbars, the 1280 px strip's four
+  vertical-fit checks fail on main too (eight there, at three widths).
+
   **Open items John holds (revised 2026-12-06 after round 9):** (7) is
   closed (modal + continuous; follow deleted) and (2) is decided again
   (the strip). New from round 9: (10) by ear, in real Chrome — the new

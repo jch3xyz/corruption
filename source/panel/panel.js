@@ -16,7 +16,7 @@
 // `userDefaults` (the old "set defaults" snapshot) migrates into slot A on
 // boot and is removed.
 
-import { DEFAULTS } from '../content/params.js';
+import { DEFAULTS, FIXED, pinFixed } from '../content/params.js';
 import {
   SECTIONS,
   GROUPS,
@@ -1428,6 +1428,8 @@ function setGated(key, gate) {
 function setGroupShown(sectionId, groupId, shown) {
   const g = groupEls[`${sectionId}.${groupId}`];
   if (!g) return;
+  // A group retired from the face (`hidden` in GROUPS) never shows.
+  if (GROUPS.some((d) => d.section === sectionId && d.id === groupId && d.hidden)) shown = false;
   g.wrap.hidden = !shown;
   g.head.hidden = !shown; // the disclosure may live in the section header (strip)
 }
@@ -2016,7 +2018,7 @@ if (HOSTED) {
 
 // --- Hydrate, subscribe ---
 
-const current = await store.get(DEFAULTS);
+const current = pinFixed(await store.get(DEFAULTS)); // FIXED keys show their defaults
 for (const def of DEFS) setUI(def.key, current[def.key]);
 renderPresets();
 setTooltips(tooltipsOn);
@@ -2036,6 +2038,8 @@ store.onChanged((changes) => {
     } else if (key === 'engineOpen') {
       engineOpen = normaliseEngineOpen(newValue);
       for (const id of Object.keys(engineGroups)) paintEngine(id, engineOpen[id]);
+    } else if (FIXED.includes(key)) {
+      // not optional: a stored value never reaches the panel (params.js)
     } else if (key in inputs) {
       setUI(key, newValue);
     }

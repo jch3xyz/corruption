@@ -69,7 +69,7 @@
 //
 // Run: python3 test/serve.py  →  http://localhost:8437/test/harness/panel.html
 
-import { DEFAULTS } from '../../source/content/params.js';
+import { DEFAULTS, FIXED, pinFixed } from '../../source/content/params.js';
 import { RAIL_HEIGHT, STRIP_HEIGHT } from '../../source/content/strip.js';
 import {
   DEFS,
@@ -301,6 +301,20 @@ function tier1() {
       byKey.feedbackMix.min === 0 && byKey.feedbackMix.max === 1 && byKey.feedbackMix.step === 0.01 &&
       byKey.feedbackBlend.tip.startsWith('How the trail meets the new frame.') &&
       byKey.feedbackMix.tip.startsWith('How much of the trail survives against the new frame.')
+  );
+  // The feedback column off the face (John, 2026-12-12: "hide the entire
+  // feedback column but default the trail to .95 first … I don't want any of
+  // those controls to be optional"). Its four keys are FIXED: whatever is
+  // stored, the effect and the panel read their defaults.
+  check(
+    'the feedback column is hidden and not optional: trail at 0.95 by default, its four keys FIXED, and pinFixed puts stored values back to the defaults',
+    DEFAULTS.decay === 0.95 && FIXED.join() === 'feedbackVideo,decay,feedbackBlend,feedbackMix' &&
+      GROUPS.some((g) => g.section === 'video' && g.id === 'feedback' && g.hidden === true) &&
+      GROUPS.filter((g) => g.hidden).length === 1 &&
+      (() => {
+        const v = pinFixed({ feedbackVideo: false, decay: 0.81, feedbackBlend: 'add', feedbackMix: 0.2, threshold: 0.3 });
+        return v.feedbackVideo === true && v.decay === 0.95 && v.feedbackBlend === 'brighter' && v.feedbackMix === 1 && v.threshold === 0.3;
+      })()
   );
   // Sort by (round 8 part 2): the comparison key as a select, luma at rest
   // (the classic, bit for bit). Right after amount in the sort column until
@@ -2132,11 +2146,12 @@ async function tier2() {
         const rs = s.getBoundingClientRect();
         return { ok: rs.width >= need + 14 && rs.right <= r0.right + 0.5, need: Math.round(need), got: Math.round(rs.width) };
       };
+      // (blend was the second select until 2026-12-12, when the feedback
+      // column left the face; its row is hidden and measures nothing.)
       const a = whole('sortKey');
-      const b = whole('feedbackBlend');
       check(
-        `a select is wide enough for its longest word and stays inside its row (sort by ${a.got} px for ${a.need}; blend ${b.got} px for ${b.need}), with nothing written beside it`,
-        a.ok && b.ok && text(row('feedbackBlend').querySelector('.value')) === '' && text(row('flowMode').querySelector('.value')) === ''
+        `a select is wide enough for its longest word and stays inside its row (sort by ${a.got} px for ${a.need}), with nothing written beside it`,
+        a.ok && text(row('feedbackBlend').querySelector('.value')) === '' && text(row('flowMode').querySelector('.value')) === ''
       );
     }
     // Leave hue for the presets below to capture.
@@ -3490,6 +3505,25 @@ async function tier2() {
   btnDefault.click();
   await sleep(90);
 
+  // -- values stored before the feedback column left the face cannot leave
+  // the trail off or short: the panel reads the defaults for FIXED keys --
+  {
+    const seed = { feedbackVideo: false, decay: 0.81, feedbackBlend: 'add', feedbackMix: 0.2 };
+    const f = await bootFrame(`./panel-frame.html?seed=${encodeURIComponent(JSON.stringify(seed))}`);
+    const w = f.contentWindow;
+    const wd = w.document;
+    const vis = (el) => !!el && el.getClientRects().length > 0;
+    const first = { pads: vis(wd.querySelector('.row[data-key="driftX"]')), fbCol: vis(wd.querySelector('.group[data-section="video"][data-group="feedback"]')) };
+    w.chrome.storage.local.set({ feedbackVideo: false });
+    await sleep(80);
+    check(
+      'stored feedback off and a short trail (from before 2026-12-12) are ignored: the transform pads show on boot and stay when feedback off is written again, and the feedback column never appears',
+      first.pads && !first.fbCol && vis(wd.querySelector('.row[data-key="driftX"]')) &&
+        !vis(wd.querySelector('.group[data-section="video"][data-group="feedback"]'))
+    );
+    f.remove();
+  }
+
   // -- a base stored before the rename ("original") reads as default --
   {
     const seed = { presetBase: 'original', presets: { A: { threshold: 0.3 }, B: null, C: null } };
@@ -3681,14 +3715,14 @@ async function tier2() {
     'at rest, the clear timings (clear off) are out of sight, each recording its gate',
     gateSays('audioFbClearS', 'clear') && gateSays('audioFbClearMinS', 'clear') && gateSays('audioFbClearMaxS', 'clear')
   );
-  check('a live row is shown, enabled and carries no gate', shown(row('decay')) && !row('decay').hidden && !('gate' in row('decay').dataset) && !slider('decay').disabled);
+  check('a live row is shown, enabled and carries no gate', shown(row('temperature')) && !row('temperature').hidden && !('gate' in row('temperature').dataset) && !slider('temperature').disabled);
   // A row the fold may hide but no gate does (engine rows are checked this way).
   const ungated = (k) => !row(k).hidden && !('gate' in row(k).dataset) && !row(k).querySelector('input, select').disabled;
   await setToggle('feedbackVideo', false);
   check(
-    'feedback off: every feedback knob hides, the blend included, and the feedback switch stays as the header',
+    'feedback off (driven through its hidden switch): every feedback knob hides and records its gate, and the feedback column stays off the face',
     ['decay', 'driftX', 'driftY', 'resetMinS', 'resetMaxS', 'feedbackBlend', 'feedbackMix'].every((k) => gateSays(k, 'feedback')) &&
-      shown(row('feedbackVideo')) && groupShown('video', 'feedback')
+      !groupShown('video', 'feedback')
   );
   // Round 9: the two gates sit in sort. Edges reads the frame, so it stays;
   // follow motion stays too since round 11 (2026-12-07; John: "Yes,
@@ -3707,8 +3741,9 @@ async function tier2() {
   // The clear timings live in the engine: gated by feedback all the same,
   // and handed back (ungated) when it returns, however the engine folds.
   check(
-    'feedback on: the knobs unfold beneath the switch, and the clear timings in the engine are handed back',
-    ['decay', 'driftX', 'motionGate', 'feedbackBlend', 'feedbackMix'].every((k) => shown(row(k))) && ['resetMinS', 'resetMaxS'].every(ungated)
+    'feedback on: the transform pads come back, the hidden column’s knobs are ungated, and the clear timings in the engine are handed back',
+    ['driftX', 'motionGate'].every((k) => shown(row(k))) && ['decay', 'feedbackBlend', 'feedbackMix', 'resetMinS', 'resetMaxS'].every(ungated) &&
+      !groupShown('video', 'feedback')
   );
   // Curl is the aim pad's radius since round 11; typed here, with the
   // direction put to 0 for the moment (until round 11, later, that was the
@@ -3843,8 +3878,9 @@ async function tier2() {
   chip('video').querySelector('.chip-toggle').click();
   await sleep(60);
   check(
-    'video back on (images still off): sort and feedback return, the note goes',
-    [...SORT, ...FEEDBACK].every((k) => shown(row(k))) && [...SORT_ENGINE, ...FEEDBACK_ENGINE].every(ungated) &&
+    'video back on (images still off): sort and the transform pads return, the feedback knobs are ungated (their column stays off the face), the note goes',
+    [...SORT, 'driftX', 'driftY'].every((k) => shown(row(k))) && [...SORT_ENGINE, ...FEEDBACK, ...FEEDBACK_ENGINE].every(ungated) &&
+      !groupShown('video', 'feedback') &&
       !row('keyframe').hidden && !('gate' in row('keyframe').dataset) && !row('keyframe').querySelector('button').disabled &&
       !shown(offNote('video'))
   );
@@ -3939,8 +3975,11 @@ const WIDTHS = [1280, 1440, 1512, 1728, 1920];
 // tested widths they are all in view with no sideways scroll at 1728 and
 // 1920, and at 1280, 1440 and 1512 the lane scrolls sideways (round 9's
 // four fitted 1280 at 220; the five of rounds 8 and 10 fitted 1440).
-const VIDEO_COLUMNS = ['sort', 'flow', 'feedback', 'transform', 'colour'];
-const FITS_FROM = 1728;
+// 2026-12-12: the feedback column left the face (its keys are FIXED in
+// params.js), so five effect columns: 5 × 204 + 4 × 14 + 40 = 1116 px of
+// lane, which the frame gives from 1440 px.
+const VIDEO_COLUMNS = ['sort', 'flow', 'transform', 'colour'];
+const FITS_FROM = 1440;
 const COLUMN_NAMES = [...VIDEO_COLUMNS, 'audio'];
 // Audio's rows by the key each carries as data-key: mix, then the two pads
 // (a pad row is keyed by its x: dry · wash by audioDirect, the wobble by
@@ -3993,7 +4032,7 @@ async function tier3() {
     const colHead = (name) => (name === 'audio' ? q('#section-audio') : groupHead('video', name));
     if (width >= FITS_FROM) {
       check(
-        `at ${width} px the six effect columns — sort · flow · feedback · transform · colour · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
+        `at ${width} px the five effect columns — sort · flow · transform · colour · audio — are all in view with no sideways scroll (${c.scrollWidth} in ${c.clientWidth} px)`,
         c.scrollWidth <= c.clientWidth + 1 && c.scrollLeft === 0 &&
           COLUMN_NAMES.every((name) => {
             const r = rect(colHead(name));
@@ -4012,15 +4051,16 @@ async function tier3() {
       const lastSeen = AUDIO_HANDLES.every((k) => rect(q(`.row[data-key="${k}"]`)).right <= rect(c).right + 1);
       c.scrollTo({ left: 0, behavior: 'instant' });
       check(
-        `at ${width} px the six effect columns are all laid out, each at the 204 px minimum (${widths.map(Math.round).join(', ')}), and the lane scrolls sideways to bring the last into view (${c.scrollWidth} in ${c.clientWidth} px)`,
+        `at ${width} px the five effect columns are all laid out, each at the 204 px minimum (${widths.map(Math.round).join(', ')}), and the lane scrolls sideways to bring the last into view (${c.scrollWidth} in ${c.clientWidth} px)`,
         c.scrollWidth > c.clientWidth + 1 && COLUMN_NAMES.every((name) => vis(colHead(name))) &&
           widths.every((cw) => Math.abs(cw - 204) <= 9) && lastSeen &&
-          rect(colHead('sort')).left >= cr.left - 1 && rect(colHead('feedback')).right <= cr.right + 1
+          rect(colHead('sort')).left >= cr.left - 1 && rect(colHead('flow')).right <= cr.right + 1
       );
     }
     check(
-      `at ${width} px each effect column stands alone, in order — sort · flow · feedback · transform · colour · audio — each right of the last, and no where, body or smear column`,
+      `at ${width} px each effect column stands alone, in order — sort · flow · transform · colour · audio — each right of the last, and no feedback, where, body or smear column`,
       COLUMN_NAMES.every((name, i) => i === 0 || rect(colHead(name)).left > rect(colHead(COLUMN_NAMES[i - 1])).right) &&
+        !vis(groupHead('video', 'feedback')) &&
         !q('#controls .group[data-group="gate"]') && !q('#controls .group[data-group="body"]') && !q('#controls .group[data-group="smear"]')
     );
     check(
@@ -4029,21 +4069,14 @@ async function tier3() {
         [...c.querySelectorAll('.section, .row, .group-head')].filter(vis).every((el) => rect(el).top >= cr.top - 1 && rect(el).bottom <= cr.bottom + 1)
     );
     {
-      // The feedback column since round 11: its caption, the switch, trail,
-      // blend and blend amount — five of the eight cells, top to bottom in
-      // one column (the drift pad left for transform in round 10, so blend
-      // follows trail; the clear-buffer button left for the engine in
-      // round 11, so blend amount ends it).
+      // The feedback column is off the face since 2026-12-12 (John: "hide
+      // the entire feedback column"; its four keys are FIXED in params.js):
+      // neither its caption nor any of its rows is laid out, and transform
+      // follows flow directly.
       const keys = ['feedbackVideo', 'decay', 'feedbackBlend', 'feedbackMix'];
-      const rows = keys.map((k) => q(`.row[data-key="${k}"]`));
-      const cap = groupHead('video', 'feedback');
-      const tops = rows.map((el) => rect(el).top);
       check(
-        `at ${width} px the feedback column is its caption and four rows (feedback · trail · blend · blend amount), in one column inside the lane, no clear button among them`,
-        cap.textContent === 'feedback' && rows.every(vis) && rows.every((el) => Math.abs(rect(el).left + 4 - rect(cap).left) <= 6) &&
-          tops.every((t, i) => i === 0 || t > tops[i - 1]) && rect(cap).bottom <= tops[0] + 1 &&
-          rect(rows[rows.length - 1]).bottom <= cr.bottom + 1 &&
-          !q('#controls .group[data-section="video"][data-group="feedback"] button.trigger')
+        `at ${width} px the feedback column is off the face: its caption and its four rows (feedback · trail · blend · blend amount) are not laid out`,
+        !vis(groupHead('video', 'feedback')) && keys.every((k) => !vis(q(`.row[data-key="${k}"]`)))
       );
       // The transform column (round 10): its caption, then two pads, drift
       // above zoom · twist, each spanning two lane rows with a 50 px square
@@ -4068,7 +4101,7 @@ async function tier3() {
             const l = el.querySelector('label');
             return l.scrollWidth <= l.clientWidth + 1 && rect(l).top >= rect(el).top - 0.5 && rect(l).bottom <= rect(el).bottom + 0.5;
           }) &&
-          rect(tcap).left > rect(groupHead('video', 'feedback')).right
+          rect(tcap).left > rect(groupHead('video', 'flow')).right
       );
       // Every effect column fits its eight lane cells: had one spilled, its
       // last rows would sit in the next column. So each group's visible rows
@@ -4439,9 +4472,9 @@ async function tier3() {
     fbToggle.dispatchEvent(new w.Event('input', { bubbles: true }));
     await sleep(60);
     check(
-      'feedback off in the strip: its column is the switch alone',
-      vis(d.querySelector('.row[data-key="feedbackVideo"]')) && !vis(d.querySelector('.row[data-key="decay"]')) &&
-        c.scrollHeight <= c.clientHeight + 1
+      'feedback off in the strip (through its hidden switch): the transform pads fold away, the feedback column stays off the face',
+      !vis(d.querySelector('.row[data-key="feedbackVideo"]')) && !vis(d.querySelector('.row[data-key="decay"]')) &&
+        !vis(d.querySelector('.row[data-key="driftX"]')) && c.scrollHeight <= c.clientHeight + 1
     );
     fbToggle.checked = true;
     fbToggle.dispatchEvent(new w.Event('input', { bubbles: true }));

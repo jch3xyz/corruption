@@ -59,9 +59,17 @@ with a log axis across), and **flow mode moved to the foot of flow**.
 | `flowSpeed` | scale · speed (pad), y — *flow speed* | **0.045** | 0–0.2 | *Flow only.* A handle in the flow group since round 9, with flow scale; **the y of the scale · speed pad since later in round 11** (`PADS.swirl`, field `sp`, linear). How fast the field morphs (streamlines re-carve in place rather than marching). 0 = frozen geometry — flow without evolution (the pad's bottom edge). At the rest (2.5, 0.045) the dot sits in the pad's lower left. |
 | **Video · feedback** | | | | |
 | `feedbackVideo` | feedback | **on** | on/off | Temporal feedback on videos — **the resting state** (John, 2026-08-12; previously off): smear accumulates, drifts, decays, clears at slow 30–60 s keyframes. Off = straight per-frame pixel sorting. |
-| `decay` | trail | **0.81** | 0.8–0.999 | *Video feedback only.* Accumulator retention per frame. Higher = smear lingers longer. |
+| `decay` | trail | **0.95** | 0.8–0.999 | *Video feedback only.* Accumulator retention per frame. Higher = smear lingers longer. **Fixed** since 2026-12-12 (0.81 before), like the other three feedback-column keys: see below. |
 | `feedbackBlend` | blend | **brighter** | brighter · mix · screen · add | *Video feedback only.* How the trail meets the new frame (design review M5). **brighter** = `max(history·decay, incoming)`, the codec-faithful rule and the resting state: the trail shows only where it outshines the frame, so it hides over bright moving footage. **mix** = a straight crossfade with history (blend amount *is* the crossfade; at 1 the picture freezes, fades and snaps back where the trail drops under the barrier). **screen** = the trail lightens the frame, visible over light material without clipping. **add** = the trail piles on and burns out: on still footage at trail 0.81 any channel above ~0.19 saturates to white. True black still holds as a barrier in every rule. |
 | `feedbackMix` | blend amount | **1** | 0–1 | *Video feedback only.* How much of the trail survives against the new frame: for brighter, screen and add, the composite lerps from the incoming frame (0, every frame fresh) to the full rule (1); for mix it is the crossfade itself. At brighter and 1 the composite is the pre-blend shader bit for bit. |
+
+**The feedback column is off the panel and not optional (John,
+2026-12-12).** `feedbackVideo`, `decay`, `feedbackBlend` and `feedbackMix`
+are `FIXED` in params.js: the effect and the panel read their defaults
+(feedback on, trail 0.95, brighter, 1) whatever storage, a preset or a
+MIDI binding holds. Their rows exist but never show; the group is
+`hidden: true` in defs.js. Drop a key from `FIXED` and the flag from the
+group to make it playable again.
 | **Video · transform** (round 10; both pads hide with feedback off, the mirrors stay) | | | | |
 | `driftX` | drift (pad), x | **−0.0025** | ±0.01 | *Video feedback only; in transform since round 10.* Horizontal smear, UV units per frame. **Stored sense: positive = the trail moves left** (the composite samples history at `vUV + uDrift`; tier 0 pins it: +0.01 for 5 frames carries a mark 3.2 px left on a 64 px frame), so the resting −0.0025 drifts gently right. **Played mirrored** (round 10, `invert: true`, as amount is to `threshold`): the pad's x and its typed field show −driftX, so right on the pad is right on the picture (+0.0025 at rest). Storage, presets and `DEFAULTS` keep the stored sense. |
 | `driftY` | drift (pad), y | **0.0020** | ±0.01 | *Video feedback only.* Vertical smear; **positive = upward** — the resting state climbs gently. Purely visual — the audio wobble it used to drive is now `audioFbWobble`. |

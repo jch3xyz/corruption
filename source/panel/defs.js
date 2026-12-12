@@ -67,10 +67,13 @@ export const GROUPS = [
     title: 'flow',
     tip: 'Which way the sort runs and how much the ribbons curl along a slowly changing current; then one pad for the size of its swirls and how fast they change; then the shape of the current, facets or paths. Every image takes these too.',
   },
+  // Hidden (John, 2026-12-12): its four keys are FIXED in params.js, so the
+  // column is off the face; its rows stay in the DOM for storage and presets.
   {
     id: 'feedback',
     section: 'video',
     title: 'feedback',
+    hidden: true,
     tip: 'The trail: each frame laid over the last, so damage builds, moves and fades. Its switch, then how long it lingers and how the trail meets the new frame. Where it goes is Transform, the next column; the button that wipes it now is in the engine. Video only.',
   },
   {

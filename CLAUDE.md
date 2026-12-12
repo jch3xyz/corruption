@@ -108,7 +108,10 @@ Quick facts:
   on curl — at curl 0 it rises to sit under the polar pad, which never
   moves);
   feedback = the switch · trail · blend · blend amount
-  (`feedbackBlend`/`feedbackMix`); transform (round 10) = how the
+  (`feedbackBlend`/`feedbackMix`) — **off the face since 2026-12-12**
+  (John): the group is `hidden: true` and its four keys are `FIXED` in
+  params.js (feedback on, trail 0.95, brighter, 1, whatever is stored),
+  so the mixer has five effect columns; transform (round 10) = how the
   trail moves each frame, two pads: drift (`driftX`/`driftY`) and zoom ·
   twist (`feedbackZoom`/`feedbackTwist`: a similarity transform about the
   frame's centre in the composite, 0/0 bit-identical, no history outside
@@ -125,8 +128,9 @@ Quick facts:
   (`audioDirect` across, `audioFbReturn` up — "level" is off the face; with
   the smear off it stays and plays dry alone) · the **wobble** pad
   (`audioFbWobbleRate`, 0.1–8 Hz, across on a log axis — `curve: 'log'`; `audioFbWobble` up), directly
-  under the Audio header. Six effect columns, in view from 1634 px, the lane scrolling
-  sideways at 1512 and under. Everything that shapes rather than steers is in the
+  under the Audio header. Five effect columns (six until the feedback column
+  was hidden, 2026-12-12), in view from 1440 px, the lane scrolling
+  sideways at 1280. Everything that shapes rather than steers is in the
   **engines**, folded by default (Video, one column: sort by (`sortKey`:
   the ordering key; the barrier stays on luma), max res, max videos, clear
   buffer (`keyframe`, a **trigger** row: a
