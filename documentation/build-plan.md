@@ -791,6 +791,27 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   With this container's Linux scrollbars, the 1280 px strip's four
   vertical-fit checks fail on main too (eight there, at three widths).
 
+  **Edges to the engine; the curl reads outward (John, 2026-12-12;
+  0.11.4).** "Edges to the engine": `edgeGate` left the sort column for
+  the Video engine, right after sort by — the two engine rows that shape
+  the sort itself. Sort is now amount · follow motion · jitter · the
+  ribbons · passes pad (seven of the mixer column's eight cells, the last
+  free); the engine is sort by · edges · max res · max videos · clear
+  buffer · clear min s · clear max s, seven rows, with its caption all
+  eight cells of one column. Edges still answers to the mediums, and both
+  group tips were reworded. Then the direction · curl pad: "Right now
+  maximum curl is at the center of the circle and minimum curl is at the
+  edge. It should be the opposite. radius=0 should be curl = 0 ;
+  radius=max should be curl = max." The radius reads **outward**:
+  distance from the centre = curl, so the centre runs straight and the
+  rim is all current; the dead centre snaps curl to 0 and keeps the
+  bearing; past the rim the reach stops at curl 1; ↑ moves the dot out
+  and now *raises* curl, as on a Cartesian pad, so one arrow table serves
+  both forms. The scale · speed pad still hides at curl 0 — now the
+  pad's centre. Rest (0°, 0.5) is still halfway up. Keys, ranges, steps
+  and defaults unchanged. Suites (headless, scrollbars hidden): visual
+  134/134, panel 507/507, strip 90/90, text 35/35, audio 33/33.
+
   **Open items John holds (revised 2026-12-06 after round 9):** (7) is
   closed (modal + continuous; follow deleted) and (2) is decided again
   (the strip). New from round 9: (10) by ear, in real Chrome — the new
@@ -819,7 +840,7 @@ back. `audioBody` and `audioExciter` no longer exist (modal, continuous).
   motion) — deferred, not rejected: "we'll address potential automation
   features later"; (16) **the pads' flagged calls**, the building agent's
   for him to overrule — the needle on the polar pad, the dead centre
-  snapping curl to 1, the captions `°`/`c`, `d`/`w`, `r`/`d` (and since
+  snapping curl to 1 (to 0 since the radius reads outward, 2026-12-12), the captions `°`/`c`, `d`/`w`, `r`/`d` (and since
   `d493cbc` / `8891468`, `r`/`p` and `sc`/`sp`), dry · wash
   playing dry alone with the smear off (and the wobble pad hiding), the
   resting dots half off the edge on the two audio pads, "level" gone
@@ -1059,12 +1080,12 @@ and comb items went with their features. Round 11's items come first.
     video — the whole picture sorts for under a second, then the sort
     contracts onto what moves. Is that first second acceptable?
   - **The sweep's three pads under a hand.** **direction · curl** (the round one
-    in flow): drag round the rim — the sort runs straight that way (top
-    = up, right = right); draw inward — the ribbons curl; at the very
-    centre the needle should still show the bearing and the `c` field
-    read 1; the scale · speed pad under it should fold away whole with
-    the point at the rim. Focus it and try the arrows: ←/→ turn, ↑ moves out (curl
-    goes DOWN), ↓ in — natural, or backwards? **dry · wash**: right
+    in flow; its radius reads outward since 2026-12-12): at the very
+    centre the sort runs straight the way the needle points (top = up,
+    right = right), the needle still shows the bearing and the `c` field
+    reads 0, and the scale · speed pad under it should fold away whole;
+    draw outward — the ribbons curl, all current at the rim. Focus it
+    and try the arrows: ←/→ turn, ↑ moves out (curl goes UP), ↓ in. **dry · wash**: right
     brings the words back, up raises the wash; switch smear off in the
     Audio engine — the pad should stay, move only sideways, its `w`
     field gone. **wobble**: see the ear item below. The needle, the
@@ -1087,9 +1108,9 @@ and comb items went with their features. Round 11's items come first.
     and flow mode). Flow scale runs on a log axis: the left half is
     about 1–4, where you play it; the middle is 3.5. Bottom edge =
     frozen shapes; up, they change faster. At **default** the dot sits
-    in the lower left (2.5, 0.045). Push the direction · curl point to
-    the rim: this pad should vanish whole and flow mode rise to sit right
-    under the round pad; draw inward and it comes back between them. Two
+    in the lower left (2.5, 0.045). Bring the direction · curl point to
+    the centre: this pad should vanish whole and flow mode rise to sit right
+    under the round pad; draw outward and it comes back between them. Two
     pads stacked, one round and one square: easy to tell apart?
   - **Flow scale at 8–12 on footage** (the scale · speed pad's right
     third): the grid of swirls should be gone. Look for stretched channels where the warp squeezes cells, and
@@ -1099,18 +1120,20 @@ and comb items went with their features. Round 11's items come first.
     pitch-and-reverse warble). Walk the corners: slow and deep, fast and
     shallow, fast and deep. The rate runs on a log axis: the left half of
     the pad is 0.1–0.9 Hz, where the slow drift lives.
-  - **The engines**: find sort by (first in the Video engine), clear
+  - **The engines**: find sort by (first in the Video engine) and edges
+    right under it (there since 2026-12-12), clear
     buffer (beside clear min s / max s; gone with feedback off) and tail
     (under smear in the Audio engine). With the Video engine open it
-    should be one column of six rows. **Ribbons, sort passes and flow
+    should be one column of seven rows. **Ribbons, sort passes and flow
     mode are back on the face**: ribbons and sort passes as one pad under
-    jitter at the bottom of the sort column, which fills all eight cells.
+    jitter at the bottom of the sort column, which fills seven of its
+    eight cells.
   - **Flow mode at the foot of the flow column.** It should stay in view
-    whatever the pad does. Push the aim pad's point to the rim (curl 0):
+    whatever the pad does. Bring the aim pad's point to the centre (curl 0):
     flow mode now sits right under the round pad. Flip facets ↔ paths:
     with the direction on 0, 45, 90… nothing should change (the tip says
     so); turn the bearing off a multiple of 45° and facets should step
-    while paths glides. Then draw the point inward — the scale · speed
+    while paths glides. Then draw the point outward — the scale · speed
     pad comes back above flow mode — and compare the two as currents.
     Does the round pad stay put under your hand the whole time?
   - **Select rows**: blend, sort by and flow mode show their choice in

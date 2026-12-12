@@ -59,7 +59,7 @@ export const GROUPS = [
     id: 'sort',
     section: 'video',
     title: 'sort',
-    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts and where it may happen — by the picture’s own edges, by what moves — then how much it boils; last, one pad for how far a ribbon runs and how settled the sort gets. Every image takes these too, except follow motion.',
+    tip: 'The visible effect: runs of the picture rearranged into ribbons. How much sorts, whether only what moves does, then how much it boils; last, one pad for how far a ribbon runs and how settled the sort gets. Every image takes these too, except follow motion.',
   },
   {
     id: 'flow',
@@ -98,7 +98,7 @@ export const GROUPS = [
     section: 'video',
     title: 'engine',
     collapsible: true,
-    tip: 'Setup rather than look: what decides which pixel climbs; the detail the sort works at and how many videos it bends; a button that wipes the trail now, and how often it wipes on its own. Folded away until you open it.',
+    tip: 'Setup rather than look: what decides which pixel climbs, and whether the sort keeps to the picture’s edges or off them; the detail the sort works at and how many videos it bends; a button that wipes the trail now, and how often it wipes on its own. Folded away until you open it.',
   },
   {
     id: 'engine',
@@ -155,6 +155,8 @@ export const DEFS = [
   // header and the caption, all eight of the mixer column's cells. Then the
   // last two became one pad (John: "Can you put ribbons and sort passes
   // together on an XY pad?"), ribbons · passes, in the same two cells.
+  // 2026-12-12 (John: "Edges to the engine"): edges left, so the column is
+  // amount · follow motion · jitter · the pad, seven of the eight cells.
   {
     key: 'threshold',
     label: 'amount',
@@ -176,16 +178,6 @@ export const DEFS = [
   // 2026-12-07; John: "Yes, decouple it."), so it answers to the video
   // chip and no longer to the feedback switch.
   {
-    key: 'edgeGate',
-    label: 'edges',
-    min: -1,
-    max: 1,
-    step: 0.01,
-    section: 'video',
-    group: 'sort',
-    tip: 'Where the sort may happen, by the picture’s own edges. Centre = everywhere. Right = fills drop out first, until only outlines shred; left = outlines hold first, until only flat areas tear. Shapes images too.',
-  },
-  {
     key: 'motionGate',
     label: 'follow motion',
     // 0–0.5 by 0.005 since round 11 (John's notes, 2026-12-07): half the
@@ -199,7 +191,7 @@ export const DEFS = [
   },
   // Jitter sat right under amount from the handles round; since round 11
   // (John, 2026-12-07, after trying the panel: "Jitter can move below
-  // 'follow motion'") it follows the two gates and heads what the sort does
+  // 'follow motion'") it follows the gate (two until edges left for the engine, 2026-12-12) and heads what the sort does
   // to the ribbons it makes: how much they boil, how far they run, how
   // settled they get.
   {
@@ -274,7 +266,7 @@ export const DEFS = [
     // "curl" since round 11 (John's notes, 2026-12-07): the row is how much
     // the ribbons curl, and "flow" is the column it heads. Key unchanged.
     label: 'curl',
-    pad: 'aim', // the aim pad's radius, read inward: the rim is 0 (y)
+    pad: 'aim', // the aim pad's radius, read outward: the centre is 0 (y)
     min: 0,
     max: 1,
     step: 0.01,
@@ -284,7 +276,7 @@ export const DEFS = [
   },
   // The flow's size and pace came up from the engine in round 9 (John: they
   // are "impactful enough to be in the main controls"). Still gated on curl:
-  // at curl 0 (the aim pad's rim) they hide, directly under the pad that
+  // at curl 0 (the aim pad's centre) they hide, directly under the pad that
   // brings them back. Round 11, later (John, 2026-12-07, after the ribbons ·
   // passes pad: "Might as well continue the theme and combine flow scale and
   // flow speed into an XY pad"): the two rows are one pad, the swirl (PADS
@@ -560,6 +552,19 @@ export const DEFS = [
     group: 'engine',
     tip: 'What decides which pixel climbs. luma = the bright rises; hue = colours stratify into bands; saturation = the vivid rises over the drab; red/green/blue = one channel leads. The dark barrier still holds. Shapes images too.',
   },
+  // edges went from the sort column to the engine on John's word
+  // (2026-12-12: "Edges to the engine"), after sort by: the two engine rows
+  // that shape the sort itself. Still a sort key: it answers to the mediums.
+  {
+    key: 'edgeGate',
+    label: 'edges',
+    min: -1,
+    max: 1,
+    step: 0.01,
+    section: 'video',
+    group: 'engine',
+    tip: 'Where the sort may happen, by the picture’s own edges. Centre = everywhere. Right = fills drop out first, until only outlines shred; left = outlines hold first, until only flat areas tear. Shapes images too.',
+  },
   {
     key: 'maxRes',
     label: 'max res',
@@ -820,8 +825,8 @@ export const DEFS = [
 // `polar: true` (round 11) is the second pad form: a round surface whose
 // point is read by bearing and distance rather than across and up. `x` is
 // the key on the bearing — degrees clockwise from up, a `wrap` def — and `y`
-// the key on the radius, read INWARD: the rim is its min, the centre its
-// max. The names stay x and y so everything that walks a pad's two keys
+// the key on the radius, read OUTWARD: the centre is its min, the rim its
+// max (John, 2026-12-12; inward until then). The names stay x and y so everything that walks a pad's two keys
 // (the row, gating, presets, reset, the two holders) is one code path.
 export const PADS = {
   // ribbons · passes (round 11, 2026-12-07; John: "Can you put ribbons and
@@ -841,16 +846,17 @@ export const PADS = {
   // aim (round 11; John: "Flow direction is nice, it would be better as an
   // XY pad"): direction · curl on one polar surface. The dot's bearing is
   // the way the sort climbs on the picture (0 = up, 90 = right); its
-  // distance from the centre is 1 − curl — at the rim the sort runs straight
-  // that way, at the centre it is all current. Rest (0°, curl 0.5) is
-  // halfway up.
+  // distance from the centre is curl — at the centre the sort runs straight
+  // that way, at the rim it is all current (John, 2026-12-12: "radius=0
+  // should be curl = 0 ; radius=max should be curl = max"; until then the
+  // distance was 1 − curl). Rest (0°, curl 0.5) is halfway up.
   aim: {
     polar: true,
     x: 'angle',
     y: 'flowAmount',
     label: 'direction · curl',
     caps: { x: '°', y: 'c' },
-    tip: 'Which way the sort runs and how much it wanders. Push the point the way the pixels should climb: at the rim they run straight; inward they curl along a slow current; the centre is all current. Shapes images too.',
+    tip: 'Which way the sort runs and how much it wanders. Point it the way the pixels should climb: at the centre they run straight; outward they curl along a slow current; the rim is all current. Shapes images too.',
   },
   // scale · speed (round 11, 2026-12-07; John, after the ribbons · passes
   // pad: "Might as well continue the theme and combine flow scale and flow

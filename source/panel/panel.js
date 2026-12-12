@@ -127,8 +127,9 @@ const AUDIO_TRIGGERS = ['audioEnabled', 'audioFeedback', 'audioFbClear'];
 // 11, after John tried the panel on 2026-12-07: sort = amount · edges ·
 // jitter · ribbons · sort passes, flow = direction · curl · flow scale ·
 // flow speed · flow mode; since then two pairs are pads, ribbons · passes
-// and scale · speed) and one engine row, `sortKey` (sort by), each
-// answer to the medium (and the flow's size and pace to curl, FLOW_ONLY).
+// and scale · speed; edges left the sort column for the engine on
+// 2026-12-12) and two engine rows, `sortKey` (sort by) and `edgeGate`
+// (edges), each answer to the medium (and the flow's size and pace to curl, FLOW_ONLY).
 // Sort passes joined the list when it came back from the engine with
 // ribbons: in the engine it was not gated row by row, since the engine
 // group hides with the mediums, and in the sort column it answers to them
@@ -161,7 +162,7 @@ const COLOUR_KEYS = ['splitX', 'splitY', 'gainR', 'gainG', 'gainB'];
 // above zero (data-gate="flow": the gate keeps the group's name). Scale and
 // speed sit in the flow group, right under the curl row that gates them
 // (round 9; curl is the radius of the aim pad since round 11, so "curl at
-// 0" is the point at the rim). Flow mode was gated here too while it sat in
+// 0" is the point at the centre). Flow mode was gated here too while it sat in
 // the folded engine — hidden at curl 0 unless the direction was off 0
 // (ANGLE_TOO: it is also the direction's quantizer, facets turning the sort
 // in 45° steps, paths gliding). Since round 11 (John, 2026-12-07: "Bring
@@ -564,8 +565,9 @@ function buildKnobRow(def) {
 // x left → right, y bottom → top, a faint cross at zero. The POLAR pad
 // (`polar: true` in PADS; the aim pad, direction · curl) is round and reads
 // the point by bearing and distance: x is the key on the bearing, clockwise
-// from up, wrapping; y the key on the radius, read inward — the rim is its
-// min, the centre its max. Only the geometry and the arrows differ; the
+// from up, wrapping; y the key on the radius, read outward — the centre is
+// its min, the rim its max (John, 2026-12-12: "radius=0 should be curl = 0";
+// it read inward until then). Only the geometry and the arrows differ; the
 // holders, the fields, the gates, presets and reset are the same code.
 const PAD_HINT =
   'Drag the point; focused, arrows nudge it (shift ×10). Double-click the name or the pad to put both back to the marked preset.';
@@ -575,7 +577,7 @@ const POLAR_HINT =
 // it points, so the bearing stays as it was (no flicker passing through the
 // middle) and the radius key is simply at the centre's value. 4% of the
 // radius, and never less than a pixel and a half — on the mixer's 50 px pad
-// 4% is under one pixel, which would leave "all current" a one-pixel target;
+// 4% is under one pixel, which would leave "no curl" a one-pixel target;
 // 1.5 px makes it the centre pixel and the eight around it.
 const POLAR_DEAD = 0.04;
 const POLAR_DEAD_PX = 1.5;
@@ -693,11 +695,11 @@ function buildPadRow(pad) {
   // Polar geometry. The bearing is the x key as a fraction of its circle
   // (0–359 by 1 is 360 steps: the span includes the step, as settle's
   // does), clockwise from up; the reach is how far out the dot sits, 0 at
-  // the centre and 1 at the rim — the y key read inward, so its min is the
-  // rim.
+  // the centre and 1 at the rim — the y key read outward, so its min is the
+  // centre.
   const circle = dx.max - dx.min + (Number(dx.step) || 1);
   const degreesOf = (view) => ((view - dx.min) * 360) / circle; // exact for whole degrees
-  const reachOf = (view) => 1 - clamp01(frac(dy, view));
+  const reachOf = (view) => clamp01(frac(dy, view));
 
   const paint = polar
     ? () => {
@@ -746,11 +748,11 @@ function buildPadRow(pad) {
         const py = (e.clientY - r.top - surface.clientTop - ry) / ry;
         const reach = Math.hypot(px, py);
         if (reach < Math.max(POLAR_DEAD, POLAR_DEAD_PX / rx)) {
-          put(dy, dy.max);
+          put(dy, dy.min);
           return;
         }
         put(dx, dx.min + (Math.atan2(px, -py) / (2 * Math.PI)) * circle);
-        put(dy, dy.max - Math.min(1, reach) * (dy.max - dy.min));
+        put(dy, dy.min + Math.min(1, reach) * (dy.max - dy.min));
       }
     : (e) => {
         const r = surface.getBoundingClientRect();
@@ -788,21 +790,15 @@ function buildPadRow(pad) {
 
   // Arrows nudge one step (shift ×10), and they follow the surface, not the
   // number. Cartesian: each on its own axis. Polar: ←/→ turn the bearing
-  // (wrapping), ↑ moves the dot outward and ↓ inward — so ↑ LOWERS the
-  // radius key, whose min is the rim.
-  const NUDGE = polar
-    ? {
-        ArrowLeft: [dx, -1],
-        ArrowRight: [dx, 1],
-        ArrowDown: [dy, 1],
-        ArrowUp: [dy, -1],
-      }
-    : {
-        ArrowLeft: [dx, -1],
-        ArrowRight: [dx, 1],
-        ArrowDown: [dy, -1],
-        ArrowUp: [dy, 1],
-      };
+  // (wrapping), ↑ moves the dot outward and ↓ inward — and since the radius
+  // reads outward (2026-12-12) ↑ raises the radius key, as on a Cartesian
+  // pad, so one table serves both.
+  const NUDGE = {
+    ArrowLeft: [dx, -1],
+    ArrowRight: [dx, 1],
+    ArrowDown: [dy, -1],
+    ArrowUp: [dy, 1],
+  };
   surface.addEventListener('keydown', (e) => {
     const nudge = NUDGE[e.key];
     if (!nudge) return;

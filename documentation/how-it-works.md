@@ -446,8 +446,9 @@ at 0 and both preserving the symmetric-swap/permutation property:
 
 One more gate came with the panel's **where** group (round 8 part 3,
 John 2026-10-12: follow motion is the gate he likes; edges stacks with
-it; since round 9 both rows sit in the sort group, the where group having
-dissolved once it was down to two). The rule is the one every gate above keeps: a condition **both
+it; from round 9 both rows sat in the sort group, the where group having
+dissolved once it was down to two; since 2026-12-12 edges sits in the
+Video engine, right after sort by — John: "Edges to the engine"). The rule is the one every gate above keeps: a condition **both
 members must meet, computed identically by both**, so a refusal is
 symmetric and every pass stays a permutation. The gates stack — a pair
 trades only where every gate that is up lets it — and each is exactly
