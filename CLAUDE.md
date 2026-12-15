@@ -200,6 +200,11 @@ Quick facts:
   iteration of the panel, and the yardstick is usability per Nielsen's ten
   heuristics** (John's copy: `~/Reference/Usability Heuristics/`). Read it
   before changing the interface; state the heuristic trade-offs you make.
+  **The open problem is approachability, not usability** (2026-12-14):
+  non-technical visitors find the panel a cockpit at first glance. Read
+  [documentation/approachability.md](documentation/approachability.md)
+  before proposing a change to the panel's overall form; nothing there
+  is decided.
   A visual-hierarchy proposal (one lit control per column) is kept on
   branch `proposal/hierarchy-round-11`, declined for now ("we'll ideate on
   visual hierarchy later") — don't merge it or restart that work unprompted.

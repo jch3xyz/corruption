@@ -37,6 +37,13 @@ no build step — "Load unpacked" points at `source/`.
 
 ## Status — everything below is committed and harness-verified
 
+**Open design problem, 2026-12-14: approachability.** User testing of
+0.11.x found the panel works from the second touch on, but non-technical
+visitors are "afraid to press the wrong thing": it reads as a cockpit,
+not a toy. Framing only, nothing decided or built; John has not asked
+for design research yet. **Read [approachability.md](approachability.md)
+before proposing any change to the panel's overall form.**
+
 **Handoff, 2026-12-07 (round 11, the fresh user).** Branch `round-11`,
 the sweep's nine commits, its docs, then three more once John had tried
 the panel and three more while he played that build; nothing pushed.
